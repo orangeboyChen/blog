@@ -263,13 +263,11 @@ function selectKind(kind: "all" | ActivityKind) {
 				<Icon icon="material-symbols:menu-rounded" width="23" height="23" />
 				<span>轨迹</span>
 			</button>
-			{#if menuOpen}
-				<nav id="activity-nav" class="menu-panel" aria-label="博客页面">
+				<nav id="activity-nav" class:open={menuOpen} class="menu-panel" aria-label="博客页面" aria-hidden={!menuOpen} inert={!menuOpen}>
 					{#each navLinks as link}
 						<a href={link.external ? link.url : url(link.url)} target={link.external ? "_blank" : undefined} aria-current={link.url === "/tracks/" ? "page" : undefined} onclick={() => menuOpen = false}>{link.name}</a>
 					{/each}
 				</nav>
-			{/if}
 		</div>
 		<div class="activity-switch" role="group" aria-label="筛选活动类型">
 			<button class:active={selectedKind === "all"} aria-pressed={selectedKind === "all"} onclick={() => selectKind("all")}>全部</button>
@@ -340,19 +338,20 @@ function selectKind(kind: "all" | ActivityKind) {
 <style>
 	.activity-stage { position: relative; width: 100%; height: 100svh; overflow: hidden; background: #f2f2ef; color: #1f2b31; }
 	.activity-map { position: absolute; inset: 0; }
-	.activity-toolbar { position: absolute; z-index: 20; top: 0; left: max(1rem, calc((100vw - var(--page-width)) / 2 + 1rem)); display: flex; align-items: start; gap: .75rem; }
+	.activity-toolbar { position: absolute; z-index: 20; top: 1rem; left: max(1rem, calc((100vw - var(--page-width)) / 2 + 1rem)); display: flex; align-items: start; gap: .75rem; }
 	.activity-menu { position: relative; }
-	.menu-trigger, .activity-switch { min-height: 3.5rem; border-radius: 0 0 .9rem .9rem; background: rgba(255, 255, 255, .96); box-shadow: 0 8px 30px #26303620; }
+	.menu-trigger, .activity-switch { min-height: 3.5rem; border-radius: .9rem; background: rgba(255, 255, 255, .96); box-shadow: 0 8px 30px #26303620; }
 	.menu-trigger { display: flex; align-items: center; gap: .55rem; padding: 0 1.05rem; border: 0; color: #263238; font-size: 1rem; font-weight: 700; cursor: pointer; white-space: nowrap; }
 	.menu-trigger:hover { background: #fff; }
-	.menu-panel { position: absolute; top: calc(100% + .5rem); left: 0; min-width: 11rem; display: grid; gap: .15rem; padding: .45rem; border-radius: .8rem; background: rgba(255, 255, 255, .98); box-shadow: 0 14px 34px #26303630; }
+	.menu-panel { position: absolute; top: calc(100% + .5rem); left: 0; min-width: 11rem; display: grid; gap: .15rem; padding: .45rem; border-radius: .8rem; background: rgba(255, 255, 255, .98); box-shadow: 0 14px 34px #26303630; opacity: 0; visibility: hidden; pointer-events: none; transform: translateY(-10px) scale(.97); transform-origin: top left; transition: opacity 260ms ease, transform 260ms ease, visibility 0s linear 260ms; }
+	.menu-panel.open { opacity: 1; visibility: visible; pointer-events: auto; transform: translateY(0) scale(1); transition: opacity 260ms ease, transform 260ms ease, visibility 0s; }
 	.menu-panel a { display: block; padding: .6rem .8rem; border-radius: .5rem; color: #344347; font-size: .88rem; font-weight: 600; text-decoration: none; }
 	.menu-panel a:hover, .menu-panel a[aria-current="page"] { background: #edf0ee; }
 	.activity-switch { display: flex; gap: .25rem; align-items: center; padding: .35rem; white-space: nowrap; }
 	.activity-switch button, .year-list button { border: 0; border-radius: .58rem; background: transparent; padding: .55rem .8rem; color: #344347; cursor: pointer; font-weight: 600; }
 	.activity-switch button.active, .year-list button.active { background: #24323b; color: white; }
 	.activity-switch button:hover:not(.active), .year-list button:hover:not(.active) { background: #ecf0ef; }
-	.activity-panel { position: absolute; top: 4.5rem; bottom: 1.25rem; left: max(1rem, calc((100vw - var(--page-width)) / 2 + 1rem)); width: min(23rem, 34vw); border-radius: 1rem; background: rgba(255, 255, 255, .96); box-shadow: 0 16px 50px #2630362e; overflow: hidden; }
+	.activity-panel { position: absolute; top: 5.5rem; bottom: 1.25rem; left: max(1rem, calc((100vw - var(--page-width)) / 2 + 1rem)); width: min(23rem, 34vw); border-radius: 1rem; background: rgba(255, 255, 255, .96); box-shadow: 0 16px 50px #2630362e; overflow: hidden; }
 	.panel-handle { display: none; }
 	.panel-content { height: 100%; overflow: auto; padding: 1.55rem; }
 	.panel-intro { display: flex; justify-content: space-between; align-items: start; gap: .6rem; }
@@ -401,5 +400,5 @@ function selectKind(kind: "all" | ActivityKind) {
 		.panel-handle span { width: 2.3rem; height: .25rem; border-radius: 1rem; background: #ccd5d3; }
 		.panel-content { height: calc(100% - 2rem); padding: .4rem 1rem 1.5rem; }
 	}
-	@media (prefers-reduced-motion: reduce) { .activity-panel { transition: none; } }
+	@media (prefers-reduced-motion: reduce) { .activity-panel, .menu-panel, .menu-panel.open { transition: none; } }
 </style>

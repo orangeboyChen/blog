@@ -1,25 +1,40 @@
 /* Page transition animations with Swup */
-html.is-changing .transition-swup-fade {
-    transition: opacity 240ms ease, transform 240ms ease;
+.transition-swup-fade {
+    transition: opacity 360ms ease, transform 360ms ease;
 }
 html.is-animating .transition-swup-fade {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(12px);
 }
-html.is-changing #navbar-wrapper,
-html.is-changing .activity-toolbar {
-    transition: opacity 240ms ease, transform 240ms ease;
+#navbar-wrapper,
+.activity-toolbar {
+    transition: opacity 360ms ease, transform 360ms ease;
 }
 html.is-animating #navbar-wrapper,
 html.is-animating .activity-toolbar {
     opacity: 0;
-    transform: translateY(-8px);
+    transform: translateY(-16px);
+}
+@keyframes header-enter {
+    from {
+        opacity: 0;
+        transform: translateY(-16px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+#navbar-wrapper,
+.activity-toolbar {
+    animation: header-enter 420ms ease-out backwards;
 }
 @media (prefers-reduced-motion: reduce) {
-    html.is-changing .transition-swup-fade,
-    html.is-changing #navbar-wrapper,
-    html.is-changing .activity-toolbar {
+    .transition-swup-fade,
+    #navbar-wrapper,
+    .activity-toolbar {
         transition-duration: 0ms;
+        animation-duration: 0ms;
     }
 }
 
