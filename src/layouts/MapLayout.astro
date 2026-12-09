@@ -1,5 +1,4 @@
 ---
-import Footer from "@components/Footer.astro";
 import Navbar from "@components/Navbar.astro";
 import "../styles/main.css";
 import Layout from "./Layout.astro";
@@ -18,13 +17,21 @@ const { title, description } = Astro.props;
     </div>
     <main id="swup-container" class="map-content"><slot /></main>
     <div id="toc" class="hidden"></div>
-    <div class="map-footer"><Footer /></div>
 </Layout>
 
 <style>
-    .map-top-row { position: relative; z-index: 50; max-width: var(--page-width); margin: 0 auto; padding: 0 1rem; }
-    .map-navbar { position: sticky; top: 0; }
-    .map-content { width: 100%; min-height: calc(100svh - 4.5rem); }
-    .map-footer { max-width: var(--page-width); margin: 0 auto; }
+    .map-top-row { position: absolute; z-index: 50; top: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: var(--page-width); padding: 0 1rem; }
+    .map-content { width: 100%; height: 100svh; }
     @media (max-width: 640px) { .map-top-row { padding: 0; } }
+</style>
+
+<style is:global>
+    .map-top-row .navbar-surface,
+    .map-top-row .navbar-entry-fill { background-color: rgba(255, 255, 255, .9); }
+    .map-top-row #navbar .btn-plain,
+    .map-top-row #navbar .btn-plain * { color: #24323b !important; }
+    .map-content .maplibregl-ctrl-top-left { top: 5.5rem; left: 1.25rem; }
+    @media (max-width: 800px) {
+        .map-content .maplibregl-ctrl-top-left { top: 9.5rem; left: .8rem; }
+    }
 </style>

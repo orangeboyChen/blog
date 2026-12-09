@@ -50,7 +50,7 @@ onMount(() => {
 	});
 	map.addControl(
 		new maplibregl.NavigationControl({ showCompass: false }),
-		"top-right",
+		"top-left",
 	);
 	map.on("load", () => {
 		map?.addSource("activities", {
@@ -130,10 +130,6 @@ function selectKind(kind: "all" | ActivityKind) {
 
 <div class="activity-stage">
 	<div bind:this={mapContainer} class="activity-map" aria-label="跑步和徒步轨迹地图"></div>
-	<div class="map-heading">
-		<span class="heading-dot"></span>
-		<div><strong>我的轨迹</strong><small>跑步与徒步，沿途记录</small></div>
-	</div>
 	<div class="activity-switch" role="group" aria-label="筛选活动类型">
 		<button class:active={selectedKind === "all"} aria-pressed={selectedKind === "all"} onclick={() => selectKind("all")}>全部</button>
 		<button class:active={selectedKind === "run"} aria-pressed={selectedKind === "run"} onclick={() => selectKind("run")}>跑步</button>
@@ -191,19 +187,14 @@ function selectKind(kind: "all" | ActivityKind) {
 </div>
 
 <style>
-	.activity-stage { position: relative; width: 100%; height: max(42rem, calc(100svh - 4.5rem)); overflow: hidden; background: #e7ebe9; color: #1f2b31; }
+	.activity-stage { position: relative; width: 100%; height: 100svh; overflow: hidden; background: #e7ebe9; color: #1f2b31; }
 	.activity-map { position: absolute; inset: 0; }
-	.map-heading { position: absolute; top: 1.25rem; left: max(1.25rem, calc((100vw - 82rem) / 2)); display: flex; gap: .75rem; align-items: center; padding: .72rem 1rem; border-radius: .9rem; background: rgba(255, 255, 255, .94); box-shadow: 0 8px 30px #26303620; }
-	.heading-dot { width: .75rem; height: .75rem; border-radius: 50%; background: #cb7454; box-shadow: 0 0 0 .25rem #cb74542b; }
-	.map-heading div { display: grid; gap: .05rem; }
-	.map-heading strong { font-size: .92rem; }
-	.map-heading small { font-size: .72rem; color: #68777b; }
-	.activity-switch { position: absolute; top: 1.25rem; left: 50%; transform: translateX(-50%); display: flex; gap: .35rem; align-items: center; padding: .4rem; border-radius: .85rem; background: rgba(255, 255, 255, .96); box-shadow: 0 8px 30px #26303620; white-space: nowrap; }
+	.activity-switch { position: absolute; top: 5.5rem; left: 50%; transform: translateX(-50%); display: flex; gap: .35rem; align-items: center; padding: .4rem; border-radius: .85rem; background: rgba(255, 255, 255, .96); box-shadow: 0 8px 30px #26303620; white-space: nowrap; }
 	.activity-switch button, .year-list button { border: 0; border-radius: .58rem; background: transparent; padding: .55rem .8rem; color: #344347; cursor: pointer; font-weight: 600; }
 	.activity-switch button.active, .year-list button.active { background: #24323b; color: white; }
 	.activity-switch button:hover:not(.active), .year-list button:hover:not(.active) { background: #ecf0ef; }
 	.future-kind { padding: .55rem .7rem; font-size: .78rem; color: #8a999c; }
-	.activity-panel { position: absolute; top: 1.25rem; bottom: 1.25rem; right: max(1.25rem, calc((100vw - 82rem) / 2)); width: min(23rem, 34vw); border-radius: 1rem; background: rgba(255, 255, 255, .96); box-shadow: 0 16px 50px #2630362e; overflow: hidden; }
+	.activity-panel { position: absolute; top: 5.5rem; bottom: 1.25rem; right: max(1.25rem, calc((100vw - 82rem) / 2)); width: min(23rem, 34vw); border-radius: 1rem; background: rgba(255, 255, 255, .96); box-shadow: 0 16px 50px #2630362e; overflow: hidden; }
 	.panel-handle { display: none; }
 	.panel-content { height: 100%; overflow: auto; padding: 1.55rem; }
 	.panel-intro { display: flex; justify-content: space-between; align-items: start; gap: .6rem; }
@@ -235,11 +226,9 @@ function selectKind(kind: "all" | ActivityKind) {
 	.item-distance { white-space: nowrap; font-size: .75rem; font-weight: 700; }
 	.empty { color: #778487; font-size: .88rem; line-height: 1.65; }
 	button:focus-visible { outline: 3px solid #6553b3; outline-offset: 2px; }
-	@media (max-width: 1000px) { .map-heading { left: 1rem; } .activity-panel { right: 1rem; width: 20rem; } .activity-switch { left: 45%; } }
+	@media (max-width: 1000px) { .activity-panel { right: 1rem; width: 20rem; } .activity-switch { left: 45%; } }
 	@media (max-width: 800px) {
-		.activity-stage { height: max(43rem, calc(100svh - 4.5rem)); }
-		.map-heading { top: .8rem; left: .8rem; }
-		.activity-switch { top: 4.5rem; left: .8rem; transform: none; max-width: calc(100vw - 1.6rem); overflow-x: auto; }
+		.activity-switch { top: 5.25rem; left: .8rem; transform: none; max-width: calc(100vw - 1.6rem); overflow-x: auto; }
 		.activity-panel { top: auto; right: 0; bottom: 0; width: 100%; height: 41%; border-radius: 1.1rem 1.1rem 0 0; transition: height .2s ease; }
 		.activity-panel.collapsed { height: 3rem; }
 		.panel-handle { display: grid; place-items: center; height: 2rem; width: 100%; border: 0; background: transparent; cursor: pointer; }
