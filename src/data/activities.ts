@@ -1,5 +1,11 @@
 export type ActivityKind = "run" | "hike";
 
+export type ActivityCity = {
+	name: string;
+	longitude: number;
+	latitude: number;
+};
+
 export type Activity = {
 	id: string;
 	kind: ActivityKind;
@@ -8,6 +14,7 @@ export type Activity = {
 	distanceKm: number;
 	durationMinutes: number;
 	ascentMeters?: number;
+	city?: ActivityCity;
 	route: [longitude: number, latitude: number][];
 };
 
@@ -25,6 +32,7 @@ const demoActivities: Activity[] = [
 		date: "2026-11-22T07:12:00+08:00",
 		distanceKm: 8.4,
 		durationMinutes: 48,
+		city: { name: "深圳", longitude: 114.06, latitude: 22.55 },
 		route: [
 			[113.932, 22.538],
 			[113.939, 22.538],
@@ -44,6 +52,7 @@ const demoActivities: Activity[] = [
 		distanceKm: 11.6,
 		durationMinutes: 245,
 		ascentMeters: 760,
+		city: { name: "深圳", longitude: 114.06, latitude: 22.55 },
 		route: [
 			[114.204, 22.565],
 			[114.209, 22.568],
@@ -66,7 +75,11 @@ function isActivity(value: unknown): value is Activity {
 		typeof item.date === "string" &&
 		typeof item.distanceKm === "number" &&
 		typeof item.durationMinutes === "number" &&
-		Array.isArray(item.route)
+		Array.isArray(item.route) &&
+		(item.city === undefined ||
+			(typeof item.city.name === "string" &&
+				Number.isFinite(item.city.longitude) &&
+				Number.isFinite(item.city.latitude)))
 	);
 }
 

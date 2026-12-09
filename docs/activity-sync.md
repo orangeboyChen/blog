@@ -17,4 +17,6 @@
 
 本地可以设置 `HAE_INPUT_DIR` 指向 Health Auto Export JSON 文件夹，运行 `pnpm sync:activities`。没有输入时，生产页面显示空状态；开发页面和 `?demo=1` 显示明确标注的预览数据。
 
+地图会按当前类别和年份显示所有路线，并汇总每座城市的活动次数。城市位置由导出记录中的可选 `city` 字段提供；没有该字段时，导入脚本用 [activity-cities.json](../scripts/activity-cities.json) 中的经纬度范围匹配有 GPS 路线的活动。范围是近似值，可以按实际活动地点调整或补充。没有路线且没有城市字段的活动仍会计入活动统计，但不会显示城市标记。
+
 飞行记录的数据结构样例见 [flights.example.json](flights.example.json)。等确定实际来源后再实现飞行导入和展示。

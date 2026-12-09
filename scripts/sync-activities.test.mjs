@@ -36,7 +36,14 @@ test("imports running and hiking workouts without unrelated workout types", () =
 			],
 		},
 	};
-	const activities = parseWorkouts([document], 0);
+	const activities = parseWorkouts([document], 0, [
+		{
+			name: "深圳",
+			longitude: 114.06,
+			latitude: 22.55,
+			bounds: [113.74, 22.43, 114.65, 22.86],
+		},
+	]);
 	assert.deepEqual(
 		activities.map(({ kind }) => kind),
 		["run", "hike"],
@@ -44,6 +51,8 @@ test("imports running and hiking workouts without unrelated workout types", () =
 	assert.equal(activities[0].distanceKm, 8.4);
 	assert.equal(activities[1].ascentMeters, 760);
 	assert.equal(activities[0].route.length, 2);
+	assert.equal(activities[0].city?.name, "深圳");
+	assert.equal(activities[1].city, undefined);
 });
 
 test("hides points near both route ends", () => {
@@ -60,4 +69,37 @@ test("hides points near both route ends", () => {
 		[0.006, 0],
 	]);
 	assert.deepEqual(hideRouteEnds(route, 0), route);
+});
+
+test("keeps city totals when a short route is hidden for privacy", () => {
+	const activities = parseWorkouts(
+		[
+			{
+				workouts: [
+					{
+						id: "run-short",
+						name: "Running",
+						start: "2026-11-22 07:12:00 +0800",
+						distance: { qty: 1, units: "km" },
+						duration: 600,
+						route: [
+							{ latitude: 22.53, longitude: 113.93 },
+							{ latitude: 22.531, longitude: 113.931 },
+						],
+					},
+				],
+			},
+		],
+		500,
+		[
+			{
+				name: "深圳",
+				longitude: 114.06,
+				latitude: 22.55,
+				bounds: [113.74, 22.43, 114.65, 22.86],
+			},
+		],
+	);
+	assert.deepEqual(activities[0].route, []);
+	assert.equal(activities[0].city?.name, "深圳");
 });

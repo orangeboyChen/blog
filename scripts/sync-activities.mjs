@@ -23,6 +23,9 @@ const HIKE_NAMES = new Set([
 const DISTANCE_UNITS = { m: 0.001, km: 1, mi: 1.609344 };
 const ELEVATION_UNITS = { m: 1, ft: 0.3048 };
 const outputPath = path.resolve("public/data/activities.json");
+const cityRegionsPath = fileURLToPath(
+	new URL("./activity-cities.json", import.meta.url),
+);
 
 function quantity(value, units) {
 	if (!value || typeof value !== "object") return null;
@@ -80,7 +83,51 @@ function parseRoute(value, radiusMeters) {
 	return hideRouteEnds(route, radiusMeters);
 }
 
-export function parseWorkouts(documents, radiusMeters = 500) {
+function findCity(workout, route, cityRegions) {
+	const location = route[Math.floor(route.length / 2)];
+	const source = workout.city;
+	if (source && typeof source === "object") {
+		const name = typeof source.name === "string" ? source.name.trim() : "";
+		const { longitude, latitude } = source;
+		if (
+			name &&
+			Number.isFinite(longitude) &&
+			Number.isFinite(latitude) &&
+			longitude >= -180 &&
+			longitude <= 180 &&
+			latitude >= -90 &&
+			latitude <= 90
+		) {
+			return { name, longitude, latitude };
+		}
+	}
+	if (!location) return null;
+	if (typeof source === "string" && source.trim()) {
+		return {
+			name: source.trim(),
+			longitude: location[0],
+			latitude: location[1],
+		};
+	}
+	const region = cityRegions.find(
+		({ bounds }) =>
+			Array.isArray(bounds) &&
+			bounds.length === 4 &&
+			location[0] >= bounds[0] &&
+			location[0] <= bounds[2] &&
+			location[1] >= bounds[1] &&
+			location[1] <= bounds[3],
+	);
+	return region
+		? {
+				name: region.name,
+				longitude: region.longitude,
+				latitude: region.latitude,
+			}
+		: null;
+}
+
+export function parseWorkouts(documents, radiusMeters = 500, cityRegions = []) {
 	const activities = new Map();
 	for (const document of documents) {
 		const workouts = document?.data?.workouts ?? document?.workouts;
@@ -103,7 +150,9 @@ export function parseWorkouts(documents, radiusMeters = 500) {
 				durationMinutes <= 0
 			)
 				continue;
-			const route = parseRoute(workout.route, radiusMeters);
+			const rawRoute = parseRoute(workout.route, 0);
+			const route = hideRouteEnds(rawRoute, radiusMeters);
+			const city = findCity(workout, rawRoute, cityRegions);
 			const ascentMeters = quantity(workout.elevationUp, ELEVATION_UNITS);
 			const title = `${kind === "run" ? "跑步" : "徒步"} · ${new Intl.DateTimeFormat(
 				"zh-CN",
@@ -124,6 +173,7 @@ export function parseWorkouts(documents, radiusMeters = 500) {
 				...(ascentMeters === null
 					? {}
 					: { ascentMeters: Math.round(ascentMeters) }),
+				...(city ? { city } : {}),
 				route,
 			};
 			const previous = activities.get(workout.id);
@@ -241,7 +291,8 @@ async function main() {
 	);
 	if (!Number.isFinite(radiusMeters) || radiusMeters < 0)
 		throw new Error("Invalid route privacy radius");
-	const activities = parseWorkouts(documents, radiusMeters);
+	const cityRegions = JSON.parse(await readFile(cityRegionsPath, "utf8"));
+	const activities = parseWorkouts(documents, radiusMeters, cityRegions);
 	await mkdir(path.dirname(outputPath), { recursive: true });
 	await writeFile(
 		outputPath,

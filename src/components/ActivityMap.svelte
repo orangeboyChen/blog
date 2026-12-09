@@ -21,6 +21,28 @@ let loaded = false;
 let selectedKind: "all" | ActivityKind = "all";
 let selectedYear = "all";
 let panelOpen = true;
+type CityVisit = {
+	name: string;
+	longitude: number;
+	latitude: number;
+	count: number;
+};
+
+function collectCities(items: Activity[]): CityVisit[] {
+	const visits = new Map<string, CityVisit>();
+	for (const activity of items) {
+		const city = activity.city;
+		if (!city) continue;
+		const current = visits.get(city.name);
+		visits.set(
+			city.name,
+			current
+				? { ...current, count: current.count + 1 }
+				: { ...city, count: 1 },
+		);
+	}
+	return [...visits.values()].sort((a, b) => b.count - a.count);
+}
 
 $: years = [
 	...new Set(
@@ -37,7 +59,8 @@ $: filtered = activities.filter(
 );
 $: distance = filtered.reduce((sum, activity) => sum + activity.distanceKm, 0);
 $: routeCount = filtered.filter((activity) => activity.route.length > 1).length;
-$: if (mapReady && map) renderRoutes(filtered);
+$: cities = collectCities(filtered);
+$: if (mapReady && map) renderRoutes(filtered, cities);
 
 onMount(() => {
 	maplibregl.setWorkerUrl(workerUrl);
@@ -50,7 +73,7 @@ onMount(() => {
 	});
 	map.addControl(
 		new maplibregl.NavigationControl({ showCompass: false }),
-		"top-left",
+		"bottom-right",
 	);
 	map.on("load", () => {
 		map?.addSource("activities", {
@@ -76,6 +99,54 @@ onMount(() => {
 				"line-opacity": 0.88,
 			},
 		});
+		map?.addSource("cities", {
+			type: "geojson",
+			data: { type: "FeatureCollection", features: [] },
+		});
+		map?.addLayer({
+			id: "city-highlights",
+			type: "circle",
+			source: "cities",
+			paint: {
+				"circle-radius": 25,
+				"circle-color": "#ce7552",
+				"circle-opacity": 0.2,
+			},
+		});
+		map?.addLayer({
+			id: "city-dots",
+			type: "circle",
+			source: "cities",
+			paint: {
+				"circle-radius": 15,
+				"circle-color": "#c87855",
+				"circle-stroke-color": "#fff",
+				"circle-stroke-width": 2,
+			},
+		});
+		map?.addLayer({
+			id: "city-counts",
+			type: "symbol",
+			source: "cities",
+			layout: {
+				"text-field": ["to-string", ["get", "count"]],
+				"text-size": 12,
+				"text-allow-overlap": true,
+			},
+			paint: { "text-color": "#fff" },
+		});
+		map?.on("click", "city-dots", (event) => {
+			const city = cities.find(
+				(item) => item.name === event.features?.[0]?.properties?.name,
+			);
+			if (city) focusCity(city);
+		});
+		map?.on("mouseenter", "city-dots", () => {
+			if (map) map.getCanvas().style.cursor = "pointer";
+		});
+		map?.on("mouseleave", "city-dots", () => {
+			if (map) map.getCanvas().style.cursor = "";
+		});
 		mapReady = true;
 	});
 	loadActivities().then((feed) => {
@@ -86,10 +157,11 @@ onMount(() => {
 	return () => map?.remove();
 });
 
-function renderRoutes(items: Activity[]) {
+function renderRoutes(items: Activity[], cityVisits: CityVisit[]) {
 	if (!map) return;
 	const source = map.getSource("activities") as GeoJSONSource | undefined;
-	if (!source) return;
+	const citySource = map.getSource("cities") as GeoJSONSource | undefined;
+	if (!source || !citySource) return;
 	const routes = items.filter((activity) => activity.route.length > 1);
 	source.setData({
 		type: "FeatureCollection",
@@ -99,27 +171,58 @@ function renderRoutes(items: Activity[]) {
 			geometry: { type: "LineString" as const, coordinates: activity.route },
 		})),
 	});
-	if (routes.length > 0) {
-		const bounds = new maplibregl.LngLatBounds();
-		for (const activity of routes) {
-			for (const point of activity.route) bounds.extend(point);
-		}
-		map.fitBounds(bounds, {
-			padding:
-				window.innerWidth > 800
-					? { top: 90, bottom: 80, left: 70, right: 420 }
-					: { top: 60, bottom: 330, left: 35, right: 35 },
-			maxZoom: 12,
-			duration: 500,
-		});
+	citySource.setData({
+		type: "FeatureCollection",
+		features: cityVisits.map((city) => ({
+			type: "Feature" as const,
+			properties: { name: city.name, count: city.count },
+			geometry: {
+				type: "Point" as const,
+				coordinates: [city.longitude, city.latitude],
+			},
+		})),
+	});
+	fitToActivities(items, cityVisits);
+}
+
+function fitToActivities(items: Activity[], cityVisits = collectCities(items)) {
+	if (!map) return;
+	const bounds = new maplibregl.LngLatBounds();
+	for (const activity of items) {
+		for (const point of activity.route) bounds.extend(point);
 	}
+	for (const city of cityVisits) bounds.extend([city.longitude, city.latitude]);
+	if (bounds.isEmpty()) return;
+	map.fitBounds(bounds, {
+		padding:
+			window.innerWidth > 800
+				? { top: 160, bottom: 80, left: 420, right: 70 }
+				: { top: 150, bottom: 330, left: 35, right: 35 },
+		maxZoom: 12,
+		duration: 500,
+	});
+}
+
+function focusCity(city: CityVisit) {
+	map?.flyTo({
+		center: [city.longitude, city.latitude],
+		zoom: 10,
+		duration: 650,
+	});
 }
 
 function focusActivity(activity: Activity) {
 	if (!map || activity.route.length < 2) return;
 	const bounds = new maplibregl.LngLatBounds();
 	for (const point of activity.route) bounds.extend(point);
-	map.fitBounds(bounds, { padding: 80, maxZoom: 13, duration: 650 });
+	map.fitBounds(bounds, {
+		padding:
+			window.innerWidth > 800
+				? { top: 160, bottom: 80, left: 420, right: 70 }
+				: { top: 150, bottom: 330, left: 35, right: 35 },
+		maxZoom: 13,
+		duration: 650,
+	});
 }
 
 function selectKind(kind: "all" | ActivityKind) {
@@ -166,8 +269,18 @@ function selectKind(kind: "all" | ActivityKind) {
 				<h2>图例</h2>
 				<div class="legend"><span class="legend-line run"></span>跑步<span class="legend-line hike"></span>徒步</div>
 			</div>
+			{#if cities.length > 0}
+				<div class="filter-section">
+					<h2>到过的城市 · {cities.length}</h2>
+					<div class="city-list">
+						{#each cities as city (city.name)}
+							<button class="city-item" onclick={() => focusCity(city)}><span>{city.name}</span><strong>{city.count}</strong></button>
+						{/each}
+						</div>
+				</div>
+			{/if}
 			<div class="filter-section activity-section">
-				<h2>活动</h2>
+				<div class="activity-heading"><h2>活动</h2><button onclick={() => fitToActivities(filtered)}>显示全部轨迹</button></div>
 				{#if filtered.length > 0}
 					<div class="activity-items">
 						{#each filtered as activity (activity.id)}
@@ -189,12 +302,12 @@ function selectKind(kind: "all" | ActivityKind) {
 <style>
 	.activity-stage { position: relative; width: 100%; height: 100svh; overflow: hidden; background: #e7ebe9; color: #1f2b31; }
 	.activity-map { position: absolute; inset: 0; }
-	.activity-switch { position: absolute; top: 5.5rem; left: 50%; transform: translateX(-50%); display: flex; gap: .35rem; align-items: center; padding: .4rem; border-radius: .85rem; background: rgba(255, 255, 255, .96); box-shadow: 0 8px 30px #26303620; white-space: nowrap; }
+	.activity-switch { position: absolute; top: 5.5rem; left: max(1rem, calc((100vw - var(--page-width)) / 2 + 1rem)); display: flex; gap: .35rem; align-items: center; padding: .4rem; border-radius: .85rem; background: rgba(255, 255, 255, .96); box-shadow: 0 8px 30px #26303620; white-space: nowrap; }
 	.activity-switch button, .year-list button { border: 0; border-radius: .58rem; background: transparent; padding: .55rem .8rem; color: #344347; cursor: pointer; font-weight: 600; }
 	.activity-switch button.active, .year-list button.active { background: #24323b; color: white; }
 	.activity-switch button:hover:not(.active), .year-list button:hover:not(.active) { background: #ecf0ef; }
 	.future-kind { padding: .55rem .7rem; font-size: .78rem; color: #8a999c; }
-	.activity-panel { position: absolute; top: 5.5rem; bottom: 1.25rem; right: max(1.25rem, calc((100vw - 82rem) / 2)); width: min(23rem, 34vw); border-radius: 1rem; background: rgba(255, 255, 255, .96); box-shadow: 0 16px 50px #2630362e; overflow: hidden; }
+	.activity-panel { position: absolute; top: 9.5rem; bottom: 1.25rem; left: max(1rem, calc((100vw - var(--page-width)) / 2 + 1rem)); width: min(23rem, 34vw); border-radius: 1rem; background: rgba(255, 255, 255, .96); box-shadow: 0 16px 50px #2630362e; overflow: hidden; }
 	.panel-handle { display: none; }
 	.panel-content { height: 100%; overflow: auto; padding: 1.55rem; }
 	.panel-intro { display: flex; justify-content: space-between; align-items: start; gap: .6rem; }
@@ -214,6 +327,11 @@ function selectKind(kind: "all" | ActivityKind) {
 	.legend-line { display: inline-block; width: 1rem; height: .22rem; border-radius: .2rem; }
 	.legend-line.run { background: #cb7454; }
 	.legend-line.hike { margin-left: .7rem; background: #4c9880; }
+	.city-list { display: flex; flex-wrap: wrap; gap: .4rem; }
+	.city-item { display: inline-flex; align-items: center; gap: .5rem; padding: .38rem .55rem; border: 1px solid #e5eae8; border-radius: .55rem; background: #fff; color: #344347; cursor: pointer; }
+	.city-item strong { display: grid; place-items: center; min-width: 1.2rem; height: 1.2rem; border-radius: 50%; background: #f1d7c9; color: #9c5438; font-size: .7rem; }
+	.activity-heading { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+	.activity-heading button { border: 0; background: transparent; color: #9c5438; font-size: .75rem; font-weight: 700; cursor: pointer; }
 	.activity-items { display: grid; }
 	.activity-item { width: 100%; display: flex; align-items: center; gap: .65rem; padding: .75rem .1rem; border: 0; border-top: 1px solid #e8edeb; background: transparent; text-align: left; color: inherit; cursor: pointer; }
 	.activity-item:hover { background: #f4f7f5; }
@@ -226,10 +344,10 @@ function selectKind(kind: "all" | ActivityKind) {
 	.item-distance { white-space: nowrap; font-size: .75rem; font-weight: 700; }
 	.empty { color: #778487; font-size: .88rem; line-height: 1.65; }
 	button:focus-visible { outline: 3px solid #6553b3; outline-offset: 2px; }
-	@media (max-width: 1000px) { .activity-panel { right: 1rem; width: 20rem; } .activity-switch { left: 45%; } }
+	@media (max-width: 1000px) { .activity-panel { left: 1rem; width: 20rem; } .activity-switch { left: 1rem; } }
 	@media (max-width: 800px) {
 		.activity-switch { top: 5.25rem; left: .8rem; transform: none; max-width: calc(100vw - 1.6rem); overflow-x: auto; }
-		.activity-panel { top: auto; right: 0; bottom: 0; width: 100%; height: 41%; border-radius: 1.1rem 1.1rem 0 0; transition: height .2s ease; }
+		.activity-panel { top: auto; left: 0; right: 0; bottom: 0; width: 100%; height: 41%; border-radius: 1.1rem 1.1rem 0 0; transition: height .2s ease; }
 		.activity-panel.collapsed { height: 3rem; }
 		.panel-handle { display: grid; place-items: center; height: 2rem; width: 100%; border: 0; background: transparent; cursor: pointer; }
 		.panel-handle span { width: 2.3rem; height: .25rem; border-radius: 1rem; background: #ccd5d3; }
