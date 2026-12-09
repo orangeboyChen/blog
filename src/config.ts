@@ -42,7 +42,9 @@ export const siteConfig: SiteConfig = {
 export const navBarConfig: NavBarConfig = {
 	links: [
 		LinkPreset.Home,
+		LinkPreset.Articles,
 		LinkPreset.Archive,
+		LinkPreset.Tracks,
 		LinkPreset.About,
 		LinkPreset.Friends,
 	],

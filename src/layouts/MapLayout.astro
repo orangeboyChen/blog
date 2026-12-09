@@ -1,0 +1,30 @@
+---
+import Footer from "@components/Footer.astro";
+import Navbar from "@components/Navbar.astro";
+import "../styles/main.css";
+import Layout from "./Layout.astro";
+
+interface Props {
+	title: string;
+	description?: string;
+}
+
+const { title, description } = Astro.props;
+---
+
+<Layout title={title} description={description} showBanner={false}>
+    <div id="top-row" class="map-top-row">
+        <div id="navbar-wrapper" class="map-navbar"><Navbar /></div>
+    </div>
+    <main id="swup-container" class="map-content"><slot /></main>
+    <div id="toc" class="hidden"></div>
+    <div class="map-footer"><Footer /></div>
+</Layout>
+
+<style>
+    .map-top-row { position: relative; z-index: 50; max-width: var(--page-width); margin: 0 auto; padding: 0 1rem; }
+    .map-navbar { position: sticky; top: 0; }
+    .map-content { width: 100%; min-height: calc(100svh - 4.5rem); }
+    .map-footer { max-width: var(--page-width); margin: 0 auto; }
+    @media (max-width: 640px) { .map-top-row { padding: 0; } }
+</style>

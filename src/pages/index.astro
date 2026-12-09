@@ -1,0 +1,88 @@
+---
+import RecentActivities from "@components/RecentActivities.svelte";
+import MainGridLayout from "@layouts/MainGridLayout.astro";
+import { getSortedPosts } from "@utils/content-utils";
+import { getPostUrlByEntry, url } from "@utils/url-utils";
+import { profileConfig } from "@/config";
+
+const posts = (await getSortedPosts()).slice(0, 4);
+const dateFormatter = new Intl.DateTimeFormat("zh-CN", {
+	year: "numeric",
+	month: "long",
+	day: "numeric",
+});
+---
+
+<MainGridLayout title="主页" description="orangeboy 的文章与行走记录">
+    <div class="home-stack">
+        <section class="home-intro card-base" aria-labelledby="home-title">
+            <div class="intro-copy">
+                <p class="intro-lead">你好，我是</p>
+                <h1 id="home-title">{profileConfig.name}<span class="intro-period">.</span></h1>
+                <p class="intro-description">一名客户端开发者。这里收着写过的代码、走过的路，还有一些正在发生的生活。</p>
+                <div class="intro-actions">
+                    <a href={url("/about/")} class="intro-primary">更多关于我</a>
+                    <a href={url("/articles/")} class="intro-secondary">读我的文章</a>
+                </div>
+            </div>
+            <div class="intro-mark" aria-hidden="true">
+                <span class="mark-orbit"></span>
+                <span class="mark-center"></span>
+                <span class="mark-point"></span>
+            </div>
+        </section>
+
+        <RecentActivities client:load />
+
+        <section class="home-posts card-base" aria-labelledby="home-posts-title">
+            <div class="section-heading">
+                <div>
+                    <h2 id="home-posts-title">最近的文章</h2>
+                    <p>把探索和踩过的坑写下来。</p>
+                </div>
+                <a href={url("/articles/")}>全部文章</a>
+            </div>
+            <div class="post-list">
+                {posts.map((post) => (
+                    <a class="post-row" href={getPostUrlByEntry(post.data)}>
+                        <span class="post-date">{dateFormatter.format(post.data.published)}</span>
+                        <strong>{post.data.title}</strong>
+                        <span class="post-arrow" aria-hidden="true">↗</span>
+                    </a>
+                ))}
+            </div>
+        </section>
+    </div>
+</MainGridLayout>
+
+<style>
+    .home-stack { display: grid; gap: 1rem; margin-bottom: 1rem; }
+    .home-intro { position: relative; overflow: hidden; min-height: 20rem; border-radius: var(--radius-large); padding: clamp(1.5rem, 4vw, 2.6rem); display: flex; align-items: center; }
+    .intro-copy { position: relative; z-index: 1; max-width: 34rem; }
+    .intro-lead { margin: 0; color: var(--primary); font-weight: 700; font-size: .95rem; }
+    h1 { margin: .1rem 0 .9rem; line-height: 1.1; font-size: clamp(2.6rem, 6vw, 4.7rem); font-weight: 700; letter-spacing: -.06em; }
+    .intro-period { color: var(--primary); }
+    .intro-description { max-width: 31rem; line-height: 1.8; font-size: 1.04rem; color: inherit; opacity: .76; }
+    .intro-actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.8rem; }
+    .intro-actions a { padding: .7rem 1.05rem; border-radius: .7rem; font-weight: 700; }
+    .intro-primary { background: var(--primary); color: white; }
+    .intro-secondary { background: color-mix(in srgb, var(--primary) 12%, transparent); color: var(--primary); }
+    .intro-actions a:focus-visible, .post-row:focus-visible, .section-heading a:focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; }
+    .intro-mark { position: absolute; width: 16rem; height: 16rem; right: 1.5rem; top: 50%; transform: translateY(-50%); opacity: .55; }
+    .mark-orbit { position: absolute; inset: 1.5rem; border: 2px solid color-mix(in srgb, var(--primary) 45%, transparent); border-radius: 53% 47% 55% 45%; transform: rotate(-28deg); }
+    .mark-orbit::after { content: ""; position: absolute; inset: 1.6rem; border: 1px solid color-mix(in srgb, var(--primary) 25%, transparent); border-radius: 48% 52% 40% 60%; transform: rotate(45deg); }
+    .mark-center { position: absolute; width: 1.25rem; height: 1.25rem; border-radius: 50%; left: 7.4rem; top: 7.4rem; background: var(--primary); }
+    .mark-point { position: absolute; width: .65rem; height: .65rem; border-radius: 50%; right: 2.6rem; top: 3.4rem; background: #d7835c; }
+    .home-posts { padding: 1.5rem; border-radius: var(--radius-large); }
+    .section-heading { display: flex; align-items: start; justify-content: space-between; gap: 1rem; }
+    h2 { margin: 0; font-size: 1.35rem; font-weight: 700; }
+    .section-heading p { margin: .35rem 0 0; opacity: .55; }
+    .section-heading a { color: var(--primary); font-weight: 700; white-space: nowrap; }
+    .post-list { margin-top: 1.2rem; }
+    .post-row { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr) 1.2rem; align-items: center; gap: 1rem; padding: 1rem .25rem; border-top: 1px solid color-mix(in srgb, currentColor 10%, transparent); color: inherit; }
+    .post-row:hover strong { color: var(--primary); }
+    .post-date { font-size: .84rem; opacity: .5; }
+    .post-row strong { font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .post-arrow { color: var(--primary); font-size: 1.2rem; }
+    @media (max-width: 640px) { .intro-mark { right: -5rem; opacity: .22; } .home-posts { padding: 1.1rem; } .post-row { grid-template-columns: minmax(0, 1fr) 1rem; gap: .3rem; } .post-date { grid-column: 1 / -1; } }
+</style>
