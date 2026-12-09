@@ -23,16 +23,21 @@ const { title, description } = Astro.props;
 
 <style>
     .map-page-shell { position: relative; width: 100%; height: 100svh; overflow: hidden; }
-    .map-top-row { position: absolute; z-index: 50; top: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: var(--page-width); padding: 0 1rem; }
+    .map-top-row { position: absolute; z-index: 50; top: 1rem; left: 50%; transform: translateX(-50%); width: 100%; max-width: var(--page-width); padding: 0 1rem; }
     .map-content { width: 100%; height: 100svh; }
-    @media (max-width: 640px) { .map-top-row { padding: 0; } }
+    @media (max-width: 640px) { .map-top-row { top: .5rem; padding: 0 .5rem; } }
 </style>
 
 <style is:global>
-    .map-top-row .navbar-surface,
-    .map-top-row .navbar-entry-fill { background-color: rgba(31, 45, 65, .76); }
+    .map-top-row .navbar-entry-fill { display: none; }
+    .map-top-row .navbar-surface {
+        border-radius: 1rem;
+        background-color: rgba(255, 255, 255, .88);
+        box-shadow: 0 8px 30px rgba(32, 40, 42, .13);
+    }
     .map-top-row #navbar .btn-plain,
-    .map-top-row #navbar .btn-plain * { color: #f4f6fa !important; }
+    .map-top-row #navbar .btn-plain * { color: #263238 !important; }
+    .map-top-row #navbar .navbar-content-surface { border-radius: 1rem; }
     .map-content .maplibregl-ctrl-bottom-right { right: 1.25rem; bottom: 1.25rem; }
     @media (max-width: 800px) {
         .map-content .maplibregl-ctrl-bottom-right { right: .8rem; bottom: calc(41svh + 1rem); }

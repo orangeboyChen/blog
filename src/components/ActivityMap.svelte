@@ -66,7 +66,7 @@ onMount(() => {
 	maplibregl.setWorkerUrl(workerUrl);
 	map = new maplibregl.Map({
 		container: mapContainer,
-		style: "https://tiles.openfreemap.org/styles/liberty",
+		style: "https://tiles.openfreemap.org/styles/positron",
 		center: [113.95, 22.55],
 		zoom: 9,
 		attributionControl: true,
@@ -300,14 +300,14 @@ function selectKind(kind: "all" | ActivityKind) {
 </div>
 
 <style>
-	.activity-stage { position: relative; width: 100%; height: 100svh; overflow: hidden; background: #e7ebe9; color: #1f2b31; }
+	.activity-stage { position: relative; width: 100%; height: 100svh; overflow: hidden; background: #f2f2ef; color: #1f2b31; }
 	.activity-map { position: absolute; inset: 0; }
-	.activity-switch { position: absolute; top: 5.5rem; left: max(1rem, calc((100vw - var(--page-width)) / 2 + 1rem)); display: flex; gap: .35rem; align-items: center; padding: .4rem; border-radius: .85rem; background: rgba(255, 255, 255, .96); box-shadow: 0 8px 30px #26303620; white-space: nowrap; }
+	.activity-switch { position: absolute; top: 6.5rem; left: max(1rem, calc((100vw - var(--page-width)) / 2 + 1rem)); display: flex; gap: .35rem; align-items: center; padding: .4rem; border-radius: .85rem; background: rgba(255, 255, 255, .96); box-shadow: 0 8px 30px #26303620; white-space: nowrap; }
 	.activity-switch button, .year-list button { border: 0; border-radius: .58rem; background: transparent; padding: .55rem .8rem; color: #344347; cursor: pointer; font-weight: 600; }
 	.activity-switch button.active, .year-list button.active { background: #24323b; color: white; }
 	.activity-switch button:hover:not(.active), .year-list button:hover:not(.active) { background: #ecf0ef; }
 	.future-kind { padding: .55rem .7rem; font-size: .78rem; color: #8a999c; }
-	.activity-panel { position: absolute; top: 9.5rem; bottom: 1.25rem; left: max(1rem, calc((100vw - var(--page-width)) / 2 + 1rem)); width: min(23rem, 34vw); border-radius: 1rem; background: rgba(255, 255, 255, .96); box-shadow: 0 16px 50px #2630362e; overflow: hidden; }
+	.activity-panel { position: absolute; top: 10.5rem; bottom: 1.25rem; left: max(1rem, calc((100vw - var(--page-width)) / 2 + 1rem)); width: min(23rem, 34vw); border-radius: 1rem; background: rgba(255, 255, 255, .96); box-shadow: 0 16px 50px #2630362e; overflow: hidden; }
 	.panel-handle { display: none; }
 	.panel-content { height: 100%; overflow: auto; padding: 1.55rem; }
 	.panel-intro { display: flex; justify-content: space-between; align-items: start; gap: .6rem; }
@@ -346,7 +346,7 @@ function selectKind(kind: "all" | ActivityKind) {
 	button:focus-visible { outline: 3px solid #6553b3; outline-offset: 2px; }
 	@media (max-width: 1000px) { .activity-panel { left: 1rem; width: 20rem; } .activity-switch { left: 1rem; } }
 	@media (max-width: 800px) {
-		.activity-switch { top: 5.25rem; left: .8rem; transform: none; max-width: calc(100vw - 1.6rem); overflow-x: auto; }
+		.activity-switch { top: 5.75rem; left: .8rem; transform: none; max-width: calc(100vw - 1.6rem); overflow-x: auto; }
 		.activity-panel { top: auto; left: 0; right: 0; bottom: 0; width: 100%; height: 41%; border-radius: 1.1rem 1.1rem 0 0; transition: height .2s ease; }
 		.activity-panel.collapsed { height: 3rem; }
 		.panel-handle { display: grid; place-items: center; height: 2rem; width: 100%; border: 0; background: transparent; cursor: pointer; }
