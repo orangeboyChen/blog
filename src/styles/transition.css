@@ -1,9 +1,26 @@
 /* Page transition animations with Swup */
 html.is-changing .transition-swup-fade {
-    @apply transition-all duration-200
+    transition: opacity 240ms ease, transform 240ms ease;
 }
 html.is-animating .transition-swup-fade {
-    @apply opacity-0 translate-y-4
+    opacity: 0;
+    transform: translateY(8px);
+}
+html.is-changing #navbar-wrapper,
+html.is-changing .activity-toolbar {
+    transition: opacity 240ms ease, transform 240ms ease;
+}
+html.is-animating #navbar-wrapper,
+html.is-animating .activity-toolbar {
+    opacity: 0;
+    transform: translateY(-8px);
+}
+@media (prefers-reduced-motion: reduce) {
+    html.is-changing .transition-swup-fade,
+    html.is-changing #navbar-wrapper,
+    html.is-changing .activity-toolbar {
+        transition-duration: 0ms;
+    }
 }
 
 /* Fade-in animations for components */

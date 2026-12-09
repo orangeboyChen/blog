@@ -1,9 +1,12 @@
 <script lang="ts">
+import Icon from "@iconify/svelte";
 import type { GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
 import * as maplibregl from "maplibre-gl";
 import { onMount } from "svelte";
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
+import { navBarConfig } from "../config";
+import { LinkPresets } from "../constants/link-presets";
 import {
 	type Activity,
 	type ActivityKind,
@@ -11,8 +14,11 @@ import {
 	formatActivityDate,
 	loadActivities,
 } from "../data/activities";
+import { type LinkPreset, type NavBarLink } from "../types/config";
+import { url } from "../utils/url-utils";
 
 let mapContainer: HTMLDivElement;
+let menuContainer: HTMLDivElement;
 let map: MapLibreMap | undefined;
 let mapReady = false;
 let activities: Activity[] = [];
@@ -21,6 +27,10 @@ let loaded = false;
 let selectedKind: "all" | ActivityKind = "all";
 let selectedYear = "all";
 let panelOpen = true;
+let menuOpen = false;
+const navLinks: NavBarLink[] = navBarConfig.links.map((item) =>
+	typeof item === "number" ? LinkPresets[item as LinkPreset] : item,
+);
 type CityVisit = {
 	name: string;
 	longitude: number;
@@ -63,6 +73,16 @@ $: cities = collectCities(filtered);
 $: if (mapReady && map) renderRoutes(filtered, cities);
 
 onMount(() => {
+	const closeMenuOutside = (event: MouseEvent) => {
+		if (event.target instanceof Node && !menuContainer.contains(event.target)) {
+			menuOpen = false;
+		}
+	};
+	const closeMenuOnEscape = (event: KeyboardEvent) => {
+		if (event.key === "Escape") menuOpen = false;
+	};
+	document.addEventListener("click", closeMenuOutside);
+	document.addEventListener("keydown", closeMenuOnEscape);
 	maplibregl.setWorkerUrl(workerUrl);
 	map = new maplibregl.Map({
 		container: mapContainer,
@@ -154,7 +174,11 @@ onMount(() => {
 		demo = feed.demo;
 		loaded = true;
 	});
-	return () => map?.remove();
+	return () => {
+		document.removeEventListener("click", closeMenuOutside);
+		document.removeEventListener("keydown", closeMenuOnEscape);
+		map?.remove();
+	};
 });
 
 function renderRoutes(items: Activity[], cityVisits: CityVisit[]) {
@@ -233,11 +257,25 @@ function selectKind(kind: "all" | ActivityKind) {
 
 <div class="activity-stage">
 	<div bind:this={mapContainer} class="activity-map" aria-label="跑步和徒步轨迹地图"></div>
-	<div class="activity-switch" role="group" aria-label="筛选活动类型">
-		<button class:active={selectedKind === "all"} aria-pressed={selectedKind === "all"} onclick={() => selectKind("all")}>全部</button>
-		<button class:active={selectedKind === "run"} aria-pressed={selectedKind === "run"} onclick={() => selectKind("run")}>跑步</button>
-		<button class:active={selectedKind === "hike"} aria-pressed={selectedKind === "hike"} onclick={() => selectKind("hike")}>徒步</button>
-		<span class="future-kind" title="飞行记录将在确定数据来源后接入">飞行 · 待接入</span>
+	<div class="activity-toolbar">
+		<div class="activity-menu" bind:this={menuContainer}>
+			<button class="menu-trigger" aria-label="打开博客菜单" aria-expanded={menuOpen} aria-controls="activity-nav" onclick={() => menuOpen = !menuOpen}>
+				<Icon icon="material-symbols:menu-rounded" width="23" height="23" />
+				<span>轨迹</span>
+			</button>
+			{#if menuOpen}
+				<nav id="activity-nav" class="menu-panel" aria-label="博客页面">
+					{#each navLinks as link}
+						<a href={link.external ? link.url : url(link.url)} target={link.external ? "_blank" : undefined} aria-current={link.url === "/tracks/" ? "page" : undefined} onclick={() => menuOpen = false}>{link.name}</a>
+					{/each}
+				</nav>
+			{/if}
+		</div>
+		<div class="activity-switch" role="group" aria-label="筛选活动类型">
+			<button class:active={selectedKind === "all"} aria-pressed={selectedKind === "all"} onclick={() => selectKind("all")}>全部</button>
+			<button class:active={selectedKind === "run"} aria-pressed={selectedKind === "run"} onclick={() => selectKind("run")}>跑步</button>
+			<button class:active={selectedKind === "hike"} aria-pressed={selectedKind === "hike"} onclick={() => selectKind("hike")}>徒步</button>
+		</div>
 	</div>
 
 	<aside class:collapsed={!panelOpen} class="activity-panel" aria-label="轨迹详情">
@@ -302,12 +340,19 @@ function selectKind(kind: "all" | ActivityKind) {
 <style>
 	.activity-stage { position: relative; width: 100%; height: 100svh; overflow: hidden; background: #f2f2ef; color: #1f2b31; }
 	.activity-map { position: absolute; inset: 0; }
-	.activity-switch { position: absolute; top: 6.5rem; left: max(1rem, calc((100vw - var(--page-width)) / 2 + 1rem)); display: flex; gap: .35rem; align-items: center; padding: .4rem; border-radius: .85rem; background: rgba(255, 255, 255, .96); box-shadow: 0 8px 30px #26303620; white-space: nowrap; }
+	.activity-toolbar { position: absolute; z-index: 20; top: 0; left: max(1rem, calc((100vw - var(--page-width)) / 2 + 1rem)); display: flex; align-items: start; gap: .75rem; }
+	.activity-menu { position: relative; }
+	.menu-trigger, .activity-switch { min-height: 3.5rem; border-radius: 0 0 .9rem .9rem; background: rgba(255, 255, 255, .96); box-shadow: 0 8px 30px #26303620; }
+	.menu-trigger { display: flex; align-items: center; gap: .55rem; padding: 0 1.05rem; border: 0; color: #263238; font-size: 1rem; font-weight: 700; cursor: pointer; white-space: nowrap; }
+	.menu-trigger:hover { background: #fff; }
+	.menu-panel { position: absolute; top: calc(100% + .5rem); left: 0; min-width: 11rem; display: grid; gap: .15rem; padding: .45rem; border-radius: .8rem; background: rgba(255, 255, 255, .98); box-shadow: 0 14px 34px #26303630; }
+	.menu-panel a { display: block; padding: .6rem .8rem; border-radius: .5rem; color: #344347; font-size: .88rem; font-weight: 600; text-decoration: none; }
+	.menu-panel a:hover, .menu-panel a[aria-current="page"] { background: #edf0ee; }
+	.activity-switch { display: flex; gap: .25rem; align-items: center; padding: .35rem; white-space: nowrap; }
 	.activity-switch button, .year-list button { border: 0; border-radius: .58rem; background: transparent; padding: .55rem .8rem; color: #344347; cursor: pointer; font-weight: 600; }
 	.activity-switch button.active, .year-list button.active { background: #24323b; color: white; }
 	.activity-switch button:hover:not(.active), .year-list button:hover:not(.active) { background: #ecf0ef; }
-	.future-kind { padding: .55rem .7rem; font-size: .78rem; color: #8a999c; }
-	.activity-panel { position: absolute; top: 10.5rem; bottom: 1.25rem; left: max(1rem, calc((100vw - var(--page-width)) / 2 + 1rem)); width: min(23rem, 34vw); border-radius: 1rem; background: rgba(255, 255, 255, .96); box-shadow: 0 16px 50px #2630362e; overflow: hidden; }
+	.activity-panel { position: absolute; top: 4.5rem; bottom: 1.25rem; left: max(1rem, calc((100vw - var(--page-width)) / 2 + 1rem)); width: min(23rem, 34vw); border-radius: 1rem; background: rgba(255, 255, 255, .96); box-shadow: 0 16px 50px #2630362e; overflow: hidden; }
 	.panel-handle { display: none; }
 	.panel-content { height: 100%; overflow: auto; padding: 1.55rem; }
 	.panel-intro { display: flex; justify-content: space-between; align-items: start; gap: .6rem; }
@@ -344,9 +389,12 @@ function selectKind(kind: "all" | ActivityKind) {
 	.item-distance { white-space: nowrap; font-size: .75rem; font-weight: 700; }
 	.empty { color: #778487; font-size: .88rem; line-height: 1.65; }
 	button:focus-visible { outline: 3px solid #6553b3; outline-offset: 2px; }
-	@media (max-width: 1000px) { .activity-panel { left: 1rem; width: 20rem; } .activity-switch { left: 1rem; } }
+	@media (max-width: 1000px) { .activity-panel, .activity-toolbar { left: 1rem; } .activity-panel { width: 20rem; } }
 	@media (max-width: 800px) {
-		.activity-switch { top: 5.75rem; left: .8rem; transform: none; max-width: calc(100vw - 1.6rem); overflow-x: auto; }
+		.activity-toolbar { left: .8rem; right: .8rem; gap: .45rem; }
+		.menu-trigger { padding: 0 .7rem; }
+		.activity-switch { min-width: 0; }
+		.activity-switch button { padding: .55rem .6rem; }
 		.activity-panel { top: auto; left: 0; right: 0; bottom: 0; width: 100%; height: 41%; border-radius: 1.1rem 1.1rem 0 0; transition: height .2s ease; }
 		.activity-panel.collapsed { height: 3rem; }
 		.panel-handle { display: grid; place-items: center; height: 2rem; width: 100%; border: 0; background: transparent; cursor: pointer; }
