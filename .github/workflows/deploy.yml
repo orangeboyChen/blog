@@ -44,7 +44,6 @@ jobs:
         env:
           HAE_DRIVE_SERVICE_ACCOUNT_JSON: ${{ secrets.HAE_DRIVE_SERVICE_ACCOUNT_JSON }}
           HAE_DRIVE_FOLDER_ID: ${{ secrets.HAE_DRIVE_FOLDER_ID }}
-          ACTIVITY_ROUTE_PRIVACY_RADIUS_METERS: ${{ vars.ACTIVITY_ROUTE_PRIVACY_RADIUS_METERS }}
           REQUIRE_ACTIVITY_SYNC: ${{ github.event_name == 'schedule' && 'true' || 'false' }}
 
       - name: Build site

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { hideRouteEnds, parseWorkouts } from "./sync-activities.mjs";
+import { parseWorkouts } from "./sync-activities.mjs";
 
 test("imports outdoor running and hiking without indoor runs or unrelated workouts", () => {
 	const document = {
@@ -63,14 +63,17 @@ test("imports outdoor running and hiking without indoor runs or unrelated workou
 			],
 		},
 	};
-	const activities = parseWorkouts([document], 0, [
-		{
-			name: "深圳",
-			longitude: 114.06,
-			latitude: 22.55,
-			bounds: [113.74, 22.43, 114.65, 22.86],
-		},
-	]);
+	const activities = parseWorkouts(
+		[document],
+		[
+			{
+				name: "深圳",
+				longitude: 114.06,
+				latitude: 22.55,
+				bounds: [113.74, 22.43, 114.65, 22.86],
+			},
+		],
+	);
 	assert.deepEqual(
 		activities.map(({ kind }) => kind),
 		["run", "hike"],
@@ -86,23 +89,7 @@ test("imports outdoor running and hiking without indoor runs or unrelated workou
 	);
 });
 
-test("hides points near both route ends", () => {
-	const route = [
-		[0, 0],
-		[0.001, 0],
-		[0.005, 0],
-		[0.006, 0],
-		[0.009, 0],
-		[0.01, 0],
-	];
-	assert.deepEqual(hideRouteEnds(route, 200), [
-		[0.005, 0],
-		[0.006, 0],
-	]);
-	assert.deepEqual(hideRouteEnds(route, 0), route);
-});
-
-test("keeps city totals when a short route is hidden for privacy", () => {
+test("keeps the full route and city for a short run", () => {
 	const activities = parseWorkouts(
 		[
 			{
@@ -121,7 +108,6 @@ test("keeps city totals when a short route is hidden for privacy", () => {
 				],
 			},
 		],
-		500,
 		[
 			{
 				name: "深圳",
@@ -131,6 +117,6 @@ test("keeps city totals when a short route is hidden for privacy", () => {
 			},
 		],
 	);
-	assert.deepEqual(activities[0].route, []);
+	assert.equal(activities[0].route.length, 2);
 	assert.equal(activities[0].city?.name, "深圳");
 });

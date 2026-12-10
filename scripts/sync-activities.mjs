@@ -36,33 +36,9 @@ function parseDate(value) {
 	return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
-function haversineMeters(a, b) {
-	const radians = Math.PI / 180;
-	const dLat = (b[1] - a[1]) * radians;
-	const dLon = (b[0] - a[0]) * radians;
-	const x =
-		Math.sin(dLat / 2) ** 2 +
-		Math.cos(a[1] * radians) *
-			Math.cos(b[1] * radians) *
-			Math.sin(dLon / 2) ** 2;
-	return 12742000 * Math.asin(Math.min(1, Math.sqrt(x)));
-}
-
-export function hideRouteEnds(route, radiusMeters = 500) {
-	if (route.length < 2 || radiusMeters <= 0) return route;
-	const first = route[0];
-	const last = route.at(-1);
-	const visible = route.filter(
-		(point) =>
-			haversineMeters(first, point) >= radiusMeters &&
-			haversineMeters(last, point) >= radiusMeters,
-	);
-	return visible.length >= 2 ? visible : [];
-}
-
-function parseRoute(value, radiusMeters) {
+function parseRoute(value) {
 	if (!Array.isArray(value)) return [];
-	const route = value
+	return value
 		.map((point) => [Number(point.longitude), Number(point.latitude)])
 		.filter(
 			([lon, lat]) =>
@@ -73,7 +49,6 @@ function parseRoute(value, radiusMeters) {
 				lat >= -90 &&
 				lat <= 90,
 		);
-	return hideRouteEnds(route, radiusMeters);
 }
 
 function findCity(workout, route, cityRegions) {
@@ -120,7 +95,7 @@ function findCity(workout, route, cityRegions) {
 		: null;
 }
 
-export function parseWorkouts(documents, radiusMeters = 500, cityRegions = []) {
+export function parseWorkouts(documents, cityRegions = []) {
 	const activities = new Map();
 	for (const document of documents) {
 		const workouts = document?.data?.workouts ?? document?.workouts;
@@ -148,9 +123,8 @@ export function parseWorkouts(documents, radiusMeters = 500, cityRegions = []) {
 				durationMinutes <= 0
 			)
 				continue;
-			const rawRoute = parseRoute(workout.route, 0);
-			const route = hideRouteEnds(rawRoute, radiusMeters);
-			const city = findCity(workout, rawRoute, cityRegions);
+			const route = parseRoute(workout.route);
+			const city = findCity(workout, route, cityRegions);
 			const ascentMeters = quantity(workout.elevationUp, ELEVATION_UNITS);
 			const title = `${kind === "run" ? "跑步" : "徒步"} · ${new Intl.DateTimeFormat(
 				"zh-CN",
@@ -284,13 +258,8 @@ async function main() {
 			"Set HAE_DRIVE_SERVICE_ACCOUNT_JSON and HAE_DRIVE_FOLDER_ID before scheduled sync",
 		);
 	}
-	const radiusMeters = Number(
-		process.env.ACTIVITY_ROUTE_PRIVACY_RADIUS_METERS || 500,
-	);
-	if (!Number.isFinite(radiusMeters) || radiusMeters < 0)
-		throw new Error("Invalid route privacy radius");
 	const cityRegions = JSON.parse(await readFile(cityRegionsPath, "utf8"));
-	const activities = parseWorkouts(documents, radiusMeters, cityRegions);
+	const activities = parseWorkouts(documents, cityRegions);
 	await mkdir(path.dirname(outputPath), { recursive: true });
 	await writeFile(
 		outputPath,

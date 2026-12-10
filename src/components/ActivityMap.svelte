@@ -11,10 +11,15 @@ import {
 	type Activity,
 	type ActivityKind,
 	activityLabel,
-	formatActivityDate,
+	formatActivityShortDate,
 	loadActivities,
 } from "../data/activities";
 import { type LinkPreset, type NavBarLink } from "../types/config";
+import {
+	highlightVisitedRegions,
+	type MapPoint,
+	type RegionCollection,
+} from "../utils/region-highlights";
 import { url } from "../utils/url-utils";
 
 let mapContainer: HTMLDivElement;
@@ -28,6 +33,10 @@ let selectedKind: "all" | ActivityKind = "all";
 let selectedYear = "all";
 let panelOpen = true;
 let menuOpen = false;
+let boundaries: RegionCollection | null = null;
+let selectedActivityId: string | null = null;
+let animationFrame: number | undefined;
+let selectionPopup: maplibregl.Popup | undefined;
 const navLinks: NavBarLink[] = navBarConfig.links.map((item) =>
 	typeof item === "number" ? LinkPresets[item as LinkPreset] : item,
 );
@@ -96,6 +105,39 @@ onMount(() => {
 		"bottom-right",
 	);
 	map.on("load", () => {
+		map?.addSource("visited-regions", {
+			type: "geojson",
+			data: { type: "FeatureCollection", features: [] },
+		});
+		map?.addLayer({
+			id: "visited-regions-fill",
+			type: "fill",
+			source: "visited-regions",
+			maxzoom: 7,
+			paint: {
+				"fill-color": "#d88960",
+				"fill-opacity": [
+					"interpolate",
+					["linear"],
+					["get", "visits"],
+					1,
+					0.16,
+					10,
+					0.32,
+				],
+			},
+		});
+		map?.addLayer({
+			id: "visited-regions-outline",
+			type: "line",
+			source: "visited-regions",
+			maxzoom: 7,
+			paint: {
+				"line-color": "#c27653",
+				"line-width": 1.5,
+				"line-opacity": 0.6,
+			},
+		});
 		map?.addSource("activities", {
 			type: "geojson",
 			data: { type: "FeatureCollection", features: [] },
@@ -104,6 +146,7 @@ onMount(() => {
 			id: "activity-routes",
 			type: "line",
 			source: "activities",
+			minzoom: 7,
 			layout: { "line-cap": "round", "line-join": "round" },
 			paint: {
 				"line-color": [
@@ -115,8 +158,40 @@ onMount(() => {
 					"#4c9880",
 					"#8069c2",
 				],
-				"line-width": 4.5,
+				"line-width": 2.5,
 				"line-opacity": 0.88,
+			},
+		});
+		map?.addSource("selected-route", {
+			type: "geojson",
+			lineMetrics: true,
+			data: { type: "FeatureCollection", features: [] },
+		});
+		map?.addLayer({
+			id: "selected-route-line",
+			type: "line",
+			source: "selected-route",
+			minzoom: 7,
+			layout: { "line-cap": "round", "line-join": "round" },
+			paint: {
+				"line-color": ["match", ["get", "kind"], "run", "#c96643", "#388f77"],
+				"line-width": 3.5,
+			},
+		});
+		map?.addSource("selected-marker", {
+			type: "geojson",
+			data: { type: "FeatureCollection", features: [] },
+		});
+		map?.addLayer({
+			id: "selected-marker-dot",
+			type: "circle",
+			source: "selected-marker",
+			minzoom: 7,
+			paint: {
+				"circle-radius": 7,
+				"circle-color": "#fff",
+				"circle-stroke-color": "#c96643",
+				"circle-stroke-width": 3,
 			},
 		});
 		map?.addSource("cities", {
@@ -161,13 +236,39 @@ onMount(() => {
 			);
 			if (city) focusCity(city);
 		});
+		map?.on("click", "activity-routes", (event) => {
+			const id = event.features?.[0]?.properties?.id;
+			const activity = activities.find((item) => item.id === id);
+			if (activity) focusActivity(activity);
+		});
+		map?.on("mouseenter", "activity-routes", () => {
+			if (map) map.getCanvas().style.cursor = "pointer";
+		});
+		map?.on("mouseleave", "activity-routes", () => {
+			if (map) map.getCanvas().style.cursor = "";
+		});
 		map?.on("mouseenter", "city-dots", () => {
 			if (map) map.getCanvas().style.cursor = "pointer";
 		});
 		map?.on("mouseleave", "city-dots", () => {
 			if (map) map.getCanvas().style.cursor = "";
 		});
+		map?.on("zoom", () => {
+			if (map && map.getZoom() < 7) {
+				selectionPopup?.remove();
+				selectionPopup = undefined;
+			}
+		});
 		mapReady = true;
+		fetch(`${import.meta.env.BASE_URL}data/china-provinces.geojson`)
+			.then((response) => response.json())
+			.then((data: RegionCollection) => {
+				boundaries = data;
+				renderRoutes(filtered, cities);
+			})
+			.catch(() => {
+				// Routes still render when boundary data is unavailable.
+			});
 	});
 	loadActivities().then((feed) => {
 		activities = feed.activities;
@@ -175,6 +276,7 @@ onMount(() => {
 		loaded = true;
 	});
 	return () => {
+		stopAnimation();
 		document.removeEventListener("click", closeMenuOutside);
 		document.removeEventListener("keydown", closeMenuOnEscape);
 		map?.remove();
@@ -185,16 +287,40 @@ function renderRoutes(items: Activity[], cityVisits: CityVisit[]) {
 	if (!map) return;
 	const source = map.getSource("activities") as GeoJSONSource | undefined;
 	const citySource = map.getSource("cities") as GeoJSONSource | undefined;
-	if (!source || !citySource) return;
-	const routes = items.filter((activity) => activity.route.length > 1);
+	const regionSource = map.getSource("visited-regions") as
+		| GeoJSONSource
+		| undefined;
+	if (!source || !citySource || !regionSource) return;
+	const selected = items.find((activity) => activity.id === selectedActivityId);
+	if (selectedActivityId && !selected) {
+		selectedActivityId = null;
+		stopAnimation();
+	}
+	const routes = selected
+		? []
+		: items.filter((activity) => activity.route.length > 1);
 	source.setData({
 		type: "FeatureCollection",
 		features: routes.map((activity) => ({
 			type: "Feature" as const,
-			properties: { kind: activity.kind, title: activity.title },
+			properties: {
+				id: activity.id,
+				kind: activity.kind,
+				title: activity.title,
+			},
 			geometry: { type: "LineString" as const, coordinates: activity.route },
 		})),
 	});
+	const regionLocations: MapPoint[] = items.flatMap((activity) => {
+		const point = activity.city
+			? [activity.city.longitude, activity.city.latitude]
+			: activity.route[Math.floor(activity.route.length / 2)];
+		return point ? [point as MapPoint] : [];
+	});
+	const visitedRegions = boundaries
+		? highlightVisitedRegions(boundaries, regionLocations)
+		: { type: "FeatureCollection", features: [] };
+	regionSource.setData(visitedRegions);
 	citySource.setData({
 		type: "FeatureCollection",
 		features: cityVisits.map((city) => ({
@@ -206,7 +332,131 @@ function renderRoutes(items: Activity[], cityVisits: CityVisit[]) {
 			},
 		})),
 	});
-	fitToActivities(items, cityVisits);
+	if (!selected) fitToActivities(items, cityVisits);
+}
+
+function stopAnimation() {
+	if (animationFrame !== undefined) cancelAnimationFrame(animationFrame);
+	animationFrame = undefined;
+	selectionPopup?.remove();
+	selectionPopup = undefined;
+	map?.setPaintProperty("selected-route-line", "line-gradient", null);
+	for (const id of ["selected-route", "selected-marker"]) {
+		const source = map?.getSource(id) as GeoJSONSource | undefined;
+		source?.setData({ type: "FeatureCollection", features: [] });
+	}
+}
+
+function clearSelection() {
+	selectedActivityId = null;
+	stopAnimation();
+	renderRoutes(filtered, cities);
+}
+
+function showSelectionPopup(activity: Activity) {
+	if (!map || map.getZoom() < 7) return;
+	const content = document.createElement("div");
+	content.className = "selected-route-popup";
+	const title = document.createElement("strong");
+	title.textContent = activity.title;
+	const details = document.createElement("span");
+	details.textContent = `${activityLabel(activity.kind)} · ${activity.distanceKm.toFixed(1)} km · ${activity.durationMinutes} 分钟`;
+	content.append(title, details);
+	selectionPopup = new maplibregl.Popup({
+		closeButton: false,
+		offset: 12,
+		className: "activity-popup",
+	})
+		.setLngLat(activity.route[Math.floor(activity.route.length / 2)])
+		.setDOMContent(content)
+		.addTo(map);
+}
+
+function animateActivity(activity: Activity) {
+	const line = map?.getSource("selected-route") as GeoJSONSource | undefined;
+	const marker = map?.getSource("selected-marker") as GeoJSONSource | undefined;
+	if (!line || !marker || activity.route.length < 2) return;
+	const route = activity.route;
+	const duration = activity.distanceKm * 450;
+	const color = activity.kind === "run" ? "#c96643" : "#388f77";
+	const distances = [0];
+	for (let index = 1; index < route.length; index++) {
+		const previous = route[index - 1];
+		const current = route[index];
+		const latitude = ((previous[1] + current[1]) / 2) * (Math.PI / 180);
+		const segment = Math.hypot(
+			(current[0] - previous[0]) * Math.cos(latitude),
+			current[1] - previous[1],
+		);
+		distances.push(distances[index - 1] + segment);
+	}
+	const totalDistance = distances.at(-1) ?? 0;
+	map?.setPaintProperty("selected-route-line", "line-gradient", [
+		"step",
+		["line-progress"],
+		color,
+		0,
+		"rgba(0, 0, 0, 0)",
+	]);
+	line.setData({
+		type: "Feature",
+		properties: { kind: activity.kind },
+		geometry: { type: "LineString", coordinates: route },
+	});
+	let startedAt: number | undefined;
+	const draw = (progress: number) => {
+		map?.setPaintProperty("selected-route-line", "line-gradient", [
+			"step",
+			["line-progress"],
+			color,
+			progress,
+			"rgba(0, 0, 0, 0)",
+		]);
+		const targetDistance = totalDistance * progress;
+		let low = 0;
+		let high = distances.length - 1;
+		while (low < high) {
+			const middle = Math.floor((low + high) / 2);
+			if (distances[middle] < targetDistance) low = middle + 1;
+			else high = middle;
+		}
+		const index = Math.max(1, low);
+		const previous = route[index - 1];
+		const current = route[index];
+		const segmentDistance = distances[index] - distances[index - 1];
+		const fraction = segmentDistance
+			? (targetDistance - distances[index - 1]) / segmentDistance
+			: 0;
+		marker.setData({
+			type: "Feature",
+			properties: {},
+			geometry: {
+				type: "Point",
+				coordinates: [
+					previous[0] + (current[0] - previous[0]) * fraction,
+					previous[1] + (current[1] - previous[1]) * fraction,
+				],
+			},
+		});
+	};
+	draw(0);
+	if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+		draw(1);
+		showSelectionPopup(activity);
+		return;
+	}
+	const frame = (now: number) => {
+		startedAt ??= now;
+		const progress = Math.min((now - startedAt) / duration, 1);
+		draw(progress);
+		if (progress < 1) {
+			animationFrame = requestAnimationFrame(frame);
+		} else {
+			animationFrame = undefined;
+			showSelectionPopup(activity);
+		}
+	};
+	animationFrame = requestAnimationFrame(frame);
 }
 
 function fitToActivities(items: Activity[], cityVisits = collectCities(items)) {
@@ -221,13 +471,19 @@ function fitToActivities(items: Activity[], cityVisits = collectCities(items)) {
 		padding:
 			window.innerWidth > 800
 				? { top: 160, bottom: 80, left: 420, right: 70 }
-				: { top: 150, bottom: 330, left: 35, right: 35 },
+				: {
+						top: 150,
+						bottom: Math.round(window.innerHeight * 0.41) + 24,
+						left: 35,
+						right: 35,
+					},
 		maxZoom: 12,
 		duration: 500,
 	});
 }
 
 function focusCity(city: CityVisit) {
+	clearSelection();
 	map?.flyTo({
 		center: [city.longitude, city.latitude],
 		zoom: 10,
@@ -237,21 +493,36 @@ function focusCity(city: CityVisit) {
 
 function focusActivity(activity: Activity) {
 	if (!map || activity.route.length < 2) return;
+	stopAnimation();
+	selectedActivityId = activity.id;
+	renderRoutes(filtered, cities);
 	const bounds = new maplibregl.LngLatBounds();
 	for (const point of activity.route) bounds.extend(point);
 	map.fitBounds(bounds, {
 		padding:
 			window.innerWidth > 800
 				? { top: 160, bottom: 80, left: 420, right: 70 }
-				: { top: 150, bottom: 330, left: 35, right: 35 },
-		maxZoom: 13,
-		duration: 650,
+				: {
+						top: 150,
+						bottom: Math.round(window.innerHeight * 0.41) + 24,
+						left: 35,
+						right: 35,
+					},
+		maxZoom: 16,
+		duration: 850,
 	});
+	animateActivity(activity);
 }
 
 function selectKind(kind: "all" | ActivityKind) {
+	clearSelection();
 	selectedKind = kind;
 	selectedYear = "all";
+}
+
+function selectYear(year: string) {
+	clearSelection();
+	selectedYear = year;
 }
 </script>
 
@@ -296,8 +567,8 @@ function selectKind(kind: "all" | ActivityKind) {
 				<div class="filter-section">
 					<h2>年份</h2>
 					<div class="year-list">
-						<button class:active={selectedYear === "all"} aria-pressed={selectedYear === "all"} onclick={() => selectedYear = "all"}>全部</button>
-						{#each years as year}<button class:active={selectedYear === String(year)} aria-pressed={selectedYear === String(year)} onclick={() => selectedYear = String(year)}>{year}</button>{/each}
+						<button class:active={selectedYear === "all"} aria-pressed={selectedYear === "all"} onclick={() => selectYear("all")}>全部</button>
+						{#each years as year}<button class:active={selectedYear === String(year)} aria-pressed={selectedYear === String(year)} onclick={() => selectYear(String(year))}>{year}</button>{/each}
 					</div>
 				</div>
 			{/if}
@@ -305,25 +576,15 @@ function selectKind(kind: "all" | ActivityKind) {
 				<h2>图例</h2>
 				<div class="legend"><span class="legend-line run"></span>跑步<span class="legend-line hike"></span>徒步</div>
 			</div>
-			{#if cities.length > 0}
-				<div class="filter-section">
-					<h2>到过的城市 · {cities.length}</h2>
-					<div class="city-list">
-						{#each cities as city (city.name)}
-							<button class="city-item" onclick={() => focusCity(city)}><span>{city.name}</span><strong>{city.count}</strong></button>
-						{/each}
-						</div>
-				</div>
-			{/if}
 			<div class="filter-section activity-section">
-				<div class="activity-heading"><h2>活动</h2><button onclick={() => fitToActivities(filtered)}>显示全部轨迹</button></div>
+				<div class="activity-heading"><h2>活动</h2><button onclick={clearSelection}>显示全部轨迹</button></div>
 				{#if filtered.length > 0}
 					<div class="activity-items">
 						{#each filtered as activity (activity.id)}
-							<button class="activity-item" onclick={() => focusActivity(activity)}>
+							<button class:selected={selectedActivityId === activity.id} class="activity-item" aria-label={`${activityLabel(activity.kind)} ${formatActivityShortDate(activity.date)} ${activity.distanceKm.toFixed(1)} 公里`} aria-pressed={selectedActivityId === activity.id} onclick={() => focusActivity(activity)}>
 								<span class:run={activity.kind === "run"} class:hike={activity.kind === "hike"} class="item-type"></span>
-								<span class="item-copy"><strong>{activity.title}</strong><small>{activityLabel(activity.kind)} · {formatActivityDate(activity.date)}</small></span>
-								<span class="item-distance">{activity.distanceKm.toFixed(1)} km</span>
+								<strong class="item-date">{formatActivityShortDate(activity.date)}</strong>
+								<span class="item-distance">{activity.distanceKm.toFixed(1)}km</span>
 							</button>
 						{/each}
 					</div>
@@ -371,20 +632,19 @@ function selectKind(kind: "all" | ActivityKind) {
 	.legend-line { display: inline-block; width: 1rem; height: .22rem; border-radius: .2rem; }
 	.legend-line.run { background: #cb7454; }
 	.legend-line.hike { margin-left: .7rem; background: #4c9880; }
-	.city-list { display: flex; flex-wrap: wrap; gap: .4rem; }
-	.city-item { display: inline-flex; align-items: center; gap: .5rem; padding: .38rem .55rem; border: 1px solid #e5eae8; border-radius: .55rem; background: #fff; color: #344347; cursor: pointer; }
-	.city-item strong { display: grid; place-items: center; min-width: 1.2rem; height: 1.2rem; border-radius: 50%; background: #f1d7c9; color: #9c5438; font-size: .7rem; }
 	.activity-heading { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
 	.activity-heading button { border: 0; background: transparent; color: #9c5438; font-size: .75rem; font-weight: 700; cursor: pointer; }
 	.activity-items { display: grid; }
-	.activity-item { width: 100%; display: flex; align-items: center; gap: .65rem; padding: .75rem .1rem; border: 0; border-top: 1px solid #e8edeb; background: transparent; text-align: left; color: inherit; cursor: pointer; }
+	.activity-item { width: 100%; display: flex; align-items: center; gap: .65rem; padding: .65rem .1rem; border: 0; border-top: 1px solid #e8edeb; background: transparent; text-align: left; color: inherit; cursor: pointer; }
 	.activity-item:hover { background: #f4f7f5; }
+	.activity-item.selected { background: #fff0e8; }
+	:global(.activity-popup .maplibregl-popup-content) { border-radius: .7rem; padding: .65rem .8rem; box-shadow: 0 8px 24px #26303630; }
+	:global(.selected-route-popup) { display: grid; gap: .2rem; font-size: .8rem; }
+	:global(.selected-route-popup span) { color: #667579; font-size: .72rem; }
 	.item-type { flex: none; width: .5rem; height: .5rem; border-radius: 50%; }
 	.item-type.run { background: #cb7454; }
 	.item-type.hike { background: #4c9880; }
-	.item-copy { display: grid; min-width: 0; gap: .2rem; flex: 1; }
-	.item-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .84rem; }
-	.item-copy small { color: #8a9698; font-size: .7rem; }
+	.item-date { flex: 1; font-size: .84rem; }
 	.item-distance { white-space: nowrap; font-size: .75rem; font-weight: 700; }
 	.empty { color: #778487; font-size: .88rem; line-height: 1.65; }
 	button:focus-visible { outline: 3px solid #6553b3; outline-offset: 2px; }

@@ -123,3 +123,14 @@ export function formatActivityDate(value: string): string {
 		year: "numeric",
 	}).format(new Date(value));
 }
+
+export function formatActivityShortDate(value: string): string {
+	const parts = new Intl.DateTimeFormat("zh-CN", {
+		month: "numeric",
+		day: "numeric",
+		timeZone: "Asia/Shanghai",
+	}).formatToParts(new Date(value));
+	const month = parts.find(({ type }) => type === "month")?.value;
+	const day = parts.find(({ type }) => type === "day")?.value;
+	return `${month}-${day}`;
+}

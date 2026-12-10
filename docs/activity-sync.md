@@ -13,12 +13,14 @@
 
 部署工作流每天运行一次，也支持在 Actions 中手动运行。定时同步缺少凭据时会失败，避免把空数据部署到已接入的站点。
 
-## 公开路线前检查
+## 路线数据
 
-导入时默认从每条路线的起点和终点各隐藏 500 米内的坐标。短路线或环线可能因此无法显示在地图上，但仍计入活动统计。可以用 `ACTIVITY_ROUTE_PRIVACY_RADIUS_METERS` 调整；设置为 `0` 会公开完整路线。提交任何真实数据前，请先检查路线是否仍能推断出住处、工作地点或其他不想公开的位置。
+导入器会保留导出文件中的完整 GPS 路线，不做起终点裁剪。
 
 本地可以设置 `HAE_INPUT_DIR` 指向 Health Auto Export JSON 文件夹，运行 `pnpm sync:activities`。没有输入时，生产页面显示空状态；开发页面和 `?demo=1` 显示明确标注的预览数据。
 
 地图会按当前类别和年份显示所有路线，并汇总每座城市的活动次数。城市位置由导出记录中的可选 `city` 字段提供；没有该字段时，导入脚本用 [activity-cities.json](../scripts/activity-cities.json) 中的经纬度范围匹配有 GPS 路线的活动。范围是近似值，可以按实际活动地点调整或补充。没有路线且没有城市字段的活动仍会计入活动统计，但不会显示城市标记。
+
+地图缩小到省级视角时，按活动位置高亮到过的地区并隐藏路线；放大后隐藏面高亮，显示路线。边界数据来自 [geoBoundaries CHN ADM1](https://github.com/wmgeolab/geoBoundaries/tree/main/releaseData/gbOpen/CHN/ADM1)，源数据标记为 Public Domain；仓库将数据中的 `Guangzhou Province` 名称更正为 `Guangdong Province`。
 
 飞行记录的数据结构样例见 [flights.example.json](flights.example.json)。等确定实际来源后再实现飞行导入和展示。
