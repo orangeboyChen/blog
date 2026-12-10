@@ -7,8 +7,6 @@ on:
     branches: [ main ]
   # Allows you to run this workflow manually from the Actions tab on GitHub.
   workflow_dispatch:
-  schedule:
-    - cron: "0 0 * * *"
 
 # Allow this job to clone the repo and create a page deployment
 permissions:
@@ -38,13 +36,6 @@ jobs:
 
       - name: Install Chromium for Mermaid rendering
         run: pnpm exec playwright install --with-deps chromium
-
-      - name: Generate activity data
-        run: pnpm sync:activities
-        env:
-          HAE_DRIVE_SERVICE_ACCOUNT_JSON: ${{ secrets.HAE_DRIVE_SERVICE_ACCOUNT_JSON }}
-          HAE_DRIVE_FOLDER_ID: ${{ secrets.HAE_DRIVE_FOLDER_ID }}
-          REQUIRE_ACTIVITY_SYNC: ${{ github.event_name == 'schedule' && 'true' || 'false' }}
 
       - name: Build site
         run: pnpm build

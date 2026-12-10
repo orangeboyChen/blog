@@ -27,7 +27,6 @@ let menuContainer: HTMLDivElement;
 let map: MapLibreMap | undefined;
 let mapReady = false;
 let activities: Activity[] = [];
-let demo = false;
 let loaded = false;
 let selectedKind: "all" | ActivityKind = "all";
 let selectedYear = "all";
@@ -272,7 +271,6 @@ onMount(() => {
 	});
 	loadActivities().then((feed) => {
 		activities = feed.activities;
-		demo = feed.demo;
 		loaded = true;
 	});
 	return () => {
@@ -555,14 +553,12 @@ function selectYear(year: string) {
 					<h1>{selectedKind === "all" ? "沿途记录" : selectedKind === "run" ? "跑步" : "徒步"}</h1>
 					<p>每一段路，都有自己的节奏。</p>
 				</div>
-				{#if demo}<span class="demo-badge">预览数据</span>{/if}
 			</div>
 			<div class="stats">
 				<div><strong>{distance.toFixed(1)}</strong><small>公里</small></div>
 				<div><strong>{filtered.length}</strong><small>次活动</small></div>
 				<div><strong>{routeCount}</strong><small>条路线</small></div>
 			</div>
-			{#if demo}<p class="demo-description">当前路线仅展示页面效果。接入 Google Drive 后会显示真实记录。</p>{/if}
 			{#if years.length > 0}
 				<div class="filter-section">
 					<h2>年份</h2>
@@ -589,7 +585,7 @@ function selectYear(year: string) {
 						{/each}
 					</div>
 				{:else if loaded}
-					<p class="empty">{activities.length ? "这个筛选下没有轨迹。" : "轨迹数据尚未接入。完成 Google Drive 设置后，每天会自动更新。"}</p>
+					<p class="empty">{activities.length ? "这个筛选下没有轨迹。" : "轨迹数据尚未接入。"}</p>
 				{/if}
 			</div>
 		</div>
@@ -618,12 +614,10 @@ function selectYear(year: string) {
 	.panel-intro { display: flex; justify-content: space-between; align-items: start; gap: .6rem; }
 	h1 { margin: 0; font-size: 1.5rem; letter-spacing: -.04em; }
 	.panel-intro p { margin: .25rem 0 0; color: #778487; font-size: .87rem; }
-	.demo-badge { white-space: nowrap; background: #f7ebd9; color: #815f2c; border-radius: .45rem; padding: .25rem .5rem; font-size: .7rem; font-weight: 700; }
 	.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: .45rem; margin-top: 1.25rem; }
 	.stats div { display: grid; gap: .15rem; padding: .8rem .65rem; border: 1px solid #e5eae8; border-radius: .7rem; }
 	.stats strong { font-size: 1.2rem; letter-spacing: -.03em; }
 	.stats small { color: #7b898b; font-size: .72rem; }
-	.demo-description { font-size: .75rem; line-height: 1.5; padding: .65rem; border-radius: .6rem; background: #faf4eb; color: #78674f; }
 	.filter-section { margin-top: 1.4rem; }
 	h2 { margin: 0 0 .65rem; color: #839093; font-size: .78rem; font-weight: 700; }
 	.year-list { display: flex; flex-wrap: wrap; gap: .35rem; }

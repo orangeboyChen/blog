@@ -21,49 +21,7 @@ export type Activity = {
 export type ActivityFeed = {
 	updatedAt: string | null;
 	activities: Activity[];
-	demo: boolean;
 };
-
-const demoActivities: Activity[] = [
-	{
-		id: "demo-run-shenzhen",
-		kind: "run",
-		title: "南山晨跑 · 预览",
-		date: "2026-11-22T07:12:00+08:00",
-		distanceKm: 8.4,
-		durationMinutes: 48,
-		city: { name: "深圳", longitude: 114.06, latitude: 22.55 },
-		route: [
-			[113.932, 22.538],
-			[113.939, 22.538],
-			[113.946, 22.539],
-			[113.953, 22.542],
-			[113.958, 22.546],
-			[113.957, 22.551],
-			[113.949, 22.552],
-			[113.94, 22.547],
-		],
-	},
-	{
-		id: "demo-hike-wutong",
-		kind: "hike",
-		title: "梧桐山徒步 · 预览",
-		date: "2026-11-10T08:30:00+08:00",
-		distanceKm: 11.6,
-		durationMinutes: 245,
-		ascentMeters: 760,
-		city: { name: "深圳", longitude: 114.06, latitude: 22.55 },
-		route: [
-			[114.204, 22.565],
-			[114.209, 22.568],
-			[114.214, 22.57],
-			[114.218, 22.576],
-			[114.222, 22.579],
-			[114.226, 22.583],
-			[114.229, 22.588],
-		],
-	},
-];
 
 function isActivity(value: unknown): value is Activity {
 	if (!value || typeof value !== "object") return false;
@@ -104,12 +62,7 @@ export async function loadActivities(): Promise<ActivityFeed> {
 		// A missing feed is expected before Google Drive is connected.
 	}
 
-	const showDemo =
-		import.meta.env.DEV ||
-		new URLSearchParams(window.location.search).has("demo");
-	return activities.length > 0
-		? { activities, updatedAt, demo: false }
-		: { activities: showDemo ? demoActivities : [], updatedAt, demo: showDemo };
+	return { activities, updatedAt };
 }
 
 export function activityLabel(kind: ActivityKind): string {
