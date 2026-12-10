@@ -2,6 +2,8 @@
 
 博客的跑步和徒步数据来自 Health Auto Export 的 Workouts JSON v2。真实数据不会提交到仓库；GitHub Actions 在构建时从 Google Drive 读取 JSON，生成 `public/data/activities.json`，再部署 GitHub Pages。
 
+导入器会把 `Outdoor Run` 和 `Indoor Run` 归为跑步，把 `Hiking` 和 `Outdoor Walk` 归为徒步。户外步行记录在 Apple 健康中可能是 `Outdoor Walk`，有 GPS 时同样可以显示路线。手动导出的 ZIP 可能同时包含 JSON 和 GPX；目前同步流程读取其中的 Workouts JSON，不需要 FIT 或 GPX 文件。
+
 ## 准备 Google Drive
 
 1. 在 Health Auto Export 中创建 Google Drive 自动导出，选择 **Workouts / JSON / v2**，并开启路线导出。户内运动通常没有 GPS 路线。
@@ -13,7 +15,7 @@
 
 ## 公开路线前检查
 
-导入时默认从每条路线的起点和终点各隐藏 500 米内的坐标。可以用 `ACTIVITY_ROUTE_PRIVACY_RADIUS_METERS` 调整；设置为 `0` 会公开完整路线。提交任何真实数据前，请先检查路线是否仍能推断出住处、工作地点或其他不想公开的位置。
+导入时默认从每条路线的起点和终点各隐藏 500 米内的坐标。短路线或环线可能因此无法显示在地图上，但仍计入活动统计。可以用 `ACTIVITY_ROUTE_PRIVACY_RADIUS_METERS` 调整；设置为 `0` 会公开完整路线。提交任何真实数据前，请先检查路线是否仍能推断出住处、工作地点或其他不想公开的位置。
 
 本地可以设置 `HAE_INPUT_DIR` 指向 Health Auto Export JSON 文件夹，运行 `pnpm sync:activities`。没有输入时，生产页面显示空状态；开发页面和 `?demo=1` 显示明确标注的预览数据。
 

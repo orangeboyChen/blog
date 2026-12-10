@@ -15,8 +15,10 @@ const HIKE_NAMES = new Set([
 	"Hiking",
 	"Hike",
 	"Outdoor Hike",
+	"Outdoor Walk",
 	"徒步",
 	"户外 徒步",
+	"户外 步行",
 	"登山",
 	"健行",
 ]);

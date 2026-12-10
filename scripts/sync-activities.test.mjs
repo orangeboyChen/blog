@@ -27,6 +27,17 @@ test("imports running and hiking workouts without unrelated workout types", () =
 					route: [],
 				},
 				{
+					id: "walk-1",
+					name: "Outdoor Walk",
+					start: "2026-11-09 08:00:00 +0800",
+					distance: { qty: 4.2, units: "km" },
+					duration: 3600,
+					route: [
+						{ latitude: 22.5, longitude: 113.9 },
+						{ latitude: 22.51, longitude: 113.91 },
+					],
+				},
+				{
 					id: "swim-1",
 					name: "Swimming",
 					start: "2026-11-09 08:00:00 +0800",
@@ -46,13 +57,14 @@ test("imports running and hiking workouts without unrelated workout types", () =
 	]);
 	assert.deepEqual(
 		activities.map(({ kind }) => kind),
-		["run", "hike"],
+		["run", "hike", "hike"],
 	);
 	assert.equal(activities[0].distanceKm, 8.4);
 	assert.equal(activities[1].ascentMeters, 760);
 	assert.equal(activities[0].route.length, 2);
 	assert.equal(activities[0].city?.name, "深圳");
 	assert.equal(activities[1].city, undefined);
+	assert.equal(activities[2].route.length, 2);
 });
 
 test("hides points near both route ends", () => {
