@@ -405,47 +405,19 @@ function showSelectionPopup(activity: Activity) {
 function showKilometerMarker(
 	kilometer: number,
 	point: [number, number],
-	previousPoints: [number, number][],
 	kind: ActivityKind,
 ) {
 	if (!map) return;
-	const latitude = point[1] * (Math.PI / 180);
-	const nearbyCount = previousPoints.filter(
-		(previous) =>
-			Math.hypot(
-				(point[0] - previous[0]) * 111320 * Math.cos(latitude),
-				(point[1] - previous[1]) * 111320,
-			) < 65,
-	).length;
-	const angle = (nearbyCount - 1) * 2.4 - Math.PI / 2;
-	const radius = nearbyCount ? 28 + Math.floor((nearbyCount - 1) / 6) * 24 : 0;
 	const element = document.createElement("div");
 	element.className = `activity-km-marker ${kind}`;
-	element.style.setProperty(
-		"--km-offset-x",
-		`${Math.round(Math.cos(angle) * radius)}px`,
-	);
-	element.style.setProperty(
-		"--km-offset-y",
-		`${Math.round(Math.sin(angle) * radius)}px`,
-	);
-	element.style.setProperty("--km-radius", `${radius}px`);
-	element.style.setProperty("--km-angle", `${angle}rad`);
-	const origin = document.createElement("span");
-	origin.className = "km-origin";
-	const connector = document.createElement("span");
-	connector.className = "km-connector";
-	const badge = document.createElement("span");
-	badge.className = "km-badge";
-	badge.textContent = `${kilometer}km`;
-	element.append(origin, connector, badge);
+	element.textContent = String(kilometer);
+	element.setAttribute("aria-label", `第 ${kilometer} 公里`);
 	element.style.display = map.getZoom() >= 7 ? "" : "none";
 	kilometerMarkers.push(
 		new maplibregl.Marker({ element, anchor: "center" })
 			.setLngLat(point)
 			.addTo(map),
 	);
-	previousPoints.push(point);
 }
 
 function animateActivity(activity: Activity) {
@@ -467,7 +439,6 @@ function animateActivity(activity: Activity) {
 		distances.push(distances[index - 1] + segment);
 	}
 	const totalDistance = distances.at(-1) ?? 0;
-	const kilometerPoints: [number, number][] = [];
 	let nextKilometer = 1;
 	const positionAtDistance = (targetDistance: number): [number, number] => {
 		let low = 0;
@@ -525,7 +496,6 @@ function animateActivity(activity: Activity) {
 				positionAtDistance(
 					(totalDistance * nextKilometer) / activity.distanceKm,
 				),
-				kilometerPoints,
 				activity.kind,
 			);
 			nextKilometer++;
@@ -749,11 +719,8 @@ function selectYear(year: string) {
 	:global(.activity-popup .maplibregl-popup-content) { border-radius: .7rem; padding: .65rem .8rem; box-shadow: 0 8px 24px #26303630; }
 	:global(.selected-route-popup) { display: grid; gap: .2rem; font-size: .8rem; }
 	:global(.selected-route-popup span) { color: #667579; font-size: .72rem; }
-	:global(.activity-km-marker) { --km-color: #c96643; width: 0; height: 0; pointer-events: none; }
+	:global(.activity-km-marker) { --km-color: #c96643; display: grid; place-items: center; width: 1.4rem; height: 1.4rem; border: 2px solid #fff; border-radius: 50%; background: var(--km-color); box-shadow: 0 2px 7px #26303640; color: #fff; font-size: .68rem; font-weight: 800; line-height: 1; pointer-events: none; }
 	:global(.activity-km-marker.hike) { --km-color: #388f77; }
-	:global(.activity-km-marker .km-origin) { position: absolute; left: -3px; top: -3px; width: 6px; height: 6px; border-radius: 50%; background: var(--km-color); }
-	:global(.activity-km-marker .km-connector) { position: absolute; left: 0; top: 0; width: var(--km-radius); height: 1px; background: var(--km-color); transform: rotate(var(--km-angle)); transform-origin: left center; }
-	:global(.activity-km-marker .km-badge) { position: absolute; left: 0; top: 0; transform: translate(calc(-50% + var(--km-offset-x)), calc(-50% + var(--km-offset-y))); padding: .15rem .3rem; border: 2px solid white; border-radius: .4rem; background: var(--km-color); box-shadow: 0 2px 8px #26303630; color: white; font-size: .65rem; font-weight: 800; white-space: nowrap; }
 	.item-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .81rem; font-weight: 650; }
 	.empty { color: #778487; font-size: .88rem; line-height: 1.65; }
 	button:focus-visible { outline: 3px solid #6553b3; outline-offset: 2px; }
