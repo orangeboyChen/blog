@@ -11,11 +11,13 @@ import {
 	type Activity,
 	type ActivityKind,
 	activityLabel,
+	formatActivityPeriod,
 	formatActivityShortDate,
 	loadActivities,
 } from "../data/activities";
 import { type LinkPreset, type NavBarLink } from "../types/config";
 import { createActivityHeatmap } from "../utils/activity-heatmap";
+import { identifyActivityPlace } from "../utils/activity-places";
 import {
 	highlightVisitedRegions,
 	type MapPoint,
@@ -38,6 +40,7 @@ let boundaries: RegionCollection | null = null;
 let selectedActivityId: string | null = null;
 let animationFrame: number | undefined;
 let selectionPopup: maplibregl.Popup | undefined;
+let kilometerMarkers: maplibregl.Marker[] = [];
 const navLinks: NavBarLink[] = navBarConfig.links.map((item) =>
 	typeof item === "number" ? LinkPresets[item as LinkPreset] : item,
 );
@@ -80,6 +83,15 @@ $: filtered = activities.filter(
 $: distance = filtered.reduce((sum, activity) => sum + activity.distanceKm, 0);
 $: routeCount = filtered.filter((activity) => activity.route.length > 1).length;
 $: cities = collectCities(filtered);
+$: activityPlaces = new Map(
+	activities.map((activity) => [activity.id, identifyActivityPlace(activity)]),
+);
+$: activityTitles = new Map(
+	activities.map((activity) => [
+		activity.id,
+		`${formatActivityShortDate(activity.date)}${formatActivityPeriod(activity.date)} ${activityPlaces.get(activity.id)} ${activity.distanceKm.toFixed(1)}km${activityLabel(activity.kind)}`,
+	]),
+);
 $: heatmapYear = selectedYear === "all" ? years[0] : Number(selectedYear);
 $: heatmap = Number.isFinite(heatmapYear)
 	? createActivityHeatmap(filtered, heatmapYear)
@@ -266,7 +278,11 @@ onMount(() => {
 			if (map) map.getCanvas().style.cursor = "";
 		});
 		map?.on("zoom", () => {
-			if (map && map.getZoom() < 7) {
+			const showRoutes = map && map.getZoom() >= 7;
+			for (const marker of kilometerMarkers) {
+				marker.getElement().style.display = showRoutes ? "" : "none";
+			}
+			if (!showRoutes) {
 				selectionPopup?.remove();
 				selectionPopup = undefined;
 			}
@@ -352,6 +368,8 @@ function stopAnimation() {
 	animationFrame = undefined;
 	selectionPopup?.remove();
 	selectionPopup = undefined;
+	for (const marker of kilometerMarkers) marker.remove();
+	kilometerMarkers = [];
 	map?.setPaintProperty("selected-route-line", "line-gradient", null);
 	for (const id of ["selected-route", "selected-marker"]) {
 		const source = map?.getSource(id) as GeoJSONSource | undefined;
@@ -370,7 +388,7 @@ function showSelectionPopup(activity: Activity) {
 	const content = document.createElement("div");
 	content.className = "selected-route-popup";
 	const title = document.createElement("strong");
-	title.textContent = activity.title;
+	title.textContent = activityPlaces.get(activity.id) ?? activity.title;
 	const details = document.createElement("span");
 	details.textContent = `${activityLabel(activity.kind)} · ${activity.distanceKm.toFixed(1)} km · ${activity.durationMinutes} 分钟`;
 	content.append(title, details);
@@ -382,6 +400,52 @@ function showSelectionPopup(activity: Activity) {
 		.setLngLat(activity.route[Math.floor(activity.route.length / 2)])
 		.setDOMContent(content)
 		.addTo(map);
+}
+
+function showKilometerMarker(
+	kilometer: number,
+	point: [number, number],
+	previousPoints: [number, number][],
+	kind: ActivityKind,
+) {
+	if (!map) return;
+	const latitude = point[1] * (Math.PI / 180);
+	const nearbyCount = previousPoints.filter(
+		(previous) =>
+			Math.hypot(
+				(point[0] - previous[0]) * 111320 * Math.cos(latitude),
+				(point[1] - previous[1]) * 111320,
+			) < 65,
+	).length;
+	const angle = (nearbyCount - 1) * 2.4 - Math.PI / 2;
+	const radius = nearbyCount ? 28 + Math.floor((nearbyCount - 1) / 6) * 24 : 0;
+	const element = document.createElement("div");
+	element.className = `activity-km-marker ${kind}`;
+	element.style.setProperty(
+		"--km-offset-x",
+		`${Math.round(Math.cos(angle) * radius)}px`,
+	);
+	element.style.setProperty(
+		"--km-offset-y",
+		`${Math.round(Math.sin(angle) * radius)}px`,
+	);
+	element.style.setProperty("--km-radius", `${radius}px`);
+	element.style.setProperty("--km-angle", `${angle}rad`);
+	const origin = document.createElement("span");
+	origin.className = "km-origin";
+	const connector = document.createElement("span");
+	connector.className = "km-connector";
+	const badge = document.createElement("span");
+	badge.className = "km-badge";
+	badge.textContent = `${kilometer}km`;
+	element.append(origin, connector, badge);
+	element.style.display = map.getZoom() >= 7 ? "" : "none";
+	kilometerMarkers.push(
+		new maplibregl.Marker({ element, anchor: "center" })
+			.setLngLat(point)
+			.addTo(map),
+	);
+	previousPoints.push(point);
 }
 
 function animateActivity(activity: Activity) {
@@ -403,6 +467,28 @@ function animateActivity(activity: Activity) {
 		distances.push(distances[index - 1] + segment);
 	}
 	const totalDistance = distances.at(-1) ?? 0;
+	const kilometerPoints: [number, number][] = [];
+	let nextKilometer = 1;
+	const positionAtDistance = (targetDistance: number): [number, number] => {
+		let low = 0;
+		let high = distances.length - 1;
+		while (low < high) {
+			const middle = Math.floor((low + high) / 2);
+			if (distances[middle] < targetDistance) low = middle + 1;
+			else high = middle;
+		}
+		const index = Math.max(1, low);
+		const previous = route[index - 1];
+		const current = route[index];
+		const segmentDistance = distances[index] - distances[index - 1];
+		const fraction = segmentDistance
+			? (targetDistance - distances[index - 1]) / segmentDistance
+			: 0;
+		return [
+			previous[0] + (current[0] - previous[0]) * fraction,
+			previous[1] + (current[1] - previous[1]) * fraction,
+		];
+	};
 	map?.setPaintProperty("selected-route-line", "line-gradient", [
 		"step",
 		["line-progress"],
@@ -425,31 +511,25 @@ function animateActivity(activity: Activity) {
 			"rgba(0, 0, 0, 0)",
 		]);
 		const targetDistance = totalDistance * progress;
-		let low = 0;
-		let high = distances.length - 1;
-		while (low < high) {
-			const middle = Math.floor((low + high) / 2);
-			if (distances[middle] < targetDistance) low = middle + 1;
-			else high = middle;
-		}
-		const index = Math.max(1, low);
-		const previous = route[index - 1];
-		const current = route[index];
-		const segmentDistance = distances[index] - distances[index - 1];
-		const fraction = segmentDistance
-			? (targetDistance - distances[index - 1]) / segmentDistance
-			: 0;
 		marker.setData({
 			type: "Feature",
 			properties: {},
 			geometry: {
 				type: "Point",
-				coordinates: [
-					previous[0] + (current[0] - previous[0]) * fraction,
-					previous[1] + (current[1] - previous[1]) * fraction,
-				],
+				coordinates: positionAtDistance(targetDistance),
 			},
 		});
+		while (nextKilometer <= Math.floor(activity.distanceKm * progress)) {
+			showKilometerMarker(
+				nextKilometer,
+				positionAtDistance(
+					(totalDistance * nextKilometer) / activity.distanceKm,
+				),
+				kilometerPoints,
+				activity.kind,
+			);
+			nextKilometer++;
+		}
 	};
 	draw(0);
 	if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -606,10 +686,8 @@ function selectYear(year: string) {
 				{#if filtered.length > 0}
 					<div class="activity-items">
 						{#each filtered as activity (activity.id)}
-							<button class:selected={selectedActivityId === activity.id} class="activity-item" aria-label={`${activityLabel(activity.kind)} ${formatActivityShortDate(activity.date)} ${activity.distanceKm.toFixed(1)} 公里`} aria-pressed={selectedActivityId === activity.id} onclick={() => focusActivity(activity)}>
-								<span class:run={activity.kind === "run"} class:hike={activity.kind === "hike"} class="item-type"></span>
-								<strong class="item-date">{formatActivityShortDate(activity.date)}</strong>
-								<span class="item-distance">{activity.distanceKm.toFixed(1)}km</span>
+							<button class:selected={selectedActivityId === activity.id} class="activity-item" aria-label={activityTitles.get(activity.id) ?? activity.title} aria-pressed={selectedActivityId === activity.id} onclick={() => focusActivity(activity)}>
+								<span class="item-title">{activityTitles.get(activity.id) ?? activity.title}</span>
 							</button>
 						{/each}
 					</div>
@@ -671,11 +749,12 @@ function selectYear(year: string) {
 	:global(.activity-popup .maplibregl-popup-content) { border-radius: .7rem; padding: .65rem .8rem; box-shadow: 0 8px 24px #26303630; }
 	:global(.selected-route-popup) { display: grid; gap: .2rem; font-size: .8rem; }
 	:global(.selected-route-popup span) { color: #667579; font-size: .72rem; }
-	.item-type { flex: none; width: .5rem; height: .5rem; border-radius: 50%; }
-	.item-type.run { background: #cb7454; }
-	.item-type.hike { background: #4c9880; }
-	.item-date { flex: 1; font-size: .84rem; }
-	.item-distance { white-space: nowrap; font-size: .75rem; font-weight: 700; }
+	:global(.activity-km-marker) { --km-color: #c96643; width: 0; height: 0; pointer-events: none; }
+	:global(.activity-km-marker.hike) { --km-color: #388f77; }
+	:global(.activity-km-marker .km-origin) { position: absolute; left: -3px; top: -3px; width: 6px; height: 6px; border-radius: 50%; background: var(--km-color); }
+	:global(.activity-km-marker .km-connector) { position: absolute; left: 0; top: 0; width: var(--km-radius); height: 1px; background: var(--km-color); transform: rotate(var(--km-angle)); transform-origin: left center; }
+	:global(.activity-km-marker .km-badge) { position: absolute; left: 0; top: 0; transform: translate(calc(-50% + var(--km-offset-x)), calc(-50% + var(--km-offset-y))); padding: .15rem .3rem; border: 2px solid white; border-radius: .4rem; background: var(--km-color); box-shadow: 0 2px 8px #26303630; color: white; font-size: .65rem; font-weight: 800; white-space: nowrap; }
+	.item-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .81rem; font-weight: 650; }
 	.empty { color: #778487; font-size: .88rem; line-height: 1.65; }
 	button:focus-visible { outline: 3px solid #6553b3; outline-offset: 2px; }
 	@media (max-width: 1000px) { .activity-panel, .activity-toolbar { left: 1rem; } .activity-panel { width: 20rem; } }

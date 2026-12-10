@@ -87,3 +87,18 @@ export function formatActivityShortDate(value: string): string {
 	const day = parts.find(({ type }) => type === "day")?.value;
 	return `${month}-${day}`;
 }
+
+export function formatActivityPeriod(value: string): string {
+	const parts = new Intl.DateTimeFormat("zh-CN", {
+		hour: "numeric",
+		hourCycle: "h23",
+		timeZone: "Asia/Shanghai",
+	}).formatToParts(new Date(value));
+	const hour = Number(parts.find(({ type }) => type === "hour")?.value);
+	if (hour < 5) return "凌晨";
+	if (hour < 11) return "早晨";
+	if (hour < 14) return "中午";
+	if (hour < 17) return "下午";
+	if (hour < 19) return "傍晚";
+	return "晚上";
+}
