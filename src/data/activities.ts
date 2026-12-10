@@ -15,6 +15,7 @@ export type Activity = {
 	durationMinutes: number;
 	ascentMeters?: number;
 	city?: ActivityCity;
+	place?: string | null;
 	route: [longitude: number, latitude: number][];
 };
 
@@ -34,6 +35,9 @@ function isActivity(value: unknown): value is Activity {
 		typeof item.distanceKm === "number" &&
 		typeof item.durationMinutes === "number" &&
 		Array.isArray(item.route) &&
+		(item.place === undefined ||
+			item.place === null ||
+			typeof item.place === "string") &&
 		(item.city === undefined ||
 			(typeof item.city.name === "string" &&
 				Number.isFinite(item.city.longitude) &&

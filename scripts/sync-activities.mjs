@@ -2,6 +2,7 @@ import { createSign } from "node:crypto";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { addActivityPlaces } from "./activity-places.mjs";
 
 const RUN_NAMES = new Set(["Running", "Outdoor Run", "跑步", "户外 跑步"]);
 const HIKE_NAMES = new Set([
@@ -259,7 +260,8 @@ async function main() {
 		);
 	}
 	const cityRegions = JSON.parse(await readFile(cityRegionsPath, "utf8"));
-	const activities = parseWorkouts(documents, cityRegions);
+	const workouts = parseWorkouts(documents, cityRegions);
+	const activities = await addActivityPlaces(workouts);
 	await mkdir(path.dirname(outputPath), { recursive: true });
 	await writeFile(
 		outputPath,

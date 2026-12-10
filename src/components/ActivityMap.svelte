@@ -17,7 +17,6 @@ import {
 } from "../data/activities";
 import { type LinkPreset, type NavBarLink } from "../types/config";
 import { createActivityHeatmap } from "../utils/activity-heatmap";
-import { identifyActivityPlace } from "../utils/activity-places";
 import {
 	highlightVisitedRegions,
 	type MapPoint,
@@ -84,7 +83,10 @@ $: distance = filtered.reduce((sum, activity) => sum + activity.distanceKm, 0);
 $: routeCount = filtered.filter((activity) => activity.route.length > 1).length;
 $: cities = collectCities(filtered);
 $: activityPlaces = new Map(
-	activities.map((activity) => [activity.id, identifyActivityPlace(activity)]),
+	activities.map((activity) => [
+		activity.id,
+		activity.place ?? activity.city?.name ?? "户外路线",
+	]),
 );
 $: activityTitles = new Map(
 	activities.map((activity) => [
