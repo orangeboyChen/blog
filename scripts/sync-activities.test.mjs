@@ -57,14 +57,17 @@ test("imports running and hiking workouts without unrelated workout types", () =
 	]);
 	assert.deepEqual(
 		activities.map(({ kind }) => kind),
-		["run", "hike", "hike"],
+		["run", "hike"],
 	);
 	assert.equal(activities[0].distanceKm, 8.4);
 	assert.equal(activities[1].ascentMeters, 760);
 	assert.equal(activities[0].route.length, 2);
 	assert.equal(activities[0].city?.name, "深圳");
 	assert.equal(activities[1].city, undefined);
-	assert.equal(activities[2].route.length, 2);
+	assert.equal(
+		activities.some(({ id }) => id === "walk-1"),
+		false,
+	);
 });
 
 test("hides points near both route ends", () => {

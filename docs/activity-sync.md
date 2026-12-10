@@ -2,7 +2,7 @@
 
 博客的跑步和徒步数据来自 Health Auto Export 的 Workouts JSON v2。真实数据不会提交到仓库；GitHub Actions 在构建时从 Google Drive 读取 JSON，生成 `public/data/activities.json`，再部署 GitHub Pages。
 
-导入器会把 `Outdoor Run` 和 `Indoor Run` 归为跑步，把 `Hiking` 和 `Outdoor Walk` 归为徒步。户外步行记录在 Apple 健康中可能是 `Outdoor Walk`，有 GPS 时同样可以显示路线。手动导出的 ZIP 可能同时包含 JSON 和 GPX；目前同步流程读取其中的 Workouts JSON，不需要 FIT 或 GPX 文件。
+导入器会把 `Outdoor Run` 和 `Indoor Run` 归为跑步，把 `Hiking` 归为徒步。`Outdoor Walk` 是户外步行，不会归入徒步。手动导出的 ZIP 可能同时包含 JSON 和 GPX；目前同步流程读取其中的 Workouts JSON，不需要 FIT 或 GPX 文件。
 
 ## 准备 Google Drive
 
