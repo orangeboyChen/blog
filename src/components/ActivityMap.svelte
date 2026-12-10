@@ -2,7 +2,7 @@
 import Icon from "@iconify/svelte";
 import type { GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
 import * as maplibregl from "maplibre-gl";
-import { onMount } from "svelte";
+import { onMount, tick } from "svelte";
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { navBarConfig } from "../config";
@@ -15,6 +15,7 @@ import {
 	loadActivities,
 } from "../data/activities";
 import { type LinkPreset, type NavBarLink } from "../types/config";
+import { createActivityHeatmap } from "../utils/activity-heatmap";
 import {
 	highlightVisitedRegions,
 	type MapPoint,
@@ -24,6 +25,7 @@ import { url } from "../utils/url-utils";
 
 let mapContainer: HTMLDivElement;
 let menuContainer: HTMLDivElement;
+let heatmapScroll: HTMLDivElement;
 let map: MapLibreMap | undefined;
 let mapReady = false;
 let activities: Activity[] = [];
@@ -78,7 +80,18 @@ $: filtered = activities.filter(
 $: distance = filtered.reduce((sum, activity) => sum + activity.distanceKm, 0);
 $: routeCount = filtered.filter((activity) => activity.route.length > 1).length;
 $: cities = collectCities(filtered);
+$: heatmapYear = selectedYear === "all" ? years[0] : Number(selectedYear);
+$: heatmap = Number.isFinite(heatmapYear)
+	? createActivityHeatmap(filtered, heatmapYear)
+	: null;
 $: if (mapReady && map) renderRoutes(filtered, cities);
+
+async function scrollHeatmapToLatest() {
+	await tick();
+	if (heatmapScroll)
+		heatmapScroll.scrollLeft =
+			heatmapScroll.scrollWidth - heatmapScroll.clientWidth;
+}
 
 onMount(() => {
 	const closeMenuOutside = (event: MouseEvent) => {
@@ -272,6 +285,7 @@ onMount(() => {
 	loadActivities().then((feed) => {
 		activities = feed.activities;
 		loaded = true;
+		void scrollHeatmapToLatest();
 	});
 	return () => {
 		stopAnimation();
@@ -521,6 +535,7 @@ function selectKind(kind: "all" | ActivityKind) {
 function selectYear(year: string) {
 	clearSelection();
 	selectedYear = year;
+	void scrollHeatmapToLatest();
 }
 </script>
 
@@ -568,10 +583,24 @@ function selectYear(year: string) {
 					</div>
 				</div>
 			{/if}
-			<div class="filter-section">
-				<h2>图例</h2>
-				<div class="legend"><span class="legend-line run"></span>跑步<span class="legend-line hike"></span>徒步</div>
-			</div>
+			{#if heatmap}
+				<div class="filter-section">
+					<h2>活动热力图</h2>
+					<div class="heatmap-scroll" bind:this={heatmapScroll} role="img" aria-label={`${heatmapYear}年活动热力图`}>
+						<div class="heatmap-calendar" style={`width: ${heatmap.weekCount * 12}px`}>
+							<div class="heatmap-months" aria-hidden="true">
+								{#each heatmap.months as month}<span style={`left: ${month.week * 12}px`}>{month.label}</span>{/each}
+							</div>
+							<div class="heatmap-days" aria-hidden="true">
+								{#each heatmap.days as day}
+									{#if day}<span class={`heatmap-day level-${day.level}`} title={`${day.date} · ${day.count} 次 · ${day.distanceKm.toFixed(1)} km`}></span>
+									{:else}<span class="heatmap-day empty"></span>{/if}
+								{/each}
+							</div>
+						</div>
+					</div>
+				</div>
+			{/if}
 			<div class="filter-section activity-section">
 				<div class="activity-heading"><h2>活动</h2><button onclick={clearSelection}>显示全部轨迹</button></div>
 				{#if filtered.length > 0}
@@ -622,10 +651,17 @@ function selectYear(year: string) {
 	h2 { margin: 0 0 .65rem; color: #839093; font-size: .78rem; font-weight: 700; }
 	.year-list { display: flex; flex-wrap: wrap; gap: .35rem; }
 	.year-list button { padding: .4rem .62rem; font-size: .78rem; border: 1px solid #e5eae8; }
-	.legend { display: flex; align-items: center; gap: .45rem; font-size: .82rem; }
-	.legend-line { display: inline-block; width: 1rem; height: .22rem; border-radius: .2rem; }
-	.legend-line.run { background: #cb7454; }
-	.legend-line.hike { margin-left: .7rem; background: #4c9880; }
+	.heatmap-scroll { overflow-x: auto; padding-bottom: .45rem; scrollbar-width: thin; }
+	.heatmap-calendar { max-width: none; }
+	.heatmap-months { position: relative; height: 1.2rem; color: #839093; font-size: .66rem; }
+	.heatmap-months span { position: absolute; top: 0; white-space: nowrap; }
+	.heatmap-days { display: grid; grid-template-rows: repeat(7, 10px); grid-auto-flow: column; grid-auto-columns: 10px; gap: 2px; }
+	.heatmap-day { width: 10px; height: 10px; border-radius: 2px; background: #e9eeeb; }
+	.heatmap-day.empty { background: transparent; }
+	.heatmap-day.level-1 { background: #f0d2b4; }
+	.heatmap-day.level-2 { background: #edb27e; }
+	.heatmap-day.level-3 { background: #dc8758; }
+	.heatmap-day.level-4 { background: #b95738; }
 	.activity-heading { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
 	.activity-heading button { border: 0; background: transparent; color: #9c5438; font-size: .75rem; font-weight: 700; cursor: pointer; }
 	.activity-items { display: grid; }
