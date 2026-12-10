@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { hideRouteEnds, parseWorkouts } from "./sync-activities.mjs";
 
-test("imports running and hiking workouts without unrelated workout types", () => {
+test("imports outdoor running and hiking without indoor runs or unrelated workouts", () => {
 	const document = {
 		data: {
 			workouts: [
@@ -16,6 +16,22 @@ test("imports running and hiking workouts without unrelated workout types", () =
 						{ latitude: 22.5, longitude: 113.9 },
 						{ latitude: 22.51, longitude: 113.91 },
 					],
+				},
+				{
+					id: "indoor-run-1",
+					name: "Indoor Run",
+					isIndoor: true,
+					start: "2026-11-21 07:12:00 +0800",
+					distance: { qty: 5, units: "km" },
+					duration: 1800,
+				},
+				{
+					id: "indoor-generic-run-1",
+					name: "Running",
+					isIndoor: true,
+					start: "2026-11-20 07:12:00 +0800",
+					distance: { qty: 5, units: "km" },
+					duration: 1800,
 				},
 				{
 					id: "hike-1",

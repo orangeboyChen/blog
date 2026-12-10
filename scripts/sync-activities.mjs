@@ -3,14 +3,7 @@ import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const RUN_NAMES = new Set([
-	"Running",
-	"Outdoor Run",
-	"Indoor Run",
-	"跑步",
-	"户外 跑步",
-	"室内 跑步",
-]);
+const RUN_NAMES = new Set(["Running", "Outdoor Run", "跑步", "户外 跑步"]);
 const HIKE_NAMES = new Set([
 	"Hiking",
 	"Hike",
@@ -138,7 +131,12 @@ export function parseWorkouts(documents, radiusMeters = 500, cityRegions = []) {
 				: HIKE_NAMES.has(workout.name)
 					? "hike"
 					: null;
-			if (!kind || typeof workout.id !== "string" || !workout.id.trim())
+			if (
+				!kind ||
+				(kind === "run" && workout.isIndoor === true) ||
+				typeof workout.id !== "string" ||
+				!workout.id.trim()
+			)
 				continue;
 			const date = parseDate(workout.start);
 			const distanceKm = quantity(workout.distance, DISTANCE_UNITS);
