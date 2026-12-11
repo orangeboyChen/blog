@@ -27,7 +27,7 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
       - name: Install Chromium for Mermaid rendering
-        run: bunx playwright install --with-deps chromium
+        run: bunx playwright install chromium
       - name: Run Astro Check
         run: bun run check
 
