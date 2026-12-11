@@ -1,4 +1,19 @@
-export type ActivityKind = "run" | "hike";
+export type ActivityKind =
+	| "run"
+	| "hike"
+	| "walk"
+	| "volleyball"
+	| "swim"
+	| "strength"
+	| "yoga"
+	| "elliptical"
+	| "stair";
+
+export type TrackKind = "run" | "hike" | "walk";
+
+export function isTrackKind(kind: ActivityKind): kind is TrackKind {
+	return kind === "run" || kind === "hike" || kind === "walk";
+}
 
 export type ActivityCity = {
 	name: string;
@@ -13,9 +28,13 @@ export type Activity = {
 	date: string;
 	distanceKm: number;
 	durationMinutes: number;
+	temperatureCelsius?: number;
+	humidityPercent?: number;
+	airQualityIndex?: number;
 	ascentMeters?: number;
 	city?: ActivityCity;
 	place?: string | null;
+	bestEfforts?: Partial<Record<"5k" | "10k" | "half" | "full", number>>;
 	route: [longitude: number, latitude: number][];
 };
 
@@ -24,20 +43,50 @@ export type ActivityFeed = {
 	activities: Activity[];
 };
 
+const MIN_ACTIVITY_DISTANCE_KM = 2;
+
 function isActivity(value: unknown): value is Activity {
 	if (!value || typeof value !== "object") return false;
 	const item = value as Partial<Activity>;
 	return (
 		typeof item.id === "string" &&
-		(item.kind === "run" || item.kind === "hike") &&
+		[
+			"run",
+			"hike",
+			"walk",
+			"volleyball",
+			"swim",
+			"strength",
+			"yoga",
+			"elliptical",
+			"stair",
+		].includes(item.kind ?? "") &&
 		typeof item.title === "string" &&
 		typeof item.date === "string" &&
 		typeof item.distanceKm === "number" &&
+		Number.isFinite(item.distanceKm) &&
+		item.distanceKm >=
+			(isTrackKind(item.kind as ActivityKind) ? MIN_ACTIVITY_DISTANCE_KM : 0) &&
 		typeof item.durationMinutes === "number" &&
+		(item.temperatureCelsius === undefined ||
+			Number.isFinite(item.temperatureCelsius)) &&
+		(item.humidityPercent === undefined ||
+			Number.isFinite(item.humidityPercent)) &&
+		(item.airQualityIndex === undefined ||
+			(Number.isFinite(item.airQualityIndex) && item.airQualityIndex >= 0)) &&
 		Array.isArray(item.route) &&
 		(item.place === undefined ||
 			item.place === null ||
 			typeof item.place === "string") &&
+		(item.bestEfforts === undefined ||
+			(item.bestEfforts !== null &&
+				typeof item.bestEfforts === "object" &&
+				Object.values(item.bestEfforts).every(
+					(seconds) =>
+						typeof seconds === "number" &&
+						Number.isFinite(seconds) &&
+						seconds > 0,
+				))) &&
 		(item.city === undefined ||
 			(typeof item.city.name === "string" &&
 				Number.isFinite(item.city.longitude) &&
@@ -70,7 +119,18 @@ export async function loadActivities(): Promise<ActivityFeed> {
 }
 
 export function activityLabel(kind: ActivityKind): string {
-	return kind === "run" ? "跑步" : "徒步";
+	const labels: Record<ActivityKind, string> = {
+		run: "跑步",
+		hike: "徒步",
+		walk: "户外步行",
+		volleyball: "排球",
+		swim: "游泳",
+		strength: "传统力量训练",
+		yoga: "瑜伽",
+		elliptical: "椭圆机",
+		stair: "爬楼机",
+	};
+	return labels[kind];
 }
 
 export function formatActivityDate(value: string): string {

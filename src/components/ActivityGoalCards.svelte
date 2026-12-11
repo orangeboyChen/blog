@@ -1,0 +1,157 @@
+<script lang="ts">
+import type { Activity } from "../data/activities";
+
+export let activities: Activity[];
+export let kind: "all" | "run";
+
+const RUN_GOALS = { year: 200, month: 30, week: 10 };
+const WEEKLY_MINUTES_GOAL = 150;
+const HALF_MARATHON_KM = 21.0975;
+const dayFormat = new Intl.DateTimeFormat("en-CA", {
+	year: "numeric",
+	month: "2-digit",
+	day: "2-digit",
+	timeZone: "Asia/Shanghai",
+});
+const today = dayFormat.format(new Date());
+const currentYear = today.slice(0, 4);
+const currentMonth = today.slice(0, 7);
+const monday = new Date(`${today}T00:00:00Z`);
+monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+const currentWeekStart = monday.toISOString().slice(0, 10);
+
+function shanghaiDay(value: string): string {
+	return dayFormat.format(new Date(value));
+}
+
+function weekStart(day: string): string {
+	const date = new Date(`${day}T00:00:00Z`);
+	date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7));
+	return date.toISOString().slice(0, 10);
+}
+
+const yearNumber = Number(currentYear);
+const yearWeekCount = Math.ceil(
+	((Date.UTC(yearNumber + 1, 0, 1) - Date.UTC(yearNumber, 0, 1)) / 86400000 +
+		((new Date(Date.UTC(yearNumber, 0, 1)).getUTCDay() + 6) % 7)) /
+		7,
+);
+
+function percent(value: number, target: number): number {
+	return Math.min(100, Math.max(0, (value / target) * 100));
+}
+
+function formatEffort(seconds: number | undefined): string {
+	if (seconds === undefined) return "暂无记录";
+	const hours = Math.floor(seconds / 3600);
+	const minutes = Math.floor((seconds % 3600) / 60);
+	const remainder = String(seconds % 60).padStart(2, "0");
+	return hours
+		? `${hours}:${String(minutes).padStart(2, "0")}:${remainder}`
+		: `${minutes}:${remainder}`;
+}
+
+$: weekTotals = activities.reduce((totals, activity) => {
+	const day = shanghaiDay(activity.date);
+	if (!day.startsWith(currentYear) || day > today) return totals;
+	const week = weekStart(day);
+	totals.set(week, (totals.get(week) ?? 0) + activity.durationMinutes);
+	return totals;
+}, new Map<string, number>());
+$: completedWeeks = [...weekTotals.values()].filter(
+	(minutes) => minutes >= WEEKLY_MINUTES_GOAL,
+).length;
+$: longestRunKm = activities.reduce(
+	(longest, activity) =>
+		activity.kind === "run" &&
+		shanghaiDay(activity.date).startsWith(currentYear)
+			? Math.max(longest, activity.distanceKm)
+			: longest,
+	0,
+);
+$: runDistances = activities.reduce(
+	(totals, activity) => {
+		if (activity.kind !== "run") return totals;
+		const day = shanghaiDay(activity.date);
+		if (day.startsWith(currentYear)) totals.year += activity.distanceKm;
+		if (day.startsWith(currentMonth)) totals.month += activity.distanceKm;
+		if (day >= currentWeekStart && day <= today)
+			totals.week += activity.distanceKm;
+		return totals;
+	},
+	{ year: 0, month: 0, week: 0 },
+);
+$: bestEfforts = activities.reduce(
+	(best, activity) => {
+		if (activity.kind !== "run") return best;
+		for (const key of ["5k", "10k", "half", "full"] as const) {
+			const seconds = activity.bestEfforts?.[key];
+			if (seconds && (best[key] === undefined || seconds < best[key]))
+				best[key] = seconds;
+		}
+		return best;
+	},
+	{} as Partial<Record<"5k" | "10k" | "half" | "full", number>>,
+);
+</script>
+
+<div class="goal-stack">
+	{#if kind === "all"}
+		<section class="goal-card" aria-label="运动目标">
+			<div class="card-heading"><h1>目标</h1><span>{currentYear} 年</span></div>
+			<div class="goal-metrics">
+				<div class="goal-metric"><div><span>每周运动 ≥{WEEKLY_MINUTES_GOAL} 分钟</span><strong>{completedWeeks} <small>/ {yearWeekCount} 周</small></strong></div><div class="goal-progress" role="progressbar" aria-label="本年度每周运动达标次数" aria-valuemin="0" aria-valuemax={yearWeekCount} aria-valuenow={completedWeeks}><span style={`width: ${percent(completedWeeks, yearWeekCount)}%`}></span></div></div>
+				<div class="goal-metric"><div><span>跑半马</span><strong>{longestRunKm.toFixed(1)} <small>/ {HALF_MARATHON_KM.toFixed(1)} 公里</small></strong></div><div class="goal-progress" role="progressbar" aria-label="本年度最长跑步距离与半马距离" aria-valuemin="0" aria-valuemax={HALF_MARATHON_KM} aria-valuenow={Math.min(longestRunKm, HALF_MARATHON_KM)}><span style={`width: ${percent(longestRunKm, HALF_MARATHON_KM)}%`}></span></div></div>
+			</div>
+		</section>
+	{:else}
+		<section class="goal-card" aria-label="跑量">
+			<div class="card-heading"><h1>跑量</h1></div>
+			<div class="run-metrics">
+				{#each [{ label: "本月", value: runDistances.month, goal: RUN_GOALS.month }, { label: "本周", value: runDistances.week, goal: RUN_GOALS.week }, { label: "全年", value: runDistances.year, goal: RUN_GOALS.year }] as metric}
+					<div class="run-metric"><span>{metric.label}</span><strong>{metric.value.toFixed(1)} <small>/ {metric.goal} 公里</small></strong><div class="goal-progress" role="progressbar" aria-label={`${metric.label}跑量目标`} aria-valuemin="0" aria-valuemax={metric.goal} aria-valuenow={Math.min(metric.value, metric.goal)}><span style={`width: ${percent(metric.value, metric.goal)}%`}></span></div></div>
+				{/each}
+			</div>
+		</section>
+		<section class="data-card" aria-label="跑步数据">
+			<div class="card-heading"><h1>数据</h1></div>
+			<div class="effort-metrics">
+				{#each [{ label: "5 km 最快", value: bestEfforts["5k"] }, { label: "10 km 最快", value: bestEfforts["10k"] }, { label: "半马最快", value: bestEfforts.half }, { label: "全马最快", value: bestEfforts.full }] as effort}
+					<div><span>{effort.label}</span><strong>{formatEffort(effort.value)}</strong></div>
+				{/each}
+			</div>
+		</section>
+	{/if}
+</div>
+
+<style>
+	.goal-stack { display: grid; gap: .75rem; flex: none; }
+	.goal-card, .data-card { border-radius: 1rem; background: rgba(255, 255, 255, .96); padding: 1rem 1.1rem; }
+	.card-heading { display: flex; align-items: baseline; gap: .6rem; }
+	.card-heading h1 { margin: 0; font-size: 1.18rem; letter-spacing: -.03em; line-height: 1.4; }
+	.card-heading > span { color: #839093; font-size: .75rem; }
+	.goal-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-top: .75rem; }
+	.goal-metric > div:first-child { display: flex; align-items: baseline; justify-content: space-between; gap: .3rem; }
+	.goal-metric > div:first-child > span, .run-metric > span, .effort-metrics span { color: #6d7b7f; font-size: .76rem; white-space: nowrap; }
+	.goal-metric strong, .run-metric strong { color: #263238; font-size: .88rem; white-space: nowrap; }
+	.goal-metric small, .run-metric small { color: #849093; font-size: .72rem; font-weight: 500; }
+	.goal-progress { height: .38rem; margin-top: .45rem; overflow: hidden; border-radius: 1rem; background: #ecefeb; }
+	.goal-progress > span { display: block; height: 100%; border-radius: inherit; background: #c96643; }
+	.run-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; margin-top: .75rem; }
+	.run-metric { display: grid; gap: .1rem; }
+	.effort-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem; margin-top: .65rem; }
+	.effort-metrics > div { display: grid; gap: .15rem; }
+	.effort-metrics strong { color: #263238; font-size: .9rem; white-space: nowrap; }
+	@media (max-width: 800px) {
+		.goal-stack { gap: 0; }
+		.goal-card, .data-card { border-radius: 0; background: transparent; padding: .65rem .8rem .8rem; }
+		.data-card { border-top: 1px solid #edf0ed; }
+		.card-heading h1 { font-size: 1rem; }
+		.goal-metrics { gap: .65rem; margin-top: .55rem; }
+		.goal-metric > div:first-child { display: grid; gap: .1rem; }
+		.run-metrics { gap: .35rem; margin-top: .55rem; }
+		.run-metric strong { font-size: .8rem; }
+		.run-metric small { font-size: .65rem; }
+		.effort-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem; }
+	}
+</style>

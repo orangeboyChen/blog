@@ -28,8 +28,8 @@ function activityDay(value: string): string {
 	return `${year}-${month}-${day}`;
 }
 
-function intensity(distanceKm: number): number {
-	if (distanceKm === 0) return 0;
+function intensity(distanceKm: number, count: number): number {
+	if (distanceKm === 0) return count > 0 ? Math.min(4, count) : 0;
 	if (distanceKm < 3) return 1;
 	if (distanceKm < 5) return 2;
 	if (distanceKm < 10) return 3;
@@ -42,10 +42,10 @@ export function createActivityHeatmap(
 ): ActivityHeatmap {
 	const daily = new Map<string, { count: number; distanceKm: number }>();
 	for (const activity of activities) {
-		const date = activityDay(activity.date);
-		if (!date.startsWith(`${year}-`)) continue;
-		const previous = daily.get(date) ?? { count: 0, distanceKm: 0 };
-		daily.set(date, {
+		const activityDate = activityDay(activity.date);
+		if (!activityDate.startsWith(`${year}-`)) continue;
+		const previous = daily.get(activityDate) ?? { count: 0, distanceKm: 0 };
+		daily.set(activityDate, {
 			count: previous.count + 1,
 			distanceKm: previous.distanceKm + activity.distanceKm,
 		});
@@ -62,7 +62,11 @@ export function createActivityHeatmap(
 			.toISOString()
 			.slice(0, 10);
 		const value = daily.get(date) ?? { count: 0, distanceKm: 0 };
-		days.push({ date, ...value, level: intensity(value.distanceKm) });
+		days.push({
+			date,
+			...value,
+			level: intensity(value.distanceKm, value.count),
+		});
 	}
 	const months = Array.from({ length: 12 }, (_, month) => ({
 		label: `${month + 1}月`,

@@ -10,6 +10,14 @@ const PLACE_CLASSES = new Set([
 	"attraction",
 	"garden",
 ]);
+const NEIGHBORHOOD_CLASSES = new Set([
+	"suburb",
+	"quarter",
+	"neighbourhood",
+	"village",
+	"town",
+	"locality",
+]);
 const EARTH_RADIUS_METERS = 6371000;
 
 function tileAt([longitude, latitude]) {
@@ -75,36 +83,87 @@ function placeName(properties) {
 	return typeof name === "string" && name.trim() ? name.trim() : null;
 }
 
+function geometryBounds(geometry) {
+	const bounds = [
+		Number.POSITIVE_INFINITY,
+		Number.POSITIVE_INFINITY,
+		Number.NEGATIVE_INFINITY,
+		Number.NEGATIVE_INFINITY,
+	];
+	function visit(coordinates) {
+		if (typeof coordinates[0] === "number") {
+			bounds[0] = Math.min(bounds[0], coordinates[0]);
+			bounds[1] = Math.min(bounds[1], coordinates[1]);
+			bounds[2] = Math.max(bounds[2], coordinates[0]);
+			bounds[3] = Math.max(bounds[3], coordinates[1]);
+			return;
+		}
+		for (const child of coordinates) visit(child);
+	}
+	visit(geometry.coordinates);
+	return bounds;
+}
+
 function placesInTile(bytes, x, y) {
 	const layers = new VectorTile(new PbfReader(bytes)).layers;
 	const places = [];
-	for (const layerName of ["poi", "water_name"]) {
+	for (const layerName of [
+		"poi",
+		"park",
+		"mountain_peak",
+		"water_name",
+		"place",
+		"transportation_name",
+	]) {
 		const layer = layers[layerName];
 		if (!layer) continue;
 		for (let index = 0; index < layer.length; index++) {
 			const feature = layer.feature(index);
 			const kind = feature.properties.class;
-			if (layerName === "poi" ? !PLACE_CLASSES.has(kind) : kind !== "bay")
+			if (
+				(layerName === "poi" && !PLACE_CLASSES.has(kind)) ||
+				(layerName === "park" &&
+					!["park", "national_park", "nature_reserve"].includes(kind)) ||
+				(layerName === "mountain_peak" && kind !== "peak") ||
+				(layerName === "water_name" && kind !== "bay") ||
+				(layerName === "place" && !NEIGHBORHOOD_CLASSES.has(kind)) ||
+				(layerName === "transportation_name" && kind !== "path")
+			)
 				continue;
 			const name = placeName(feature.properties);
 			if (!name) continue;
 			const geometry = feature.toGeoJSON(x, y, TILE_ZOOM).geometry;
-			if (geometry.type !== "Point" && geometry.type !== "LineString") continue;
-			places.push({ name, kind, geometry });
+			if (
+				![
+					"Point",
+					"LineString",
+					"MultiLineString",
+					"Polygon",
+					"MultiPolygon",
+				].includes(geometry.type)
+			)
+				continue;
+			places.push({
+				name,
+				kind,
+				layerName,
+				rank: Number(feature.properties.rank) || null,
+				elevation: Number(feature.properties.ele) || null,
+				geometry,
+				bounds: geometryBounds(geometry),
+			});
 		}
 	}
 	return places;
 }
 
-function distanceToPlace(point, place) {
-	if (place.geometry.type === "Point")
-		return distanceMeters(point, place.geometry.coordinates);
+function distanceToLine(point, coordinates) {
 	let best = Number.POSITIVE_INFINITY;
 	const [longitude, latitude] = point;
 	const xScale = 111195 * Math.cos((latitude * Math.PI) / 180);
-	for (let index = 1; index < place.geometry.coordinates.length; index++) {
-		const start = place.geometry.coordinates[index - 1];
-		const end = place.geometry.coordinates[index];
+	for (let index = 1; index < coordinates.length; index++) {
+		const start = coordinates[index - 1];
+		const end = coordinates[index];
 		const sx = (start[0] - longitude) * xScale;
 		const sy = (start[1] - latitude) * 111195;
 		const ex = (end[0] - longitude) * xScale;
@@ -120,50 +179,179 @@ function distanceToPlace(point, place) {
 	return best;
 }
 
-function placeScore(activity, place) {
+function ringContainsPoint([longitude, latitude], ring) {
+	let inside = false;
+	for (
+		let index = 0, previous = ring.length - 1;
+		index < ring.length;
+		previous = index++
+	) {
+		const [x1, y1] = ring[index];
+		const [x2, y2] = ring[previous];
+		if (
+			y1 > latitude !== y2 > latitude &&
+			longitude < ((x2 - x1) * (latitude - y1)) / (y2 - y1) + x1
+		)
+			inside = !inside;
+	}
+	return inside;
+}
+
+function distanceToPolygon(point, rings) {
+	if (
+		rings.length &&
+		ringContainsPoint(point, rings[0]) &&
+		!rings.slice(1).some((ring) => ringContainsPoint(point, ring))
+	)
+		return 0;
+	return Math.min(...rings.map((ring) => distanceToLine(point, ring)));
+}
+
+function distanceToPlace(point, place) {
+	const { geometry } = place;
+	switch (geometry.type) {
+		case "Point":
+			return distanceMeters(point, geometry.coordinates);
+		case "LineString":
+			return distanceToLine(point, geometry.coordinates);
+		case "MultiLineString":
+			return Math.min(
+				...geometry.coordinates.map((line) => distanceToLine(point, line)),
+			);
+		case "Polygon":
+			return distanceToPolygon(point, geometry.coordinates);
+		case "MultiPolygon":
+			return Math.min(
+				...geometry.coordinates.map((polygon) =>
+					distanceToPolygon(point, polygon),
+				),
+			);
+		default:
+			return Number.POSITIVE_INFINITY;
+	}
+}
+
+function placeScore(samples, place) {
 	const radius =
 		place.kind === "bay"
 			? 4000
-			: place.kind === "park" || place.kind === "nature_reserve"
-				? 1150
-				: place.kind === "sports_centre" || place.kind === "stadium"
-					? 550
-					: 450;
+			: place.layerName === "park"
+				? 750
+				: place.kind === "peak"
+					? 900
+					: place.layerName === "place"
+						? 550
+						: place.kind === "path"
+							? 90
+							: place.kind === "park" || place.kind === "nature_reserve"
+								? 1150
+								: place.kind === "sports_centre" || place.kind === "stadium"
+									? 550
+									: 450;
 	let nearby = 0;
-	let total = 0;
 	let closeness = 0;
-	for (let index = 1; index < activity.route.length; index++) {
-		const start = activity.route[index - 1];
-		const end = activity.route[index];
-		const segment = distanceMeters(start, end);
-		if (segment > 100) continue;
-		total += segment;
-		const midpoint = [(start[0] + end[0]) / 2, (start[1] + end[1]) / 2];
-		const distance = distanceToPlace(midpoint, place);
-		if (distance <= radius) nearby += segment;
-		closeness += segment * Math.max(0, 1 - distance / radius);
+	for (const point of samples) {
+		const distance = distanceToPlace(point, place);
+		if (distance <= radius) nearby++;
+		closeness += Math.max(0, 1 - distance / radius);
 	}
-	if (!total) return 0;
+	if (!samples.length) return 0;
 	const weight =
-		place.kind === "sports_centre"
-			? 1.25
-			: place.kind === "stadium" || place.kind === "bay"
-				? 1.15
-				: 1;
-	return (nearby / total + (closeness / total) * 0.12) * weight;
+		place.layerName === "park"
+			? 1.3
+			: place.kind === "sports_centre"
+				? 1.25
+				: place.kind === "stadium" || place.kind === "bay"
+					? 1.15
+					: 1;
+	return (
+		(nearby / samples.length + (closeness / samples.length) * 0.12) * weight
+	);
 }
 
-function bestPlace(activity, places) {
+function bestCoveringPlace(samples, candidates) {
 	let best = null;
 	let bestScore = 0.55;
-	for (const place of places) {
-		const score = placeScore(activity, place);
+	for (const place of candidates) {
+		const score = placeScore(samples, place);
 		if (score > bestScore) {
 			best = place;
 			bestScore = score;
 		}
 	}
-	return best?.name.split(/\s[-–]\s/).at(-1) ?? null;
+	return best;
+}
+
+export function bestPlace(activity, places) {
+	if (activity.route.length < 2) return null;
+	const samples = sampledRoute(activity.route);
+	const bounds = geometryBounds({ coordinates: activity.route });
+	const latitudePadding = 4000 / 111195;
+	const longitudePadding =
+		latitudePadding / Math.max(0.2, Math.cos((samples[0][1] * Math.PI) / 180));
+	const nearbyPlaces = places.filter(
+		(place) =>
+			place.bounds[0] <= bounds[2] + longitudePadding &&
+			place.bounds[2] >= bounds[0] - longitudePadding &&
+			place.bounds[1] <= bounds[3] + latitudePadding &&
+			place.bounds[3] >= bounds[1] - latitudePadding,
+	);
+	const landmarks = bestCoveringPlace(
+		samples,
+		nearbyPlaces.filter(
+			(place) =>
+				!["place", "transportation_name", "water_name"].includes(
+					place.layerName,
+				),
+		),
+	);
+	if (landmarks) return landmarks.name.split(/\s[-–]\s/).at(-1);
+	if (activity.kind === "hike") {
+		let peak = null;
+		let peakScore = Number.POSITIVE_INFINITY;
+		for (const place of nearbyPlaces) {
+			if (place.layerName !== "mountain_peak" || place.rank !== 1) continue;
+			const distance = Math.min(
+				...samples.map((point) => distanceToPlace(point, place)),
+			);
+			if (distance > 1200) continue;
+			const score = distance - Math.min(100, (place.elevation ?? 0) / 10);
+			if (score < peakScore) {
+				peak = place;
+				peakScore = score;
+			}
+		}
+		if (peak) return peak.name.split(/\s[-–]\s/).at(-1);
+	}
+	const groups = [
+		nearbyPlaces.filter((place) => place.layerName === "water_name"),
+		nearbyPlaces.filter(
+			(place) =>
+				place.layerName === "transportation_name" && activity.kind === "hike",
+		),
+		nearbyPlaces.filter((place) => place.layerName === "place"),
+	];
+	for (const candidates of groups) {
+		const best = bestCoveringPlace(samples, candidates);
+		if (best) return best.name.split(/\s[-–]\s/).at(-1);
+	}
+	const midpoint = activity.route[Math.floor(activity.route.length / 2)];
+	let nearest = null;
+	let nearestScore = Number.POSITIVE_INFINITY;
+	for (const place of nearbyPlaces) {
+		if (place.layerName !== "place") continue;
+		const radius =
+			place.kind === "town" || place.kind === "suburb" ? 2500 : 900;
+		const distance = distanceToPlace(midpoint, place);
+		if (distance > radius) continue;
+		const score = distance / radius;
+		if (score < nearestScore) {
+			nearest = place;
+			nearestScore = score;
+		}
+	}
+	if (nearest) return nearest.name.split(/\s[-–]\s/).at(-1);
+	return null;
 }
 
 export async function addActivityPlaces(activities, fetcher = fetch) {

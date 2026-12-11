@@ -14,7 +14,27 @@ const HIKE_NAMES = new Set([
 	"登山",
 	"健行",
 ]);
+const WALK_NAMES = new Set(["Outdoor Walk", "户外 步行", "户外步行"]);
+const OTHER_NAMES = new Map([
+	["Volleyball", "volleyball"],
+	["排球", "volleyball"],
+	["Swimming", "swim"],
+	["Pool Swim", "swim"],
+	["Open Water Swim", "swim"],
+	["游泳", "swim"],
+	["Traditional Strength Training", "strength"],
+	["传统力量训练", "strength"],
+	["Yoga", "yoga"],
+	["瑜伽", "yoga"],
+	["Elliptical", "elliptical"],
+	["椭圆机", "elliptical"],
+	["Stair Climbing", "stair"],
+	["Stair Stepper", "stair"],
+	["爬楼机", "stair"],
+	["踏步机", "stair"],
+]);
 const DISTANCE_UNITS = { m: 0.001, km: 1, mi: 1.609344 };
+const MIN_ACTIVITY_DISTANCE_KM = 2;
 const ELEVATION_UNITS = { m: 1, ft: 0.3048 };
 const outputPath = path.resolve("public/data/activities.json");
 const cityRegionsPath = fileURLToPath(
@@ -28,6 +48,32 @@ function quantity(value, units) {
 	return Number.isFinite(result) && result >= 0 ? result : null;
 }
 
+function temperatureCelsius(value) {
+	if (!value || typeof value !== "object") return null;
+	const quantity = Number(value.qty);
+	if (!Number.isFinite(quantity)) return null;
+	if (value.units === "degC") return quantity;
+	if (value.units === "degF") return ((quantity - 32) * 5) / 9;
+	return null;
+}
+
+function airQualityIndex(workout) {
+	for (const value of [
+		workout.airQualityIndex,
+		workout.airQuality,
+		workout.aqi,
+		workout.metadata?.HKAirQualityIndex,
+	]) {
+		if (value === null || value === undefined) continue;
+		const index = Number(
+			value && typeof value === "object" ? value.qty : value,
+		);
+		if (Number.isFinite(index) && index >= 0 && index <= 500)
+			return Math.round(index);
+	}
+	return null;
+}
+
 function parseDate(value) {
 	if (typeof value !== "string") return null;
 	const normalized = value
@@ -35,6 +81,68 @@ function parseDate(value) {
 		.replace(/ ([+-]\d{2})(\d{2})$/, "$1:$2");
 	const date = new Date(normalized);
 	return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+function runningBestEfforts(workout) {
+	const split = workout.splits?.find(
+		(item) =>
+			item?.targetDistance?.units === "km" &&
+			item.targetDistance.qty === 1 &&
+			Array.isArray(item.items),
+	);
+	if (!split) return {};
+	const points = [{ distanceKm: 0, seconds: 0 }];
+	for (const item of split.items) {
+		const distanceKm = quantity(item?.metrics?.distance, DISTANCE_UNITS);
+		const seconds = Number(item?.elapsedDuration);
+		if (
+			distanceKm === null ||
+			distanceKm <= 0 ||
+			!Number.isFinite(seconds) ||
+			seconds <= 0
+		)
+			return {};
+		const previous = points.at(-1);
+		points.push({
+			distanceKm: previous.distanceKm + distanceKm,
+			seconds: previous.seconds + seconds,
+		});
+	}
+	const totalDistance = points.at(-1).distanceKm;
+	function elapsedAt(distanceKm) {
+		for (let index = 1; index < points.length; index++) {
+			const end = points[index];
+			if (distanceKm > end.distanceKm) continue;
+			const start = points[index - 1];
+			const fraction =
+				(distanceKm - start.distanceKm) / (end.distanceKm - start.distanceKm);
+			return start.seconds + (end.seconds - start.seconds) * fraction;
+		}
+		return points.at(-1).seconds;
+	}
+	const efforts = {};
+	for (const [key, targetKm] of [
+		["5k", 5],
+		["10k", 10],
+		["half", 21.0975],
+		["full", 42.195],
+	]) {
+		if (totalDistance + 0.001 < targetKm) continue;
+		const starts = new Set([0, totalDistance - targetKm]);
+		for (const point of points) {
+			if (point.distanceKm <= totalDistance - targetKm)
+				starts.add(point.distanceKm);
+			if (point.distanceKm >= targetKm) starts.add(point.distanceKm - targetKm);
+		}
+		efforts[key] = Math.round(
+			Math.min(
+				...[...starts].map(
+					(start) => elapsedAt(start + targetKm) - elapsedAt(start),
+				),
+			),
+		);
+	}
+	return efforts;
 }
 
 function parseRoute(value) {
@@ -106,7 +214,10 @@ export function parseWorkouts(documents, cityRegions = []) {
 				? "run"
 				: HIKE_NAMES.has(workout.name)
 					? "hike"
-					: null;
+					: WALK_NAMES.has(workout.name)
+						? "walk"
+						: OTHER_NAMES.get(workout.name);
+			const isTrack = kind === "run" || kind === "hike" || kind === "walk";
 			if (
 				!kind ||
 				(kind === "run" && workout.isIndoor === true) ||
@@ -119,30 +230,51 @@ export function parseWorkouts(documents, cityRegions = []) {
 			const durationMinutes = Number(workout.duration) / 60;
 			if (
 				!date ||
-				!distanceKm ||
+				(isTrack &&
+					(distanceKm === null || distanceKm < MIN_ACTIVITY_DISTANCE_KM)) ||
 				!Number.isFinite(durationMinutes) ||
 				durationMinutes <= 0
 			)
 				continue;
-			const route = parseRoute(workout.route);
+			const route = isTrack ? parseRoute(workout.route) : [];
 			const city = findCity(workout, route, cityRegions);
 			const ascentMeters = quantity(workout.elevationUp, ELEVATION_UNITS);
-			const title = `${kind === "run" ? "跑步" : "徒步"} · ${new Intl.DateTimeFormat(
-				"zh-CN",
-				{
-					year: "numeric",
-					month: "long",
-					day: "numeric",
-					timeZone: "Asia/Shanghai",
-				},
-			).format(new Date(date))}`;
+			const temperature = temperatureCelsius(workout.temperature);
+			const humidity = quantity(workout.humidity, { "%": 1 });
+			const aqi = airQualityIndex(workout);
+			const label = {
+				run: "跑步",
+				hike: "徒步",
+				walk: "户外步行",
+				volleyball: "排球",
+				swim: "游泳",
+				strength: "传统力量训练",
+				yoga: "瑜伽",
+				elliptical: "椭圆机",
+				stair: "爬楼机",
+			}[kind];
+			const title = `${label} · ${new Intl.DateTimeFormat("zh-CN", {
+				year: "numeric",
+				month: "long",
+				day: "numeric",
+				timeZone: "Asia/Shanghai",
+			}).format(new Date(date))}`;
 			const next = {
 				id: workout.id,
 				kind,
 				title,
 				date,
-				distanceKm: Math.round(distanceKm * 100) / 100,
+				distanceKm:
+					Math.round(
+						(isTrack || kind === "swim" ? (distanceKm ?? 0) : 0) * 10000,
+					) / 10000,
 				durationMinutes: Math.round(durationMinutes),
+				...(kind === "run" ? { bestEfforts: runningBestEfforts(workout) } : {}),
+				...(temperature === null
+					? {}
+					: { temperatureCelsius: Math.round(temperature) }),
+				...(humidity === null ? {} : { humidityPercent: Math.round(humidity) }),
+				...(aqi === null ? {} : { airQualityIndex: aqi }),
 				...(ascentMeters === null
 					? {}
 					: { ascentMeters: Math.round(ascentMeters) }),
