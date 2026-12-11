@@ -38,13 +38,9 @@ function onPointerMove(event: PointerEvent) {
 	const bottomGap =
 		window.innerHeight -
 		(panel?.getBoundingClientRect().bottom ?? window.innerHeight);
-	const mapMinimumHeight = Math.min(
-		150,
-		Math.max(96, window.innerHeight * 0.2),
-	);
 	const expandedHeight = Math.max(
 		0,
-		window.innerHeight - toolbarBottom - 12 - mapMinimumHeight - bottomGap,
+		window.innerHeight - toolbarBottom - 12 - bottomGap,
 	);
 	const shortHeight = Math.min(350, expandedHeight);
 	const minimum = mode === "expanded" ? shortHeight : startHeight;

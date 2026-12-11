@@ -1612,7 +1612,7 @@ function finishSheetDrag(mode: SheetMode | null) {
 	.empty { color: #778487; font-size: .88rem; line-height: 1.65; }
 	button:focus-visible { outline: 3px solid #6553b3; outline-offset: 2px; }
 	@media (max-width: 800px) {
-		.activity-stage { --map-min-height: clamp(96px, 20svh, 150px); --sheet-expanded-top: calc(20px + env(safe-area-inset-top) + 3rem + .75rem + var(--map-min-height)); --sheet-available-height: max(0px, calc(100svh - var(--sheet-expanded-top))); --sheet-short-height: min(350px, var(--sheet-available-height)); --sheet-detail-height: min(calc(240px + env(safe-area-inset-bottom)), var(--sheet-available-height)); --map-controls-bottom: calc(var(--sheet-short-height) + .8rem); overflow: visible; }
+		.activity-stage { --sheet-expanded-top: calc(20px + env(safe-area-inset-top) + 3rem + .75rem); --sheet-available-height: max(0px, calc(100svh - var(--sheet-expanded-top))); --sheet-short-height: min(350px, var(--sheet-available-height)); --sheet-detail-height: min(calc(240px + env(safe-area-inset-bottom)), var(--sheet-available-height)); --map-controls-bottom: calc(var(--sheet-short-height) + .8rem); overflow: visible; }
 		.activity-map { top: calc(0px - env(safe-area-inset-top)); }
 		.activity-stage.sheet-focused { --map-controls-bottom: calc(var(--sheet-detail-height) + .8rem); }
 		.activity-stage.sheet-expanded { --map-controls-bottom: calc(var(--sheet-available-height) + .8rem); }
