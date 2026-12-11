@@ -29,6 +29,7 @@ interface Props {
 	lang?: string;
 	setOGTypeArticle?: boolean;
 	showBanner?: boolean;
+	bodyClass?: string;
 }
 
 let {
@@ -39,6 +40,7 @@ let {
 	lang,
 	setOGTypeArticle,
 	showBanner = true,
+	bodyClass,
 } = Astro.props;
 
 // apply a class to the body element to decide the height of the banner, only used for initial page load
@@ -128,7 +130,7 @@ const bannerOffset =
 		<meta name="twitter:description" content={description || pageTitle}>
 		{ogImageUrl && <meta name="twitter:image" content={ogImageUrl} />}
 
-		<meta name="viewport" content="width=device-width, viewport-fit=cover" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 		<meta name="google-site-verification" content="bey8YpvItGutIgFBvc495TegrmPbv0tu2gIBkruBpzo" />
 		<meta name="msvalidate.01" content="1C68906FA77101E15BFD819CA46B1CB3" />
 		<meta name="baidu-site-verification" content="codeva-K3BkAklaSh" />
@@ -180,7 +182,7 @@ const bannerOffset =
 		<link rel="alternate" type="application/rss+xml" title={profileConfig.name} href={`${Astro.site}rss.xml`}/>
 
 	</head>
-	<body class=" min-h-screen transition " class:list={[{"lg:is-home": isHomePage, "enable-banner": enableBanner}]}
+	<body class=" min-h-screen transition " class:list={[bodyClass, {"lg:is-home": isHomePage, "enable-banner": enableBanner}]}
 		  data-overlayscrollbars-initialize
 	>
 		<ConfigCarrier></ConfigCarrier>

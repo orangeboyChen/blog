@@ -10,7 +10,8 @@ interface Props {
 const { title, description } = Astro.props;
 ---
 
-<Layout title={title} description={description} showBanner={false}>
+<Layout title={title} description={description} showBanner={false} bodyClass="map-page">
+    <meta slot="head" name="theme-color" content="#f2f2ef" />
     <div id="page-shell" class="map-page-shell transition-swup-fade">
     <main id="swup-container" class="map-content"><slot /></main>
     <div id="toc" class="hidden"></div>
@@ -21,11 +22,16 @@ const { title, description } = Astro.props;
     .map-page-shell { position: relative; width: 100%; height: 100svh; overflow: hidden; }
     .map-content { width: 100%; height: 100svh; }
     @media (max-width: 800px) {
-        .map-page-shell { overflow: visible; }
+        .map-page-shell { position: fixed; inset: 0; height: 100dvh; overflow: hidden; }
+        .map-content { height: 100%; }
     }
 </style>
 
 <style is:global>
+    @media (max-width: 800px) {
+        html:has(body.map-page) { overflow: hidden; background-color: #f2f2ef; }
+        body.map-page { height: 100dvh; min-height: 0; overflow: hidden; overscroll-behavior: none; background-color: #f2f2ef; }
+    }
     .map-content .maplibregl-ctrl-bottom-right { right: 1.25rem; bottom: var(--map-controls-bottom, 1.25rem); }
     .map-content .maplibregl-ctrl-bottom-left { bottom: var(--map-controls-bottom, 1.25rem); }
     @media (max-width: 800px) {

@@ -1543,7 +1543,7 @@ function finishSheetDrag(mode: SheetMode | null) {
 	.activity-panel { --panel-width: min(40rem, calc(100vw - 2rem)); --thumbnail-size: 3rem; position: absolute; top: 5.5rem; left: 1rem; display: flex; flex-direction: column; gap: .75rem; width: var(--panel-width); height: min(48rem, calc(100svh - 6.75rem)); }
 	.activity-card { border-radius: 1rem; background: rgba(255, 255, 255, .96); }
 	.activity-card { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: hidden; padding: 1rem 1.05rem 0 1.1rem; }
-	.activity-card.day-filtered { flex: none; padding-bottom: .75rem; }
+	.activity-card.day-filtered { flex: none; }
 	.activity-card.day-filtered .activity-section { flex: none; }
 	.panel-intro { display: flex; align-items: baseline; gap: .7rem; }
 	.panel-intro h1 { margin: 0; font-size: 1.18rem; letter-spacing: -.03em; line-height: 1.4; }
@@ -1583,7 +1583,7 @@ function finishSheetDrag(mode: SheetMode | null) {
 	.heatmap-summary strong { overflow: hidden; color: #2a3539; font-size: .84rem; text-overflow: ellipsis; white-space: nowrap; }
 	.activity-section { display: flex; flex: 1; flex-direction: column; min-height: 0; margin-top: .9rem; }
 	.activity-heading { display: flex; align-items: center; gap: .5rem; }
-	.activity-items { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: .2rem .35rem; min-height: 0; margin-inline: -.45rem; padding-bottom: .8rem; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-color: #c4cfca transparent; scrollbar-width: thin; }
+	.activity-items { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: .2rem .35rem; min-height: 0; margin-inline: -.45rem; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-color: #c4cfca transparent; scrollbar-width: thin; }
 	.activity-items::-webkit-scrollbar { width: 6px; }
 	.activity-items::-webkit-scrollbar-thumb { border-radius: 1rem; background: #c4cfca; }
 	.activity-item { display: flex; align-items: center; min-width: 0; gap: .6rem; padding: .35rem .45rem; border: 0; border-radius: .8rem; background: transparent; text-align: left; color: inherit; cursor: pointer; transition: background-color 160ms ease; }
@@ -1612,8 +1612,8 @@ function finishSheetDrag(mode: SheetMode | null) {
 	.empty { color: #778487; font-size: .88rem; line-height: 1.65; }
 	button:focus-visible { outline: 3px solid #6553b3; outline-offset: 2px; }
 	@media (max-width: 800px) {
-		.activity-stage { --sheet-expanded-top: calc(20px + env(safe-area-inset-top) + 3rem + .75rem); --sheet-available-height: max(0px, calc(100svh - var(--sheet-expanded-top))); --sheet-short-height: min(350px, var(--sheet-available-height)); --sheet-detail-height: min(calc(240px + env(safe-area-inset-bottom)), var(--sheet-available-height)); --map-controls-bottom: calc(var(--sheet-short-height) + .8rem); overflow: visible; }
-		.activity-map { top: calc(0px - env(safe-area-inset-top)); }
+		.activity-stage { --sheet-expanded-top: calc(20px + env(safe-area-inset-top) + 3rem + .75rem); --sheet-available-height: max(0px, calc(100dvh - var(--sheet-expanded-top))); --sheet-short-height: min(350px, var(--sheet-available-height)); --sheet-detail-height: min(calc(240px + env(safe-area-inset-bottom)), var(--sheet-available-height)); --map-controls-bottom: calc(var(--sheet-short-height) + .8rem); height: 100dvh; }
+		.activity-map { top: 0; }
 		.activity-stage.sheet-focused { --map-controls-bottom: calc(var(--sheet-detail-height) + .8rem); }
 		.activity-stage.sheet-expanded { --map-controls-bottom: calc(var(--sheet-available-height) + .8rem); }
 		.activity-toolbar { top: calc(20px + env(safe-area-inset-top)); left: calc(.75rem + env(safe-area-inset-left)); right: calc(.75rem + env(safe-area-inset-right)); gap: .4rem; }
@@ -1633,7 +1633,7 @@ function finishSheetDrag(mode: SheetMode | null) {
 		.goal-content::-webkit-scrollbar { width: 5px; }
 		.goal-content::-webkit-scrollbar-thumb { border-radius: 1rem; background: #c4cfca; }
 		.activity-card { border-radius: 0; background: transparent; }
-		.activity-card { padding: .55rem .8rem max(1.25rem, calc(env(safe-area-inset-bottom) + 1rem)); overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-color: #c4cfca transparent; scrollbar-width: thin; }
+		.activity-card { padding: .55rem .8rem env(safe-area-inset-bottom); overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-color: #c4cfca transparent; scrollbar-width: thin; }
 		.heatmap-heading { margin-right: -.8rem; }
 		.activity-card::-webkit-scrollbar { width: 5px; }
 		.activity-card::-webkit-scrollbar-thumb { border-radius: 1rem; background: #c4cfca; }
@@ -1648,7 +1648,7 @@ function finishSheetDrag(mode: SheetMode | null) {
 		.activity-section { flex: none; min-height: auto; margin-top: .7rem; }
 		.heatmap-days { grid-template-rows: repeat(7, 10px); grid-auto-columns: minmax(10px, 1fr); gap: 1px; }
 		.heatmap-day { height: 10px; }
-		.activity-items { grid-template-columns: 1fr; max-height: none; margin-inline: -.35rem; padding-bottom: .85rem; overflow: visible; }
+		.activity-items { grid-template-columns: 1fr; max-height: none; margin-inline: -.35rem; overflow: visible; }
 		.activity-panel:not(.sheet-expanded) .activity-items { max-height: 7.65rem; overflow: hidden; }
 		.activity-item { min-height: 3.3rem; padding: .3rem .35rem; }
 	}
