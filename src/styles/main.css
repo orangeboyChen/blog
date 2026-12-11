@@ -205,3 +205,7 @@
 .navbar-content-surface {
     background-color: transparent;
 }
+
+.navbar-controls .btn-plain {
+    color: #263238;
+}

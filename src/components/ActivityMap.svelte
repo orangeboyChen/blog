@@ -5,8 +5,6 @@ import * as maplibregl from "maplibre-gl";
 import { onMount, tick } from "svelte";
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
-import { navBarConfig } from "../config";
-import { LinkPresets } from "../constants/link-presets";
 import {
 	type Activity,
 	type ActivityKind,
@@ -14,7 +12,6 @@ import {
 	isTrackKind,
 	loadActivities,
 } from "../data/activities";
-import { type LinkPreset, type NavBarLink } from "../types/config";
 import {
 	createActivityHeatmap,
 	type HeatmapGroup,
@@ -26,7 +23,6 @@ import {
 	type MapPoint,
 	type RegionCollection,
 } from "../utils/region-highlights";
-import { url } from "../utils/url-utils";
 import ActivityGoalCards from "./ActivityGoalCards.svelte";
 import MobileActivityDetail from "./MobileActivityDetail.svelte";
 import MobileSheetControls, {
@@ -34,9 +30,9 @@ import MobileSheetControls, {
 	type SheetTab,
 } from "./MobileSheetControls.svelte";
 import RouteThumbnail from "./RouteThumbnail.svelte";
+import SiteMenu from "./SiteMenu.svelte";
 
 let mapContainer: HTMLDivElement;
-let menuContainer: HTMLDivElement;
 let activityPanel: HTMLElement;
 let map: MapLibreMap | undefined;
 let mapReady = false;
@@ -54,7 +50,6 @@ let sheetSettleFrame: number | undefined;
 let sheetFinishFrame: number | undefined;
 let sheetTouchStartY: number | null = null;
 let sheetScrollStartTop = 0;
-let menuOpen = false;
 let boundaries: RegionCollection | null = null;
 let selectedActivityId: string | null = null;
 let preserveViewport = false;
@@ -74,9 +69,6 @@ let selectionPopupIsOverview = false;
 let selectionAnimationComplete = false;
 let kilometerMarkers: maplibregl.Marker[] = [];
 let endpointMarkers: maplibregl.Marker[] = [];
-const navLinks: NavBarLink[] = navBarConfig.links.map((item) =>
-	typeof item === "number" ? LinkPresets[item as LinkPreset] : item,
-);
 const shanghaiDateFormat = new Intl.DateTimeFormat("en-US", {
 	year: "numeric",
 	month: "2-digit",
@@ -335,21 +327,11 @@ function allHeatmapFill(segments: HeatmapSegment[]): string {
 }
 
 onMount(() => {
-	const closeMenuOutside = (event: MouseEvent) => {
-		if (event.target instanceof Node && !menuContainer.contains(event.target)) {
-			menuOpen = false;
-		}
-	};
-	const closeMenuOnEscape = (event: KeyboardEvent) => {
-		if (event.key === "Escape") menuOpen = false;
-	};
 	const finishAnimationOnMapInput = () => {
 		if (!selectedActivityId) return;
 		selectionZoomChanged = true;
 		finishSelectedAnimation?.();
 	};
-	document.addEventListener("click", closeMenuOutside);
-	document.addEventListener("keydown", closeMenuOnEscape);
 	mapContainer.addEventListener("wheel", finishAnimationOnMapInput, {
 		passive: true,
 	});
@@ -762,8 +744,6 @@ onMount(() => {
 		if (sheetSettleFrame !== undefined) cancelAnimationFrame(sheetSettleFrame);
 		if (sheetFinishFrame !== undefined) cancelAnimationFrame(sheetFinishFrame);
 		stopAnimation();
-		document.removeEventListener("click", closeMenuOutside);
-		document.removeEventListener("keydown", closeMenuOnEscape);
 		mapContainer.removeEventListener("wheel", finishAnimationOnMapInput);
 		mapContainer.removeEventListener("touchmove", finishAnimationOnMapInput);
 		window.removeEventListener("popstate", restoreActivityFromUrl);
@@ -1462,17 +1442,7 @@ function finishSheetDrag(mode: SheetMode | null) {
 <div class={`activity-stage kind-${selectedKind}`} class:sheet-focused={mobileSheetMode === "focused"} class:sheet-expanded={mobileSheetMode === "expanded"} class:sheet-goals={mobileSheetTab === "goals"}>
 	<div bind:this={mapContainer} class="activity-map" aria-label="跑步、徒步和步行轨迹地图"></div>
 	<div class="activity-toolbar">
-		<div class="activity-menu" bind:this={menuContainer}>
-			<button class="menu-trigger" aria-label="打开博客菜单" aria-expanded={menuOpen} aria-controls="activity-nav" onclick={() => menuOpen = !menuOpen}>
-				<Icon icon="material-symbols:menu-rounded" width="23" height="23" />
-				<span>轨迹</span>
-			</button>
-				<nav id="activity-nav" class:open={menuOpen} class="menu-panel" aria-label="博客页面" aria-hidden={!menuOpen} inert={!menuOpen}>
-					{#each navLinks as link}
-						<a href={link.external ? link.url : url(link.url)} target={link.external ? "_blank" : undefined} aria-current={link.url === "/tracks/" ? "page" : undefined} onclick={() => menuOpen = false}>{link.name}</a>
-					{/each}
-				</nav>
-		</div>
+		<SiteMenu currentPath="/tracks/" currentLabel="轨迹" />
 		<div class="activity-switch" role="group" aria-label="筛选活动类型">
 			<button class:active={selectedKind === "all"} aria-pressed={selectedKind === "all"} onclick={() => selectKind("all")}>全部</button>
 			<button class:active={selectedKind === "run"} aria-pressed={selectedKind === "run"} onclick={() => selectKind("run")}>跑步</button>
@@ -1561,14 +1531,7 @@ function finishSheetDrag(mode: SheetMode | null) {
 	.mobile-sheet-top, .focused-activity { display: none; }
 	.activity-map { position: absolute; inset: 0; }
 	.activity-toolbar { position: absolute; z-index: 20; top: 1rem; left: 1rem; display: flex; align-items: start; gap: .75rem; }
-	.activity-menu { position: relative; }
-	.menu-trigger, .activity-switch { min-height: 3.5rem; border-radius: .9rem; background: rgba(255, 255, 255, .96); box-shadow: 0 8px 30px #26303620; }
-	.menu-trigger { display: flex; align-items: center; gap: .55rem; padding: 0 1.05rem; border: 0; color: #263238; font-size: 1rem; font-weight: 700; cursor: pointer; white-space: nowrap; }
-	.menu-trigger:hover { background: #fff; }
-	.menu-panel { position: absolute; top: calc(100% + .5rem); left: 0; min-width: 11rem; display: grid; gap: .15rem; padding: .45rem; border-radius: .8rem; background: rgba(255, 255, 255, .98); box-shadow: 0 14px 34px #26303630; opacity: 0; visibility: hidden; pointer-events: none; transform: translateY(-10px) scale(.97); transform-origin: top left; transition: opacity 260ms ease, transform 260ms ease, visibility 0s linear 260ms; }
-	.menu-panel.open { opacity: 1; visibility: visible; pointer-events: auto; transform: translateY(0) scale(1); transition: opacity 260ms ease, transform 260ms ease, visibility 0s; }
-	.menu-panel a { display: block; padding: .6rem .8rem; border-radius: .5rem; color: #344347; font-size: .88rem; font-weight: 600; text-decoration: none; }
-	.menu-panel a:hover, .menu-panel a[aria-current="page"] { background: #edf0ee; }
+	.activity-switch { min-height: 3.5rem; border-radius: .9rem; background: rgba(255, 255, 255, .96); box-shadow: 0 8px 30px #26303620; }
 	.activity-switch { display: flex; gap: .25rem; align-items: center; padding: .35rem; white-space: nowrap; }
 	.activity-switch button, .year-selector button { border: 0; border-radius: .58rem; background: transparent; padding: .55rem .8rem; color: #344347; cursor: pointer; font-weight: 600; transition: background-color 180ms ease, color 180ms ease; }
 	.activity-switch button.active, .year-selector button.active { background: #24323b; color: white; }
@@ -1654,11 +1617,7 @@ function finishSheetDrag(mode: SheetMode | null) {
 		.activity-stage.sheet-focused { --map-controls-bottom: calc(var(--sheet-detail-height) + .8rem); }
 		.activity-stage.sheet-expanded { --map-controls-bottom: calc(var(--sheet-available-height) + .8rem); }
 		.activity-toolbar { top: calc(20px + env(safe-area-inset-top)); left: calc(.75rem + env(safe-area-inset-left)); right: calc(.75rem + env(safe-area-inset-right)); gap: .4rem; }
-		.menu-trigger, .activity-switch { min-height: 3rem; border-radius: .8rem; }
-		.menu-trigger { justify-content: center; min-width: 3rem; padding: 0 .6rem; font-size: clamp(.75rem, 3.5vw, .9rem); }
-		.menu-trigger span { display: none; }
-		.menu-trigger :global(svg) { width: 19px; height: 19px; }
-		.activity-switch { flex: 0 1 auto; width: max-content; max-width: min(14.5rem, calc(100vw - 6rem)); min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; touch-action: pan-x; scrollbar-width: none; }
+		.activity-switch { min-height: 3rem; border-radius: .8rem; flex: 0 1 auto; width: max-content; max-width: min(14.5rem, calc(100vw - 9.5rem)); min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; touch-action: pan-x; scrollbar-width: none; }
 		.activity-switch::-webkit-scrollbar { height: 0; }
 		.activity-switch button { flex: 0 0 auto; min-width: 3.35rem; padding: .55rem .55rem; font-size: clamp(.75rem, 3.4vw, .86rem); }
 		.activity-panel { --panel-width: 100%; --thumbnail-size: 2.65rem; top: auto; right: 0; bottom: 0; left: 0; width: 100%; height: var(--sheet-short-height); max-height: var(--sheet-available-height); gap: 0; overflow: hidden; border-radius: 1.1rem 1.1rem 0 0; background: rgba(255, 255, 255, .97); padding: 0; transition: height 280ms cubic-bezier(.2, .8, .2, 1); }
@@ -1702,5 +1661,5 @@ function finishSheetDrag(mode: SheetMode | null) {
 		.activity-item { padding-top: .15rem; padding-bottom: .15rem; }
 		.activity-copy { row-gap: .12rem; }
 	}
-	@media (prefers-reduced-motion: reduce) { .activity-panel, .menu-panel, .menu-panel.open, .heatmap-day { transition: none; } }
+	@media (prefers-reduced-motion: reduce) { .activity-panel, .heatmap-day { transition: none; } }
 </style>
