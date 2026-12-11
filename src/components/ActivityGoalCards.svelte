@@ -3,6 +3,8 @@ import type { Activity } from "../data/activities";
 
 export let activities: Activity[];
 export let kind: "all" | "run";
+export let mobileSection: "goals" | "data" = "goals";
+export let onSelectActivity: (activity: Activity) => void;
 
 const RUN_GOALS = { year: 200, month: 30, week: 10 };
 const WEEKLY_MINUTES_GOAL = 150;
@@ -86,12 +88,17 @@ $: bestEfforts = activities.reduce(
 		if (activity.kind !== "run") return best;
 		for (const key of ["5k", "10k", "half", "full"] as const) {
 			const seconds = activity.bestEfforts?.[key];
-			if (seconds && (best[key] === undefined || seconds < best[key]))
-				best[key] = seconds;
+			if (seconds && (best[key] === undefined || seconds < best[key].seconds))
+				best[key] = { seconds, activity };
 		}
 		return best;
 	},
-	{} as Partial<Record<"5k" | "10k" | "half" | "full", number>>,
+	{} as Partial<
+		Record<
+			"5k" | "10k" | "half" | "full",
+			{ seconds: number; activity: Activity }
+		>
+	>,
 );
 </script>
 
@@ -105,7 +112,7 @@ $: bestEfforts = activities.reduce(
 			</div>
 		</section>
 	{:else}
-		<section class="goal-card" aria-label="跑量">
+		<section class="goal-card" class:mobile-hidden={mobileSection !== "goals"} aria-label="跑量">
 			<div class="card-heading"><h1>跑量</h1></div>
 			<div class="run-metrics">
 				{#each [{ label: "本月", value: runDistances.month, goal: RUN_GOALS.month }, { label: "本周", value: runDistances.week, goal: RUN_GOALS.week }, { label: "全年", value: runDistances.year, goal: RUN_GOALS.year }] as metric}
@@ -113,11 +120,11 @@ $: bestEfforts = activities.reduce(
 				{/each}
 			</div>
 		</section>
-		<section class="data-card" aria-label="跑步数据">
+		<section class="data-card" class:mobile-hidden={mobileSection !== "data"} aria-label="跑步数据">
 			<div class="card-heading"><h1>数据</h1></div>
 			<div class="effort-metrics">
 				{#each [{ label: "5 km 最快", value: bestEfforts["5k"] }, { label: "10 km 最快", value: bestEfforts["10k"] }, { label: "半马最快", value: bestEfforts.half }, { label: "全马最快", value: bestEfforts.full }] as effort}
-					<div><span>{effort.label}</span><strong>{formatEffort(effort.value)}</strong></div>
+					<div><span>{effort.label}</span>{#if effort.value?.activity.route.length && effort.value.activity.route.length > 1}<button class="effort-link" aria-label={`查看${effort.label}的活动轨迹，成绩${formatEffort(effort.value.seconds)}`} onclick={() => onSelectActivity(effort.value.activity)}>{formatEffort(effort.value.seconds)}</button>{:else}<strong>{formatEffort(effort.value?.seconds)}</strong>{/if}</div>
 				{/each}
 			</div>
 		</section>
@@ -142,14 +149,17 @@ $: bestEfforts = activities.reduce(
 	.effort-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem; margin-top: .65rem; }
 	.effort-metrics > div { display: grid; gap: .15rem; }
 	.effort-metrics strong { color: #263238; font-size: .9rem; white-space: nowrap; }
+	.effort-link { justify-self: start; border: 0; background: transparent; padding: 0; color: #c96643; font: inherit; font-size: .9rem; font-weight: 700; text-decoration: underline; text-underline-offset: .15em; cursor: pointer; }
+	.effort-link:hover { color: #a8492c; }
+	.effort-link:focus-visible { outline: 2px solid #c96643; outline-offset: 3px; }
 	@media (max-width: 800px) {
+		.mobile-hidden { display: none; }
 		.goal-stack { gap: 0; }
 		.goal-card, .data-card { border-radius: 0; background: transparent; padding: .65rem .8rem .8rem; }
-		.data-card { border-top: 1px solid #edf0ed; }
 		.card-heading h1 { font-size: 1rem; }
-		.goal-metrics { gap: .65rem; margin-top: .55rem; }
+		.goal-metrics { grid-template-columns: 1fr; gap: .9rem; margin-top: .65rem; }
 		.goal-metric > div:first-child { display: grid; gap: .1rem; }
-		.run-metrics { gap: .35rem; margin-top: .55rem; }
+		.run-metrics { grid-template-columns: 1fr; gap: .85rem; margin-top: .65rem; }
 		.run-metric strong { font-size: .8rem; }
 		.run-metric small { font-size: .65rem; }
 		.effort-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem; }

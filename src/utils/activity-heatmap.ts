@@ -1,10 +1,14 @@
 import type { Activity } from "../data/activities";
 
+export type HeatmapGroup = "run" | "hike" | "walk" | "other";
+export type HeatmapSegment = { group: HeatmapGroup; level: number };
+
 export type HeatmapDay = {
 	date: string;
 	count: number;
 	distanceKm: number;
 	level: number;
+	segments: HeatmapSegment[];
 };
 
 export type ActivityHeatmap = {
@@ -40,14 +44,40 @@ export function createActivityHeatmap(
 	activities: Activity[],
 	year: number,
 ): ActivityHeatmap {
-	const daily = new Map<string, { count: number; distanceKm: number }>();
+	const daily = new Map<
+		string,
+		{
+			count: number;
+			distanceKm: number;
+			groups: Map<HeatmapGroup, { count: number; distanceKm: number }>;
+		}
+	>();
 	for (const activity of activities) {
 		const activityDate = activityDay(activity.date);
 		if (!activityDate.startsWith(`${year}-`)) continue;
-		const previous = daily.get(activityDate) ?? { count: 0, distanceKm: 0 };
+		const previous = daily.get(activityDate) ?? {
+			count: 0,
+			distanceKm: 0,
+			groups: new Map<HeatmapGroup, { count: number; distanceKm: number }>(),
+		};
+		const group =
+			activity.kind === "run" ||
+			activity.kind === "hike" ||
+			activity.kind === "walk"
+				? activity.kind
+				: "other";
+		const groupTotal = previous.groups.get(group) ?? {
+			count: 0,
+			distanceKm: 0,
+		};
+		previous.groups.set(group, {
+			count: groupTotal.count + 1,
+			distanceKm: groupTotal.distanceKm + activity.distanceKm,
+		});
 		daily.set(activityDate, {
 			count: previous.count + 1,
 			distanceKm: previous.distanceKm + activity.distanceKm,
+			groups: previous.groups,
 		});
 	}
 
@@ -61,11 +91,20 @@ export function createActivityHeatmap(
 		const date = new Date(Date.UTC(year, 0, day + 1))
 			.toISOString()
 			.slice(0, 10);
-		const value = daily.get(date) ?? { count: 0, distanceKm: 0 };
+		const value = daily.get(date);
+		const count = value?.count ?? 0;
+		const distanceKm = value?.distanceKm ?? 0;
 		days.push({
 			date,
-			...value,
-			level: intensity(value.distanceKm, value.count),
+			count,
+			distanceKm,
+			level: intensity(distanceKm, count),
+			segments: (["run", "hike", "walk", "other"] as const).flatMap((group) => {
+				const total = value?.groups.get(group);
+				return total
+					? [{ group, level: intensity(total.distanceKm, total.count) }]
+					: [];
+			}),
 		});
 	}
 	const months = Array.from({ length: 12 }, (_, month) => ({

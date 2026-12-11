@@ -21,6 +21,6 @@
 
 地图会按当前类别和年份显示所有路线，并汇总每座城市的活动次数。城市位置由导出记录中的可选 `city` 字段提供；没有该字段时，导入脚本用 [activity-cities.json](../scripts/activity-cities.json) 中的经纬度范围匹配有 GPS 路线的活动。范围是近似值，可以按实际活动地点调整或补充。没有路线且没有城市字段的活动仍会计入活动统计，但不会显示城市标记。
 
-地图缩小到省级视角时，按活动位置高亮到过的地区并隐藏路线；放大后隐藏面高亮，显示路线。边界数据来自 [geoBoundaries CHN ADM1](https://github.com/wmgeolab/geoBoundaries/tree/main/releaseData/gbOpen/CHN/ADM1)，源数据标记为 Public Domain；仓库将数据中的 `Guangzhou Province` 名称更正为 `Guangdong Province`。
+地图缩小到省级视角时，按活动位置高亮到过的地区并隐藏路线；放大后隐藏面高亮，显示路线。省界数据取自 [running_page 的中国省界数据](https://github.com/yihong0618/running_page/blob/master/src/assets/china-provinces.json)，保留了 34 个省级地区的完整多边形，仅将属性转为页面所用的 `shapeID` 和 `shapeName`。原项目采用 MIT 许可，许可文本见 [china-provinces.LICENSE.txt](../public/data/china-provinces.LICENSE.txt)。
 
 飞行记录的数据结构样例见 [flights.example.json](flights.example.json)。等确定实际来源后再实现飞行导入和展示。

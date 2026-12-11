@@ -2,6 +2,8 @@ export type ActivityKind =
 	| "run"
 	| "hike"
 	| "walk"
+	| "indoor_walk"
+	| "treadmill"
 	| "volleyball"
 	| "swim"
 	| "strength"
@@ -54,6 +56,8 @@ function isActivity(value: unknown): value is Activity {
 			"run",
 			"hike",
 			"walk",
+			"indoor_walk",
+			"treadmill",
 			"volleyball",
 			"swim",
 			"strength",
@@ -122,7 +126,9 @@ export function activityLabel(kind: ActivityKind): string {
 	const labels: Record<ActivityKind, string> = {
 		run: "跑步",
 		hike: "徒步",
-		walk: "户外步行",
+		walk: "步行",
+		indoor_walk: "室内步行",
+		treadmill: "跑步机",
 		volleyball: "排球",
 		swim: "游泳",
 		strength: "传统力量训练",

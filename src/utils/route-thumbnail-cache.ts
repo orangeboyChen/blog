@@ -38,7 +38,7 @@ export function thumbnailCacheKey(
 		hash = Math.imul(hash ^ Math.round(longitude * 1_000_000), 16777619);
 		hash = Math.imul(hash ^ Math.round(latitude * 1_000_000), 16777619);
 	}
-	return `v2:${id}:${kind}:${route.length}:${hash >>> 0}`;
+	return `v1:${id}:${kind}:${route.length}:${hash >>> 0}`;
 }
 
 export function cachedThumbnail(key: string): string | null {

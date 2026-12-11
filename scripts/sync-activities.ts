@@ -2,9 +2,50 @@ import { createSign } from "node:crypto";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { addActivityPlaces } from "./activity-places.mjs";
+import type {
+	Activity,
+	ActivityCity,
+	ActivityKind,
+} from "../src/data/activities.ts";
+import { addActivityPlaces } from "./activity-places.ts";
+
+type Quantity = { qty: number; units: string };
+type Workout = {
+	id?: string;
+	name?: string;
+	start?: string;
+	isIndoor?: boolean;
+	distance?: Quantity;
+	duration?: number;
+	temperature?: Quantity;
+	humidity?: Quantity;
+	elevationUp?: Quantity;
+	airQualityIndex?: unknown;
+	airQuality?: unknown;
+	aqi?: unknown;
+	metadata?: Record<string, unknown>;
+	route?: { longitude: number; latitude: number }[];
+	city?: string | ActivityCity;
+	splits?: {
+		targetDistance?: Quantity;
+		items?: { metrics?: { distance?: Quantity }; elapsedDuration?: number }[];
+	}[];
+};
+type HealthDocument = { data?: { workouts?: Workout[] }; workouts?: Workout[] };
+type CityRegion = ActivityCity & { bounds: [number, number, number, number] };
+type ServiceAccount = { client_email: string; private_key: string };
+type BestEffortKey = "5k" | "10k" | "half" | "full";
 
 const RUN_NAMES = new Set(["Running", "Outdoor Run", "跑步", "户外 跑步"]);
+const TREADMILL_NAMES = new Set([
+	"Indoor Run",
+	"Indoor Running",
+	"Treadmill Run",
+	"Treadmill Running",
+	"室内 跑步",
+	"室内跑步",
+	"跑步机",
+]);
 const HIKE_NAMES = new Set([
 	"Hiking",
 	"Hike",
@@ -15,7 +56,13 @@ const HIKE_NAMES = new Set([
 	"健行",
 ]);
 const WALK_NAMES = new Set(["Outdoor Walk", "户外 步行", "户外步行"]);
-const OTHER_NAMES = new Map([
+const INDOOR_WALK_NAMES = new Set([
+	"Indoor Walk",
+	"Indoor Walking",
+	"室内 步行",
+	"室内步行",
+]);
+const OTHER_NAMES = new Map<string, ActivityKind>([
 	["Volleyball", "volleyball"],
 	["排球", "volleyball"],
 	["Swimming", "swim"],
@@ -41,14 +88,17 @@ const cityRegionsPath = fileURLToPath(
 	new URL("./activity-cities.json", import.meta.url),
 );
 
-function quantity(value, units) {
+function quantity(
+	value: Quantity | null | undefined,
+	units: Record<string, number>,
+): number | null {
 	if (!value || typeof value !== "object") return null;
 	const factor = units[value.units];
 	const result = Number(value.qty) * factor;
 	return Number.isFinite(result) && result >= 0 ? result : null;
 }
 
-function temperatureCelsius(value) {
+function temperatureCelsius(value: Quantity | undefined): number | null {
 	if (!value || typeof value !== "object") return null;
 	const quantity = Number(value.qty);
 	if (!Number.isFinite(quantity)) return null;
@@ -57,7 +107,7 @@ function temperatureCelsius(value) {
 	return null;
 }
 
-function airQualityIndex(workout) {
+function airQualityIndex(workout: Workout): number | null {
 	for (const value of [
 		workout.airQualityIndex,
 		workout.airQuality,
@@ -66,7 +116,9 @@ function airQualityIndex(workout) {
 	]) {
 		if (value === null || value === undefined) continue;
 		const index = Number(
-			value && typeof value === "object" ? value.qty : value,
+			value && typeof value === "object"
+				? (value as { qty?: unknown }).qty
+				: value,
 		);
 		if (Number.isFinite(index) && index >= 0 && index <= 500)
 			return Math.round(index);
@@ -74,7 +126,7 @@ function airQualityIndex(workout) {
 	return null;
 }
 
-function parseDate(value) {
+function parseDate(value: string | undefined): string | null {
 	if (typeof value !== "string") return null;
 	const normalized = value
 		.replace(/^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})/, "$1T$2")
@@ -83,7 +135,9 @@ function parseDate(value) {
 	return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
-function runningBestEfforts(workout) {
+function runningBestEfforts(
+	workout: Workout,
+): Partial<Record<BestEffortKey, number>> {
 	const split = workout.splits?.find(
 		(item) =>
 			item?.targetDistance?.units === "km" &&
@@ -92,7 +146,7 @@ function runningBestEfforts(workout) {
 	);
 	if (!split) return {};
 	const points = [{ distanceKm: 0, seconds: 0 }];
-	for (const item of split.items) {
+	for (const item of split.items ?? []) {
 		const distanceKm = quantity(item?.metrics?.distance, DISTANCE_UNITS);
 		const seconds = Number(item?.elapsedDuration);
 		if (
@@ -102,14 +156,14 @@ function runningBestEfforts(workout) {
 			seconds <= 0
 		)
 			return {};
-		const previous = points.at(-1);
+		const previous = points[points.length - 1];
 		points.push({
 			distanceKm: previous.distanceKm + distanceKm,
 			seconds: previous.seconds + seconds,
 		});
 	}
-	const totalDistance = points.at(-1).distanceKm;
-	function elapsedAt(distanceKm) {
+	const totalDistance = points[points.length - 1].distanceKm;
+	function elapsedAt(distanceKm: number): number {
 		for (let index = 1; index < points.length; index++) {
 			const end = points[index];
 			if (distanceKm > end.distanceKm) continue;
@@ -118,15 +172,15 @@ function runningBestEfforts(workout) {
 				(distanceKm - start.distanceKm) / (end.distanceKm - start.distanceKm);
 			return start.seconds + (end.seconds - start.seconds) * fraction;
 		}
-		return points.at(-1).seconds;
+		return points[points.length - 1].seconds;
 	}
-	const efforts = {};
+	const efforts: Partial<Record<BestEffortKey, number>> = {};
 	for (const [key, targetKm] of [
 		["5k", 5],
 		["10k", 10],
 		["half", 21.0975],
 		["full", 42.195],
-	]) {
+	] as const) {
 		if (totalDistance + 0.001 < targetKm) continue;
 		const starts = new Set([0, totalDistance - targetKm]);
 		for (const point of points) {
@@ -145,10 +199,13 @@ function runningBestEfforts(workout) {
 	return efforts;
 }
 
-function parseRoute(value) {
+function parseRoute(value: Workout["route"]): Activity["route"] {
 	if (!Array.isArray(value)) return [];
 	return value
-		.map((point) => [Number(point.longitude), Number(point.latitude)])
+		.map((point): Activity["route"][number] => [
+			Number(point.longitude),
+			Number(point.latitude),
+		])
 		.filter(
 			([lon, lat]) =>
 				Number.isFinite(lon) &&
@@ -160,7 +217,11 @@ function parseRoute(value) {
 		);
 }
 
-function findCity(workout, route, cityRegions) {
+function findCity(
+	workout: Workout,
+	route: Activity["route"],
+	cityRegions: CityRegion[],
+): ActivityCity | null {
 	const location = route[Math.floor(route.length / 2)];
 	const source = workout.city;
 	if (source && typeof source === "object") {
@@ -204,26 +265,34 @@ function findCity(workout, route, cityRegions) {
 		: null;
 }
 
-export function parseWorkouts(documents, cityRegions = []) {
-	const activities = new Map();
+export function parseWorkouts(
+	documents: HealthDocument[],
+	cityRegions: CityRegion[] = [],
+): Activity[] {
+	const activities = new Map<string, Activity>();
 	for (const document of documents) {
 		const workouts = document?.data?.workouts ?? document?.workouts;
 		if (!Array.isArray(workouts)) continue;
 		for (const workout of workouts) {
-			const kind = RUN_NAMES.has(workout.name)
-				? "run"
-				: HIKE_NAMES.has(workout.name)
-					? "hike"
-					: WALK_NAMES.has(workout.name)
-						? "walk"
-						: OTHER_NAMES.get(workout.name);
+			if (typeof workout.name !== "string") continue;
+			const name = workout.name;
+			const kind: ActivityKind | undefined =
+				TREADMILL_NAMES.has(name) ||
+				(RUN_NAMES.has(name) && workout.isIndoor === true)
+					? "treadmill"
+					: INDOOR_WALK_NAMES.has(name) ||
+							(WALK_NAMES.has(name) && workout.isIndoor === true) ||
+							(name === "Walking" && workout.isIndoor === true)
+						? "indoor_walk"
+						: RUN_NAMES.has(name)
+							? "run"
+							: HIKE_NAMES.has(name)
+								? "hike"
+								: WALK_NAMES.has(name)
+									? "walk"
+									: OTHER_NAMES.get(name);
 			const isTrack = kind === "run" || kind === "hike" || kind === "walk";
-			if (
-				!kind ||
-				(kind === "run" && workout.isIndoor === true) ||
-				typeof workout.id !== "string" ||
-				!workout.id.trim()
-			)
+			if (!kind || typeof workout.id !== "string" || !workout.id.trim())
 				continue;
 			const date = parseDate(workout.start);
 			const distanceKm = quantity(workout.distance, DISTANCE_UNITS);
@@ -242,31 +311,40 @@ export function parseWorkouts(documents, cityRegions = []) {
 			const temperature = temperatureCelsius(workout.temperature);
 			const humidity = quantity(workout.humidity, { "%": 1 });
 			const aqi = airQualityIndex(workout);
-			const label = {
-				run: "跑步",
-				hike: "徒步",
-				walk: "户外步行",
-				volleyball: "排球",
-				swim: "游泳",
-				strength: "传统力量训练",
-				yoga: "瑜伽",
-				elliptical: "椭圆机",
-				stair: "爬楼机",
-			}[kind];
+			const label: string = (
+				{
+					run: "跑步",
+					hike: "徒步",
+					walk: "步行",
+					indoor_walk: "室内步行",
+					treadmill: "跑步机",
+					volleyball: "排球",
+					swim: "游泳",
+					strength: "传统力量训练",
+					yoga: "瑜伽",
+					elliptical: "椭圆机",
+					stair: "爬楼机",
+				} satisfies Record<ActivityKind, string>
+			)[kind];
 			const title = `${label} · ${new Intl.DateTimeFormat("zh-CN", {
 				year: "numeric",
 				month: "long",
 				day: "numeric",
 				timeZone: "Asia/Shanghai",
 			}).format(new Date(date))}`;
-			const next = {
+			const next: Activity = {
 				id: workout.id,
 				kind,
 				title,
 				date,
 				distanceKm:
 					Math.round(
-						(isTrack || kind === "swim" ? (distanceKm ?? 0) : 0) * 10000,
+						(isTrack ||
+						kind === "swim" ||
+						kind === "indoor_walk" ||
+						kind === "treadmill"
+							? (distanceKm ?? 0)
+							: 0) * 10000,
 					) / 10000,
 				durationMinutes: Math.round(durationMinutes),
 				...(kind === "run" ? { bestEfforts: runningBestEfforts(workout) } : {}),
@@ -293,11 +371,13 @@ export function parseWorkouts(documents, cityRegions = []) {
 	return [...activities.values()].sort((a, b) => b.date.localeCompare(a.date));
 }
 
-function base64url(value) {
+function base64url(value: string): string {
 	return Buffer.from(value).toString("base64url");
 }
 
-async function driveAccessToken(serviceAccount) {
+async function driveAccessToken(
+	serviceAccount: ServiceAccount,
+): Promise<string> {
 	const now = Math.floor(Date.now() / 1000);
 	const header = base64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
 	const claims = base64url(
@@ -329,11 +409,14 @@ async function driveAccessToken(serviceAccount) {
 	return token.access_token;
 }
 
-async function driveDocuments(serviceAccount, folderId) {
+async function driveDocuments(
+	serviceAccount: ServiceAccount,
+	folderId: string,
+): Promise<HealthDocument[]> {
 	const token = await driveAccessToken(serviceAccount);
 	const headers = { Authorization: `Bearer ${token}` };
 	const files = [];
-	let pageToken;
+	let pageToken: string | undefined;
 	do {
 		const query = new URLSearchParams({
 			q: `'${folderId.replaceAll("'", "\\'")}' in parents and mimeType = 'application/json' and trashed = false`,
@@ -351,7 +434,7 @@ async function driveDocuments(serviceAccount, folderId) {
 		files.push(...(page.files ?? []));
 		pageToken = page.nextPageToken;
 	} while (pageToken);
-	const documents = [];
+	const documents: HealthDocument[] = [];
 	for (const file of files) {
 		const response = await fetch(
 			`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(file.id)}?alt=media`,
@@ -366,7 +449,7 @@ async function driveDocuments(serviceAccount, folderId) {
 	return documents;
 }
 
-async function localDocuments(directory) {
+async function localDocuments(directory: string): Promise<HealthDocument[]> {
 	const names = (await readdir(directory)).filter((name) =>
 		name.endsWith(".json"),
 	);
@@ -381,7 +464,7 @@ async function main() {
 	const inputDir = process.env.HAE_INPUT_DIR;
 	const serviceAccountJson = process.env.HAE_DRIVE_SERVICE_ACCOUNT_JSON;
 	const folderId = process.env.HAE_DRIVE_FOLDER_ID;
-	let documents = [];
+	let documents: HealthDocument[] = [];
 	if (inputDir) {
 		documents = await localDocuments(inputDir);
 	} else if (serviceAccountJson && folderId) {
@@ -391,7 +474,9 @@ async function main() {
 			"Set HAE_DRIVE_SERVICE_ACCOUNT_JSON and HAE_DRIVE_FOLDER_ID before scheduled sync",
 		);
 	}
-	const cityRegions = JSON.parse(await readFile(cityRegionsPath, "utf8"));
+	const cityRegions = JSON.parse(
+		await readFile(cityRegionsPath, "utf8"),
+	) as CityRegion[];
 	const workouts = parseWorkouts(documents, cityRegions);
 	const activities = await addActivityPlaces(workouts);
 	await mkdir(path.dirname(outputPath), { recursive: true });

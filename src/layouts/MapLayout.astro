@@ -27,8 +27,15 @@ const { title, description } = Astro.props;
 
 <style is:global>
     .map-content .maplibregl-ctrl-bottom-right { right: 1.25rem; bottom: var(--map-controls-bottom, 1.25rem); }
+    .map-content .maplibregl-ctrl-bottom-left { bottom: var(--map-controls-bottom, 1.25rem); }
     @media (max-width: 800px) {
-        .map-content .maplibregl-ctrl-bottom-right { right: .75rem; }
+        .map-content .maplibregl-ctrl-bottom-right { right: .75rem; transition: bottom 280ms cubic-bezier(.2, .8, .2, 1); }
+        .map-content .maplibregl-ctrl-bottom-left { transition: bottom 280ms cubic-bezier(.2, .8, .2, 1); }
         .map-content .sheet-expanded .maplibregl-ctrl-bottom-right { display: none; }
+        .map-content .maplibregl-ctrl-attrib { max-width: calc(100vw - 5rem); background: transparent; color: #687578; font-size: .5rem; line-height: 1.1; opacity: .72; }
+        .map-content .maplibregl-ctrl-group button { width: clamp(28px, 8vw, 36px); height: clamp(28px, 8vw, 36px); }
+    }
+    @media (max-width: 800px) and (max-height: 580px) {
+        .map-content .maplibregl-ctrl-bottom-right .maplibregl-ctrl-group { display: none; }
     }
 </style>

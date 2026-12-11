@@ -91,8 +91,13 @@ onMount(() => {
 							id: "thumbnail-wash",
 							type: "background",
 							paint: {
-								"background-color": "#fff",
-								"background-opacity": 0.35,
+								"background-color":
+									kind === "hike"
+										? "#65ad8e"
+										: kind === "walk"
+											? "#a395d0"
+											: "#e79868",
+								"background-opacity": 0.22,
 							},
 						});
 						preview.addSource("thumbnail-route", {

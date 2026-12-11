@@ -1,12 +1,24 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { bestPlace } from "./activity-places.mjs";
+import {
+	bestPlace,
+	type Place,
+	type PlaceGeometry,
+	type RoutePoint,
+} from "./activity-places.ts";
 
-function place(name, kind, layerName, geometry, extras = {}) {
-	const points = [];
-	function collect(coordinates) {
+function place(
+	name: string,
+	kind: string,
+	layerName: string,
+	geometry: PlaceGeometry,
+	extras: Partial<Pick<Place, "rank" | "elevation">> = {},
+): Place {
+	const points: RoutePoint[] = [];
+	function collect(coordinates: unknown) {
+		if (!Array.isArray(coordinates)) return;
 		if (typeof coordinates[0] === "number") {
-			points.push(coordinates);
+			points.push(coordinates as RoutePoint);
 			return;
 		}
 		for (const child of coordinates) collect(child);
@@ -16,6 +28,8 @@ function place(name, kind, layerName, geometry, extras = {}) {
 		name,
 		kind,
 		layerName,
+		rank: null,
+		elevation: null,
 		geometry,
 		bounds: [
 			Math.min(...points.map(([longitude]) => longitude)),
@@ -27,7 +41,7 @@ function place(name, kind, layerName, geometry, extras = {}) {
 	};
 }
 
-const route = [
+const route: RoutePoint[] = [
 	[0, 0],
 	[0.002, 0],
 	[0.004, 0],

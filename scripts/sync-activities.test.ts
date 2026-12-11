@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseWorkouts } from "./sync-activities.mjs";
+import { parseWorkouts } from "./sync-activities.ts";
 
-test("imports outdoor routes and supported sports without indoor runs", () => {
+test("imports outdoor routes and keeps indoor runs as non-track workouts", () => {
 	const document = {
 		data: {
 			workouts: [
@@ -78,18 +78,57 @@ test("imports outdoor routes and supported sports without indoor runs", () => {
 	);
 	assert.deepEqual(
 		activities.map(({ kind }) => kind),
-		["run", "hike", "walk", "swim"],
+		["run", "treadmill", "treadmill", "hike", "walk", "swim"],
 	);
 	assert.equal(activities[0].distanceKm, 8.4);
 	assert.equal(activities[0].temperatureCelsius, 21);
 	assert.equal(activities[0].humidityPercent, 82);
-	assert.equal(activities[1].ascentMeters, 760);
+	assert.equal(activities[1].distanceKm, 5);
+	assert.deepEqual(activities[1].route, []);
+	assert.equal(activities[3].ascentMeters, 760);
 	assert.equal(activities[0].route.length, 2);
 	assert.equal(activities[0].city?.name, "深圳");
-	assert.equal(activities[1].city, undefined);
-	assert.equal(activities[2].distanceKm, 4.2);
-	assert.equal(activities[3].distanceKm, 1);
-	assert.deepEqual(activities[3].route, []);
+	assert.equal(activities[3].city, undefined);
+	assert.equal(activities[4].distanceKm, 4.2);
+	assert.equal(activities[5].distanceKm, 1);
+	assert.deepEqual(activities[5].route, []);
+});
+
+test("classifies indoor walking and treadmill sessions outside map tracks", () => {
+	const activities = parseWorkouts([
+		{
+			workouts: [
+				{
+					id: "indoor-walk",
+					name: "Indoor Walk",
+					isIndoor: true,
+					start: "2026-11-22 08:00:00 +0800",
+					distance: { qty: 1.5, units: "km" },
+					duration: 1200,
+				},
+				{
+					id: "treadmill-run",
+					name: "Treadmill Running",
+					isIndoor: true,
+					start: "2026-11-22 07:00:00 +0800",
+					distance: { qty: 5, units: "km" },
+					duration: 1800,
+				},
+			],
+		},
+	]);
+	assert.deepEqual(
+		activities.map(({ kind }) => kind),
+		["indoor_walk", "treadmill"],
+	);
+	assert.deepEqual(
+		activities.map(({ distanceKm, route }) => [distanceKm, route.length]),
+		[
+			[1.5, 0],
+			[5, 0],
+		],
+	);
+	assert.equal(activities[1].bestEfforts, undefined);
 });
 
 test("excludes activities below 2 km and keeps a 2 km route", () => {
@@ -176,7 +215,7 @@ test("imports other sports by duration and reads optional air quality", () => {
 			({ distanceKm, route }) => distanceKm === 0 && route.length === 0,
 		),
 	);
-	assert.equal(activities.at(-1).airQualityIndex, 52);
+	assert.equal(activities.at(-1)?.airQualityIndex, 52);
 });
 
 test("calculates fastest 5 km and 10 km from kilometre splits", () => {
@@ -202,7 +241,7 @@ test("calculates fastest 5 km and 10 km from kilometre splits", () => {
 			],
 		},
 	])[0];
-	assert.equal(activity.bestEfforts["5k"], 1500);
-	assert.equal(activity.bestEfforts["10k"], 3240);
-	assert.equal(activity.bestEfforts.half, undefined);
+	assert.equal(activity.bestEfforts?.["5k"], 1500);
+	assert.equal(activity.bestEfforts?.["10k"], 3240);
+	assert.equal(activity.bestEfforts?.half, undefined);
 });

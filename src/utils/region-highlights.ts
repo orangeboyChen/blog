@@ -6,7 +6,12 @@ type RegionGeometry =
 
 export type RegionFeature = {
 	type: "Feature";
-	properties: { shapeID: string; shapeName: string; visits?: number };
+	properties: {
+		shapeID: string;
+		shapeName: string;
+		cityCount?: number;
+		labelPoint?: MapPoint;
+	};
 	geometry: RegionGeometry;
 };
 
@@ -53,17 +58,26 @@ function regionContainsPoint(region: RegionFeature, point: MapPoint) {
 
 export function highlightVisitedRegions(
 	boundaries: RegionCollection,
-	locations: MapPoint[],
+	cities: MapPoint[],
 ): RegionCollection {
 	return {
 		type: "FeatureCollection",
 		features: boundaries.features.flatMap((feature) => {
-			const visits = locations.filter((point) =>
+			const points = cities.filter((point) =>
 				regionContainsPoint(feature, point),
-			).length;
-			return visits
-				? [{ ...feature, properties: { ...feature.properties, visits } }]
-				: [];
+			);
+			const cityCount = points.length;
+			if (!cityCount) return [];
+			const labelPoint: MapPoint = [
+				points.reduce((sum, point) => sum + point[0], 0) / cityCount,
+				points.reduce((sum, point) => sum + point[1], 0) / cityCount,
+			];
+			return [
+				{
+					...feature,
+					properties: { ...feature.properties, cityCount, labelPoint },
+				},
+			];
 		}),
 	};
 }

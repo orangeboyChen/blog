@@ -1,6 +1,28 @@
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 
+export type RoutePoint = [longitude: number, latitude: number];
+export type PlaceGeometry =
+	| { type: "Point"; coordinates: RoutePoint }
+	| { type: "LineString"; coordinates: RoutePoint[] }
+	| { type: "MultiLineString"; coordinates: RoutePoint[][] }
+	| { type: "Polygon"; coordinates: RoutePoint[][] }
+	| { type: "MultiPolygon"; coordinates: RoutePoint[][][] };
+export type Place = {
+	name: string;
+	kind: string;
+	layerName: string;
+	rank: number | null;
+	elevation: number | null;
+	geometry: PlaceGeometry;
+	bounds: number[];
+};
+export type RouteActivity = {
+	kind: string;
+	route: RoutePoint[];
+	city?: { name: string };
+};
+
 const TILE_ZOOM = 14;
 const PLACE_CLASSES = new Set([
 	"park",
@@ -20,7 +42,7 @@ const NEIGHBORHOOD_CLASSES = new Set([
 ]);
 const EARTH_RADIUS_METERS = 6371000;
 
-function tileAt([longitude, latitude]) {
+function tileAt([longitude, latitude]: RoutePoint): RoutePoint {
 	const count = 2 ** TILE_ZOOM;
 	const latitudeRadians =
 		(Math.max(-85.05113, Math.min(85.05113, latitude)) * Math.PI) / 180;
@@ -32,7 +54,10 @@ function tileAt([longitude, latitude]) {
 	];
 }
 
-function distanceMeters([longitudeA, latitudeA], [longitudeB, latitudeB]) {
+function distanceMeters(
+	[longitudeA, latitudeA]: RoutePoint,
+	[longitudeB, latitudeB]: RoutePoint,
+): number {
 	const radians = Math.PI / 180;
 	const latitudeDelta = (latitudeB - latitudeA) * radians;
 	const longitudeDelta = (longitudeB - longitudeA) * radians;
@@ -44,7 +69,7 @@ function distanceMeters([longitudeA, latitudeA], [longitudeB, latitudeB]) {
 	return 2 * EARTH_RADIUS_METERS * Math.asin(Math.min(1, Math.sqrt(a)));
 }
 
-function sampledRoute(route) {
+function sampledRoute(route: RoutePoint[]): RoutePoint[] {
 	const samples = [route[0]];
 	let sinceLast = 0;
 	for (let index = 1; index < route.length; index++) {
@@ -54,12 +79,13 @@ function sampledRoute(route) {
 			sinceLast = 0;
 		}
 	}
-	if (route.length > 1) samples.push(route.at(-1));
+	const last = route.at(-1);
+	if (route.length > 1 && last) samples.push(last);
 	return samples;
 }
 
-function tilesForActivities(activities) {
-	const tiles = new Set();
+function tilesForActivities(activities: RouteActivity[]): string[] {
+	const tiles = new Set<string>();
 	for (const activity of activities) {
 		if (activity.route.length < 2) continue;
 		for (const point of sampledRoute(activity.route)) {
@@ -74,7 +100,7 @@ function tilesForActivities(activities) {
 	return [...tiles];
 }
 
-function placeName(properties) {
+function placeName(properties: Record<string, unknown>): string | null {
 	const name =
 		properties["name:zh-Hans"] ??
 		properties["name:zh"] ??
@@ -83,14 +109,15 @@ function placeName(properties) {
 	return typeof name === "string" && name.trim() ? name.trim() : null;
 }
 
-function geometryBounds(geometry) {
+function geometryBounds(geometry: { coordinates: unknown }): number[] {
 	const bounds = [
 		Number.POSITIVE_INFINITY,
 		Number.POSITIVE_INFINITY,
 		Number.NEGATIVE_INFINITY,
 		Number.NEGATIVE_INFINITY,
 	];
-	function visit(coordinates) {
+	function visit(coordinates: unknown) {
+		if (!Array.isArray(coordinates)) return;
 		if (typeof coordinates[0] === "number") {
 			bounds[0] = Math.min(bounds[0], coordinates[0]);
 			bounds[1] = Math.min(bounds[1], coordinates[1]);
@@ -104,9 +131,9 @@ function geometryBounds(geometry) {
 	return bounds;
 }
 
-function placesInTile(bytes, x, y) {
+function placesInTile(bytes: Uint8Array, x: number, y: number): Place[] {
 	const layers = new VectorTile(new PbfReader(bytes)).layers;
-	const places = [];
+	const places: Place[] = [];
 	for (const layerName of [
 		"poi",
 		"park",
@@ -119,7 +146,10 @@ function placesInTile(bytes, x, y) {
 		if (!layer) continue;
 		for (let index = 0; index < layer.length; index++) {
 			const feature = layer.feature(index);
-			const kind = feature.properties.class;
+			const kind =
+				typeof feature.properties.class === "string"
+					? feature.properties.class
+					: "";
 			if (
 				(layerName === "poi" && !PLACE_CLASSES.has(kind)) ||
 				(layerName === "park" &&
@@ -132,7 +162,8 @@ function placesInTile(bytes, x, y) {
 				continue;
 			const name = placeName(feature.properties);
 			if (!name) continue;
-			const geometry = feature.toGeoJSON(x, y, TILE_ZOOM).geometry;
+			const geometry = feature.toGeoJSON(x, y, TILE_ZOOM)
+				.geometry as PlaceGeometry;
 			if (
 				![
 					"Point",
@@ -157,7 +188,7 @@ function placesInTile(bytes, x, y) {
 	return places;
 }
 
-function distanceToLine(point, coordinates) {
+function distanceToLine(point: RoutePoint, coordinates: RoutePoint[]): number {
 	let best = Number.POSITIVE_INFINITY;
 	const [longitude, latitude] = point;
 	const xScale = 111195 * Math.cos((latitude * Math.PI) / 180);
@@ -179,7 +210,10 @@ function distanceToLine(point, coordinates) {
 	return best;
 }
 
-function ringContainsPoint([longitude, latitude], ring) {
+function ringContainsPoint(
+	[longitude, latitude]: RoutePoint,
+	ring: RoutePoint[],
+): boolean {
 	let inside = false;
 	for (
 		let index = 0, previous = ring.length - 1;
@@ -197,7 +231,7 @@ function ringContainsPoint([longitude, latitude], ring) {
 	return inside;
 }
 
-function distanceToPolygon(point, rings) {
+function distanceToPolygon(point: RoutePoint, rings: RoutePoint[][]): number {
 	if (
 		rings.length &&
 		ringContainsPoint(point, rings[0]) &&
@@ -207,7 +241,7 @@ function distanceToPolygon(point, rings) {
 	return Math.min(...rings.map((ring) => distanceToLine(point, ring)));
 }
 
-function distanceToPlace(point, place) {
+function distanceToPlace(point: RoutePoint, place: Place): number {
 	const { geometry } = place;
 	switch (geometry.type) {
 		case "Point":
@@ -231,7 +265,7 @@ function distanceToPlace(point, place) {
 	}
 }
 
-function placeScore(samples, place) {
+function placeScore(samples: RoutePoint[], place: Place): number {
 	const radius =
 		place.kind === "bay"
 			? 4000
@@ -269,8 +303,11 @@ function placeScore(samples, place) {
 	);
 }
 
-function bestCoveringPlace(samples, candidates) {
-	let best = null;
+function bestCoveringPlace(
+	samples: RoutePoint[],
+	candidates: Place[],
+): Place | null {
+	let best: Place | null = null;
 	let bestScore = 0.55;
 	for (const place of candidates) {
 		const score = placeScore(samples, place);
@@ -282,7 +319,10 @@ function bestCoveringPlace(samples, candidates) {
 	return best;
 }
 
-export function bestPlace(activity, places) {
+export function bestPlace(
+	activity: RouteActivity,
+	places: Place[],
+): string | null {
 	if (activity.route.length < 2) return null;
 	const samples = sampledRoute(activity.route);
 	const bounds = geometryBounds({ coordinates: activity.route });
@@ -305,9 +345,9 @@ export function bestPlace(activity, places) {
 				),
 		),
 	);
-	if (landmarks) return landmarks.name.split(/\s[-–]\s/).at(-1);
+	if (landmarks) return landmarks.name.split(/\s[-–]\s/).at(-1) ?? null;
 	if (activity.kind === "hike") {
-		let peak = null;
+		let peak: Place | null = null;
 		let peakScore = Number.POSITIVE_INFINITY;
 		for (const place of nearbyPlaces) {
 			if (place.layerName !== "mountain_peak" || place.rank !== 1) continue;
@@ -321,7 +361,7 @@ export function bestPlace(activity, places) {
 				peakScore = score;
 			}
 		}
-		if (peak) return peak.name.split(/\s[-–]\s/).at(-1);
+		if (peak) return peak.name.split(/\s[-–]\s/).at(-1) ?? null;
 	}
 	const groups = [
 		nearbyPlaces.filter((place) => place.layerName === "water_name"),
@@ -333,10 +373,10 @@ export function bestPlace(activity, places) {
 	];
 	for (const candidates of groups) {
 		const best = bestCoveringPlace(samples, candidates);
-		if (best) return best.name.split(/\s[-–]\s/).at(-1);
+		if (best) return best.name.split(/\s[-–]\s/).at(-1) ?? null;
 	}
 	const midpoint = activity.route[Math.floor(activity.route.length / 2)];
-	let nearest = null;
+	let nearest: Place | null = null;
 	let nearestScore = Number.POSITIVE_INFINITY;
 	for (const place of nearbyPlaces) {
 		if (place.layerName !== "place") continue;
@@ -350,11 +390,14 @@ export function bestPlace(activity, places) {
 			nearestScore = score;
 		}
 	}
-	if (nearest) return nearest.name.split(/\s[-–]\s/).at(-1);
+	if (nearest) return nearest.name.split(/\s[-–]\s/).at(-1) ?? null;
 	return null;
 }
 
-export async function addActivityPlaces(activities, fetcher = fetch) {
+export async function addActivityPlaces<T extends RouteActivity>(
+	activities: T[],
+	fetcher: typeof fetch = fetch,
+): Promise<T[]> {
 	const tileKeys = tilesForActivities(activities);
 	if (tileKeys.length === 0) return activities;
 	const response = await fetcher("https://tiles.openfreemap.org/planet");
@@ -363,7 +406,7 @@ export async function addActivityPlaces(activities, fetcher = fetch) {
 	const tileJson = await response.json();
 	const tileTemplate = tileJson.tiles?.[0];
 	if (typeof tileTemplate !== "string") throw new Error("Missing map tile URL");
-	const places = new Map();
+	const places = new Map<string, Place>();
 	let next = 0;
 	await Promise.all(
 		Array.from({ length: Math.min(6, tileKeys.length) }, async () => {
