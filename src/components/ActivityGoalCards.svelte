@@ -131,7 +131,7 @@ $: bestEfforts = activities.reduce(
 	{/if}
 </div>
 
-<style>
+<style lang="scss">
 	.goal-stack { display: grid; gap: .75rem; flex: none; }
 	.goal-card, .data-card { border-radius: 1rem; background: rgba(255, 255, 255, .96); padding: 1rem 1.1rem; }
 	.card-heading { display: flex; align-items: baseline; gap: .6rem; }

@@ -3,7 +3,7 @@ import { onMount } from "svelte";
 
 import I18nKey from "../i18n/i18nKey";
 import { i18n } from "../i18n/translation";
-import { getPostUrlByEntry } from "../utils/url-utils";
+import { getPostUrlByEntry, url } from "../utils/url-utils";
 
 export let tags: string[];
 export let categories: string[];
@@ -13,6 +13,15 @@ const params = new URLSearchParams(window.location.search);
 tags = params.has("tag") ? params.getAll("tag") : [];
 categories = params.has("category") ? params.getAll("category") : [];
 const uncategorized = params.get("uncategorized");
+const filterTitle =
+	tags.length > 0
+		? `标签：${tags.join("、")}`
+		: categories.length > 0
+			? `分类：${categories.join("、")}`
+			: uncategorized
+				? "分类：未分类"
+				: "归档";
+const isFiltered = tags.length > 0 || categories.length > 0 || !!uncategorized;
 
 interface Post {
 	id: string;
@@ -30,6 +39,7 @@ interface Group {
 }
 
 let groups: Group[] = [];
+let ready = false;
 
 function formatDate(date: Date) {
 	const month = (date.getMonth() + 1).toString().padStart(2, "0");
@@ -82,10 +92,16 @@ onMount(async () => {
 	groupedPostsArray.sort((a, b) => b.year - a.year);
 
 	groups = groupedPostsArray;
+	ready = true;
 });
 </script>
 
 <div class="card-base px-8 py-6">
+    <div class="archive-heading">
+        <h1>{filterTitle}</h1>
+        {#if isFiltered}<a href={url("/articles/archive/")}>清除筛选</a>{/if}
+    </div>
+    {#if ready && groups.length === 0}<p class="archive-empty">没有找到对应的文章。</p>{/if}
     {#each groups as group}
         <div>
             <div class="flex flex-row w-full items-center h-[3.75rem]">
@@ -149,3 +165,11 @@ onMount(async () => {
         </div>
     {/each}
 </div>
+
+<style lang="scss">
+    .archive-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: .7rem; }
+    .archive-heading h1 { margin: 0; font-size: 1.35rem; font-weight: 700; }
+    .archive-heading a { color: var(--primary); font-weight: 700; white-space: nowrap; }
+    .archive-heading a:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+    .archive-empty { margin: 1rem 0 0; opacity: .6; }
+</style>

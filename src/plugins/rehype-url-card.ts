@@ -1,15 +1,26 @@
 import fs from "node:fs";
 import path from "node:path";
+import type { Element, Root } from "hast";
 import { h } from "hastscript";
 import { visit } from "unist-util-visit";
 
-const cache = new Map();
+type CardMeta = {
+	title?: string;
+	description?: string;
+	ogTitle?: string;
+	ogDescription?: string;
+	ogImage?: string;
+	twitterTitle?: string;
+	twitterDescription?: string;
+};
+
+const cache = new Map<string, CardMeta>();
 const cachePath = path.resolve(".cache", "url-card-cache.json");
 
 function loadCacheFromDisk() {
 	try {
 		const raw = fs.readFileSync(cachePath, "utf-8");
-		const data = JSON.parse(raw);
+		const data = JSON.parse(raw) as Record<string, CardMeta>;
 		for (const [k, v] of Object.entries(data)) {
 			cache.set(k, v);
 		}
@@ -30,7 +41,7 @@ function saveCacheToDisk() {
 
 loadCacheFromDisk();
 
-function decodeHtml(input) {
+function decodeHtml(input: string) {
 	return input
 		.replaceAll("&amp;", "&")
 		.replaceAll("&lt;", "<")
@@ -39,21 +50,20 @@ function decodeHtml(input) {
 		.replaceAll("&#39;", "'");
 }
 
-function extractMeta(html) {
-	const meta = {};
+function extractMeta(html: string): CardMeta {
+	const meta: CardMeta = {};
 	const titleMatch = html.match(/<title[^>]*>([^<]*)<\/title>/i);
 	if (titleMatch) meta.title = decodeHtml(titleMatch[1].trim());
 
 	const metaTagRe = /<meta\s+[^>]*>/gi;
 	const attrRe = /([a-zA-Z:_-]+)\s*=\s*("[^"]*"|'[^']*'|[^\s"'>]+)/g;
 
-	const metaMap = {};
-	let tag;
+	const metaMap: Record<string, string> = {};
 	while (true) {
 		const tagMatch = metaTagRe.exec(html);
 		if (!tagMatch) break;
-		tag = tagMatch[0];
-		const attrs = {};
+		const tag = tagMatch[0];
+		const attrs: Record<string, string> = {};
 		while (true) {
 			const attrMatch = attrRe.exec(tag);
 			if (!attrMatch) break;
@@ -82,7 +92,7 @@ function extractMeta(html) {
 	return meta;
 }
 
-function stripTags(input) {
+function stripTags(input: string) {
 	return input
 		.replace(/<script[^>]*>[\s\S]*?<\/script>/gi, "")
 		.replace(/<style[^>]*>[\s\S]*?<\/style>/gi, "")
@@ -91,7 +101,7 @@ function stripTags(input) {
 		.trim();
 }
 
-function extractWikipediaIntro(html) {
+function extractWikipediaIntro(html: string) {
 	const contentMatch = html.match(
 		/<div[^>]+id=["']mw-content-text["'][^>]*>([\s\S]*?)<\/div>/i,
 	);
@@ -107,7 +117,7 @@ function extractWikipediaIntro(html) {
 	return text;
 }
 
-function normalizeMeta(url, meta) {
+function normalizeMeta(url: string, meta: CardMeta): CardMeta {
 	const out = { ...meta };
 	out.title = out.ogTitle || out.twitterTitle || out.title || "";
 	out.description =
@@ -130,9 +140,9 @@ function normalizeMeta(url, meta) {
 	return out;
 }
 
-async function fetchMeta(url) {
+async function fetchMeta(url: string): Promise<CardMeta> {
 	if (cache.has(url)) {
-		const normalized = normalizeMeta(url, cache.get(url));
+		const normalized = normalizeMeta(url, cache.get(url) ?? {});
 		cache.set(url, normalized);
 		saveCacheToDisk();
 		return normalized;
@@ -162,7 +172,7 @@ async function fetchMeta(url) {
 		saveCacheToDisk();
 		return meta;
 	} catch {
-		const meta = {};
+		const meta: CardMeta = {};
 		cache.set(url, meta);
 		saveCacheToDisk();
 		return meta;
@@ -171,7 +181,7 @@ async function fetchMeta(url) {
 	}
 }
 
-function buildCard(url, meta) {
+function buildCard(url: string, meta: CardMeta) {
 	let hostname = url;
 	try {
 		hostname = new URL(url).hostname;
@@ -210,8 +220,9 @@ function buildCard(url, meta) {
 }
 
 export function rehypeUrlCard() {
-	return async (tree) => {
-		const targets = [];
+	return async (tree: Root) => {
+		const targets: { node: Element; index: number; parent: Root | Element }[] =
+			[];
 		visit(tree, "element", (node, index, parent) => {
 			if (!parent || typeof index !== "number") return;
 			if (node.tagName !== "url-card") return;

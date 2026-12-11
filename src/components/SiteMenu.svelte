@@ -52,7 +52,7 @@ onMount(() => {
 	</div>
 </div>
 
-<style>
+<style lang="scss">
 	.site-menu { display: flex; align-items: start; gap: .75rem; }
 	.site-logo, .menu-trigger { min-height: 3.5rem; border-radius: .9rem; background: rgba(255, 255, 255, .96); box-shadow: 0 8px 30px #26303620; }
 	.site-logo { display: grid; place-items: center; width: 3.5rem; flex: none; }

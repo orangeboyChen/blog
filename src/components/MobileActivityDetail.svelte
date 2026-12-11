@@ -36,7 +36,7 @@ $: hasWeather =
 	<button class="detail-back" onclick={onBack}><Icon icon="material-symbols:arrow-back-rounded" width="18" height="18" />返回活动</button>
 </section>
 
-<style>
+<style lang="scss">
 	.mobile-activity-detail { display: flex; flex: 1; flex-direction: column; gap: .6rem; min-width: 0; min-height: 0; padding: .9rem 1rem max(1rem, calc(env(safe-area-inset-bottom) + .7rem)); }
 	.detail-content { display: flex; flex: 1; flex-direction: column; gap: .6rem; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-color: #c4cfca transparent; scrollbar-width: thin; }
 	.detail-content::-webkit-scrollbar { width: 5px; }

@@ -104,6 +104,7 @@ export async function loadActivities(): Promise<ActivityFeed> {
 	try {
 		const response = await fetch(
 			`${import.meta.env.BASE_URL}data/activities.json`,
+			{ cache: "no-store" },
 		);
 		if (response.ok) {
 			const feed: unknown = await response.json();

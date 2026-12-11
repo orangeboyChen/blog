@@ -1,3 +1,4 @@
+import type { RootContent } from "hast";
 import { h } from "hastscript";
 
 /**
@@ -10,14 +11,17 @@ import { h } from "hastscript";
  * @param {import('mdast').RootContent[]} children - The children elements of the component.
  * @returns {import('mdast').Parent} The created Email Card component.
  */
-export function EmailCardComponent(properties, children) {
+export function EmailCardComponent(
+	properties: { address?: string; name?: string; avatar?: string },
+	children: RootContent[],
+) {
 	if (Array.isArray(children) && children.length !== 0)
 		return h("div", { class: "hidden" }, [
 			'Invalid directive. ("email" directive must be leaf type "::email{address=\\"name@example.com\\"}")',
 		]);
 
 	const address = String(properties.address || "").trim();
-	if (!address || !address.includes("@"))
+	if (!address?.includes("@"))
 		return h(
 			"div",
 			{ class: "hidden" },

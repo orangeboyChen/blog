@@ -1,4 +1,6 @@
 /// <reference types="mdast" />
+
+import type { RootContent } from "hast";
 import { h } from "hastscript";
 
 /**
@@ -10,7 +12,11 @@ import { h } from "hastscript";
  * @param {import('mdast').RootContent[]} children - The children elements of the component.
  * @returns {import('mdast').Parent} The created admonition component.
  */
-export function AdmonitionComponent(properties, children, type) {
+export function AdmonitionComponent(
+	properties: Record<string, string | boolean | undefined>,
+	children: RootContent[],
+	type: "tip" | "note" | "important" | "caution" | "warning",
+) {
 	if (!Array.isArray(children) || children.length === 0)
 		return h(
 			"div",
@@ -23,7 +29,7 @@ export function AdmonitionComponent(properties, children, type) {
 		label = children[0]; // The first child is the label
 		// biome-ignore lint/style/noParameterAssign: <check later>
 		children = children.slice(1);
-		label.tagName = "div"; // Change the tag <p> to <div>
+		if (label.type === "element") label.tagName = "div"; // Change the tag <p> to <div>
 	}
 
 	return h("blockquote", { class: `admonition bdm-${type}` }, [

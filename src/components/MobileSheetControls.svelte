@@ -99,7 +99,7 @@ function onHandleClick() {
 	{/if}
 </div>
 
-<style>
+<style lang="scss">
 	.mobile-controls { flex: none; border-bottom: 1px solid #edf0ed; }
 	.sheet-grabber { display: grid; place-items: center; width: 100%; height: 1.15rem; padding: 0; border: 0; background: transparent; cursor: ns-resize; touch-action: none; }
 	.sheet-grabber span { width: 2.25rem; height: .25rem; border-radius: 1rem; background: #bec9c6; }

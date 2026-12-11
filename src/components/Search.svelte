@@ -187,7 +187,7 @@ shadow-2xl rounded-2xl p-2">
     {/each}
 </div>
 
-<style>
+<style lang="scss">
   input:focus {
     outline: 0;
   }

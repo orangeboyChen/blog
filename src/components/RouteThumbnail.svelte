@@ -198,7 +198,7 @@ onMount(() => {
 	{#if snapshot}<img src={snapshot} alt="" />{/if}
 </div>
 
-<style>
+<style lang="scss">
 	.route-thumbnail { position: relative; display: grid; place-items: center; width: var(--thumbnail-size, 3.5rem); height: var(--thumbnail-size, 3.5rem); flex: none; border-radius: .72rem; overflow: hidden; background: #f4eee9; color: #d5693f; }
 	.route-thumbnail.hike { background: #eaf3ef; color: #388f77; }
 	.route-thumbnail.walk { background: #efecf7; color: #8069c2; }

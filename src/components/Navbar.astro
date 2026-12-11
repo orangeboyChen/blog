@@ -17,7 +17,9 @@ const basePath = url("/").replace(/\/$/, "");
 const pagePath =
 	Astro.url.pathname.slice(basePath.length).replace(/\/$/, "") || "/";
 const currentPath =
-	pagePath.startsWith("/posts/") || pagePath.startsWith("/articles/")
+	pagePath.startsWith("/posts/") ||
+	pagePath.startsWith("/articles/") ||
+	pagePath === "/archive"
 		? "/articles/"
 		: (links.find((link) => link.url.replace(/\/$/, "") === pagePath)?.url ??
 			"/");
@@ -39,7 +41,7 @@ const currentLabel =
     </div>
 </div>
 
-<style>
+<style lang="scss">
     .navbar-shell { display: flex; align-items: start; justify-content: space-between; gap: .75rem; padding: 1rem; padding-top: calc(1rem + env(safe-area-inset-top)); }
     .navbar-controls { display: flex; align-items: center; min-height: 3.5rem; border-radius: .9rem; background: rgba(255, 255, 255, .96); box-shadow: 0 8px 30px #26303620; color: #263238; }
     @media (max-width: 800px) {

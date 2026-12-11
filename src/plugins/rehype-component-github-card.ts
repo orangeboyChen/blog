@@ -1,4 +1,6 @@
 /// <reference types="mdast" />
+
+import type { RootContent } from "hast";
 import { h } from "hastscript";
 
 /**
@@ -9,13 +11,16 @@ import { h } from "hastscript";
  * @param {import('mdast').RootContent[]} children - The children elements of the component.
  * @returns {import('mdast').Parent} The created GitHub Card component.
  */
-export function GithubCardComponent(properties, children) {
+export function GithubCardComponent(
+	properties: { repo?: string },
+	children: RootContent[],
+) {
 	if (Array.isArray(children) && children.length !== 0)
 		return h("div", { class: "hidden" }, [
 			'Invalid directive. ("github" directive must be leaf type "::github{repo="owner/repo"}")',
 		]);
 
-	if (!properties.repo || !properties.repo.includes("/"))
+	if (!properties.repo?.includes("/"))
 		return h(
 			"div",
 			{ class: "hidden" },
@@ -103,13 +108,16 @@ export function GithubCardComponent(properties, children) {
  * @param {import('mdast').RootContent[]} children - The children elements of the component.
  * @returns {import('mdast').Parent} The created GitHub PR card component.
  */
-export function GithubPrCardComponent(properties, children) {
+export function GithubPrCardComponent(
+	properties: { repo?: string; number?: string | number },
+	children: RootContent[],
+) {
 	if (Array.isArray(children) && children.length !== 0)
 		return h("div", { class: "hidden" }, [
 			'Invalid directive. ("github-pr" directive must be leaf type "::github-pr{repo="owner/repo" number="123"}")',
 		]);
 
-	if (!properties.repo || !properties.repo.includes("/"))
+	if (!properties.repo?.includes("/"))
 		return h(
 			"div",
 			{ class: "hidden" },

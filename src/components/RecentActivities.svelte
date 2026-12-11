@@ -1,89 +1,134 @@
 <script lang="ts">
+import Icon from "@iconify/svelte";
 import { onMount } from "svelte";
 import {
 	type Activity,
 	activityLabel,
-	formatActivityDate,
+	isTrackKind,
 	loadActivities,
 } from "../data/activities";
+import { isLoopRoute, matchKnownRoutePlace } from "../utils/activity-route";
 import { url } from "../utils/url-utils";
+import RouteThumbnail from "./RouteThumbnail.svelte";
 
 let activities: Activity[] = [];
-let demo = false;
+let namedRoutes: { route: Activity["route"]; place: string }[] = [];
 let ready = false;
 
-onMount(async () => {
-	const feed = await loadActivities();
-	activities = feed.activities.slice(0, 3);
-	demo = feed.demo;
-	ready = true;
+const dateFormatter = new Intl.DateTimeFormat("en-US", {
+	year: "numeric",
+	month: "2-digit",
+	day: "2-digit",
+	timeZone: "Asia/Shanghai",
 });
+const currentYear = new Intl.DateTimeFormat("en-US", {
+	year: "numeric",
+	timeZone: "Asia/Shanghai",
+}).format(new Date());
 
-function routePath(route: Activity["route"]): string {
-	if (route.length < 2) return "";
-	const lons = route.map(([lon]) => lon);
-	const lats = route.map(([, lat]) => lat);
-	const left = Math.min(...lons);
-	const top = Math.min(...lats);
-	const width = Math.max(Math.max(...lons) - left, 0.001);
-	const height = Math.max(Math.max(...lats) - top, 0.001);
-	return route
-		.map(
-			([lon, lat], index) =>
-				`${index === 0 ? "M" : "L"}${8 + ((lon - left) / width) * 84},${92 - ((lat - top) / height) * 84}`,
-		)
-		.join(" ");
+function cardDate(value: string): string {
+	const parts = dateFormatter.formatToParts(new Date(value));
+	const year = parts.find((part) => part.type === "year")?.value;
+	const month = parts.find((part) => part.type === "month")?.value;
+	const day = parts.find((part) => part.type === "day")?.value;
+	const date = `${year}-${month}-${day}`;
+	return year === currentYear ? date.slice(5) : date;
 }
+
+function pace(activity: Activity): string {
+	if (activity.distanceKm <= 0 || activity.durationMinutes <= 0) return "—";
+	const seconds = Math.round(
+		(activity.durationMinutes * 60) / activity.distanceKm,
+	);
+	return `${Math.floor(seconds / 60)}'${String(seconds % 60).padStart(2, "0")}''`;
+}
+
+function activityName(activity: Activity): string {
+	const place =
+		activity.place?.trim() || matchKnownRoutePlace(activity.route, namedRoutes);
+	const name = place ?? activity.city?.name ?? "户外路线";
+	const loop =
+		place &&
+		isLoopRoute(activity.route, activity.distanceKm) &&
+		!place.endsWith("环线")
+			? "环线"
+			: "";
+	return `${name}${loop}${activityLabel(activity.kind)}`;
+}
+
+onMount(() => {
+	let mounted = true;
+	const refresh = async () => {
+		const feed = await loadActivities();
+		if (!mounted) return;
+		namedRoutes = feed.activities.flatMap((activity) =>
+			isTrackKind(activity.kind) &&
+			activity.place?.trim() &&
+			activity.route.length >= 2
+				? [{ route: activity.route, place: activity.place.trim() }]
+				: [],
+		);
+		activities = feed.activities
+			.filter(
+				(activity) => isTrackKind(activity.kind) && activity.route.length >= 2,
+			)
+			.slice(0, 3);
+		ready = true;
+	};
+	const refreshWhenVisible = () => {
+		if (document.visibilityState === "visible") void refresh();
+	};
+	void refresh();
+	const interval = window.setInterval(refreshWhenVisible, 60_000);
+	document.addEventListener("visibilitychange", refreshWhenVisible);
+	return () => {
+		mounted = false;
+		window.clearInterval(interval);
+		document.removeEventListener("visibilitychange", refreshWhenVisible);
+	};
+});
 </script>
 
 <section class="recent-activities card-base" aria-labelledby="recent-activities-title">
 	<div class="section-top">
-		<div>
-			<h2 id="recent-activities-title">最近的轨迹</h2>
-			<p>在路上，也在记录。</p>
-		</div>
+		<h2 id="recent-activities-title">最近的轨迹</h2>
 		<a class="section-link" href={url("/tracks/")}>查看轨迹</a>
 	</div>
-	{#if demo}
-		<p class="demo-note">以下为页面预览数据，接入 Google Drive 后会显示真实记录。</p>
-	{/if}
 	{#if ready && activities.length > 0}
 		<div class="activity-list">
 			{#each activities as activity (activity.id)}
-				<a class="activity-row" href={url("/tracks/")}>
-					<span class:run={activity.kind === "run"} class:hike={activity.kind === "hike"} class="route-thumb" aria-hidden="true">
-						<svg viewBox="0 0 100 100"><path d={routePath(activity.route)} /></svg>
-					</span>
+				<a class="activity-row" href={url(`/tracks/?activity=${encodeURIComponent(activity.id)}`)}>
+					<RouteThumbnail id={activity.id} route={activity.route} kind={activity.kind} />
 					<span class="activity-copy">
-						<strong>{activity.title}</strong>
-						<small>{activityLabel(activity.kind)} · {formatActivityDate(activity.date)}</small>
+						<strong class="item-title">{activityName(activity)}</strong>
+						<span class="activity-meta">
+							<span class="meta-piece"><Icon icon="material-symbols:schedule-rounded" width="15" height="15" />{cardDate(activity.date)}</span>
+							<span class="meta-piece"><Icon icon={activity.kind === "run" ? "material-symbols:directions-run-rounded" : activity.kind === "hike" ? "material-symbols:hiking-rounded" : "material-symbols:directions-walk-rounded"} width="15" height="15" />{activity.distanceKm.toFixed(1)} 公里</span>
+							<span class="meta-piece"><Icon icon="material-symbols:speed-rounded" width="15" height="15" />{pace(activity)}</span>
+						</span>
 					</span>
-					<span class="distance">{activity.distanceKm.toFixed(1)} <small>km</small></span>
 				</a>
 			{/each}
 		</div>
 	{:else if ready}
-		<p class="empty">轨迹数据尚未接入。跑步和徒步记录将从 Google Drive 每日更新。</p>
+		<p class="empty">还没有可展示的轨迹。</p>
 	{/if}
 </section>
 
-<style>
-	.recent-activities { padding: 1.5rem; border-radius: var(--radius-large); }
-	.section-top { display: flex; align-items: start; justify-content: space-between; gap: 1rem; }
+<style lang="scss">
+	.recent-activities { --thumbnail-size: 3rem; height: 100%; padding: 1.5rem; border-radius: var(--radius-large); }
+	.section-top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 	h2 { margin: 0; font-size: 1.35rem; font-weight: 700; }
-	p { margin: .35rem 0 0; opacity: .6; }
 	.section-link { color: var(--primary); font-weight: 700; white-space: nowrap; }
-	.demo-note { padding: .65rem .85rem; border-radius: .75rem; background: color-mix(in srgb, var(--primary) 10%, transparent); font-size: .8rem; }
-	.activity-list { margin-top: 1.1rem; display: grid; gap: .65rem; }
-	.activity-row { display: flex; align-items: center; gap: .9rem; padding: .5rem; border-radius: .9rem; color: inherit; }
-	.activity-row:hover, .activity-row:focus-visible { background: color-mix(in srgb, var(--primary) 8%, transparent); outline: none; }
-	.route-thumb { flex: none; display: grid; place-items: center; width: 3.5rem; height: 3.5rem; border-radius: .75rem; background: #f8eee9; color: #bd7758; }
-	.route-thumb.hike { background: #eaf3ef; color: #498d7c; }
-	svg { width: 2.8rem; height: 2.8rem; fill: none; stroke: currentColor; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
-	.activity-copy { display: grid; min-width: 0; gap: .2rem; flex: 1; }
-	.activity-copy strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-	.activity-copy small, .distance small { opacity: .55; font-size: .8rem; }
-	.distance { font-weight: 700; font-size: 1.05rem; white-space: nowrap; }
-	.empty { padding: 1.5rem .25rem .3rem; line-height: 1.7; }
-	@media (max-width: 480px) { .recent-activities { padding: 1.1rem; } .route-thumb { width: 2.8rem; height: 2.8rem; } }
+	.activity-list { display: grid; gap: .2rem; margin-top: 1.2rem; }
+	.activity-row { display: flex; align-items: center; gap: .6rem; min-width: 0; padding: .35rem .45rem; border-radius: .8rem; color: inherit; }
+	.activity-row:hover { background: #f4f7f5; }
+	.activity-row:focus-visible, .section-link:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+	.activity-copy { display: grid; min-width: 0; row-gap: .18rem; }
+	.item-title { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .88rem; font-weight: 700; line-height: 1.2rem; }
+	.activity-meta { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; min-height: 1rem; color: #718083; font-size: .69rem; line-height: 1rem; }
+	.meta-piece { display: inline-flex; align-items: center; gap: .24rem; white-space: nowrap; }
+	.meta-piece :global(svg) { flex: none; color: #899497; }
+	.empty { margin: 1.2rem .45rem 0; line-height: 1.7; }
+	@media (max-width: 480px) { .recent-activities { padding: 1.1rem; } }
 </style>

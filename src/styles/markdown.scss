@@ -1,4 +1,4 @@
-@import './main.css';
+@use './main.scss';
 .custom-md {
     h1 {
         @apply text-3xl;
