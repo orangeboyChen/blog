@@ -58,8 +58,8 @@ function hidePanel() {
 </script>
 
 <!-- z-50 make the panel higher than other float panels -->
-<div class="relative z-50" role="menu" tabindex="-1" onmouseleave={hidePanel}>
-    <button aria-label="Light/Dark Mode" role="menuitem" class="relative btn-plain scale-animation rounded-lg h-11 w-11 active:scale-90" id="scheme-switch" onclick={toggleScheme} onmouseenter={showPanel}>
+<div class="theme-control" role="menu" tabindex="-1" onmouseleave={hidePanel}>
+    <button aria-label="Light/Dark Mode" role="menuitem" class="theme-trigger" id="scheme-switch" onclick={toggleScheme} onmouseenter={showPanel}>
         <div class="absolute" class:opacity-0={mode !== LIGHT_MODE}>
             <Icon icon="material-symbols:wb-sunny-outline-rounded" class="text-[1.25rem]"></Icon>
         </div>
@@ -71,7 +71,7 @@ function hidePanel() {
         </div>
     </button>
 
-    <div id="light-dark-panel" class="hidden lg:block absolute transition float-panel-closed top-11 -right-2 pt-5" >
+    <div id="light-dark-panel" class="theme-panel hidden lg:block transition float-panel-closed" >
         <div class="card-base float-panel p-2">
             <button class="flex transition whitespace-nowrap items-center !justify-start w-full btn-plain scale-animation rounded-lg h-9 px-3 font-medium active:scale-95 mb-0.5"
                     class:current-theme-btn={mode === LIGHT_MODE}
@@ -97,3 +97,12 @@ function hidePanel() {
         </div>
     </div>
 </div>
+
+<style lang="scss">
+    .theme-control { position: relative; z-index: 50; }
+    .theme-trigger { position: relative; display: flex; align-items: center; justify-content: center; width: 3.5rem; height: 3.5rem; border: 0; border-radius: .9rem; background: var(--nav-surface); box-shadow: 0 8px 30px var(--nav-shadow); color: var(--nav-text); cursor: pointer; }
+    .theme-trigger:hover { background: var(--nav-hover); }
+    .theme-trigger:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+    .theme-panel { position: absolute; top: 100%; right: 0; padding-top: .5rem; }
+    @media (max-width: 800px) { .theme-trigger { width: 3rem; height: 3rem; border-radius: .8rem; } }
+</style>

@@ -1,0 +1,8 @@
+---
+import ActivityMap from "@components/ActivityMap.svelte";
+import MapLayout from "@layouts/MapLayout.astro";
+---
+
+<MapLayout title="活动" description="orangeboy 的跑步与徒步记录">
+    <ActivityMap client:load />
+</MapLayout>

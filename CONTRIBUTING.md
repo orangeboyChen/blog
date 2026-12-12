@@ -18,6 +18,6 @@ Do not commit or push directly to `main`. Create a feature branch and open a pul
 Before committing, run the following checks and fix all reported issues.
 
 ```bash
-pnpm exec biome ci ./src
-pnpm check
+bunx biome ci ./src
+bun run check
 ```

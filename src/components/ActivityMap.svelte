@@ -1,0 +1,1726 @@
+<script lang="ts">
+import Icon from "@iconify/svelte";
+import type { GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
+import * as maplibregl from "maplibre-gl";
+import { onMount, tick } from "svelte";
+import "maplibre-gl/dist/maplibre-gl.css";
+import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
+import { DARK_MAP_STYLE, LIGHT_MAP_STYLE } from "../constants/map-styles";
+import {
+	type Activity,
+	type ActivityKind,
+	activityLabel,
+	isTrackKind,
+	loadActivities,
+} from "../data/activities";
+import {
+	createActivityHeatmap,
+	type HeatmapGroup,
+	type HeatmapSegment,
+} from "../utils/activity-heatmap";
+import { isLoopRoute, matchKnownRoutePlace } from "../utils/activity-route";
+import {
+	highlightVisitedRegions,
+	type MapPoint,
+	type RegionCollection,
+} from "../utils/region-highlights";
+import ActivityGoalCards from "./ActivityGoalCards.svelte";
+import LightDarkSwitch from "./LightDarkSwitch.svelte";
+import MobileActivityDetail from "./MobileActivityDetail.svelte";
+import MobileSheetControls, {
+	type SheetMode,
+	type SheetTab,
+} from "./MobileSheetControls.svelte";
+import RouteThumbnail from "./RouteThumbnail.svelte";
+import SiteMenu from "./SiteMenu.svelte";
+
+let mapContainer: HTMLDivElement;
+let activityPanel: HTMLElement;
+let map: MapLibreMap | undefined;
+let mapReady = false;
+let activities: Activity[] = [];
+let loaded = false;
+type ActivityTab = "all" | "run" | "hike" | "walk" | "other";
+let selectedKind: ActivityTab = "all";
+let selectedYear = "all";
+let selectedDay: string | null = null;
+let mobileSheetMode: SheetMode = "short";
+let mobileSheetTab: SheetTab = "goals";
+let sheetDragHeight: number | null = null;
+let sheetDragging = false;
+let sheetSettleFrame: number | undefined;
+let sheetFinishFrame: number | undefined;
+let sheetTouchStartY: number | null = null;
+let sheetScrollStartTop = 0;
+let boundaries: RegionCollection | null = null;
+let selectedActivityId: string | null = null;
+let preserveViewport = false;
+let previousMapView: {
+	center: [number, number];
+	zoom: number;
+	bearing: number;
+	pitch: number;
+} | null = null;
+let focusCameraSettled = false;
+let selectionZoomChanged = false;
+let pendingActivity: Activity | undefined;
+let animationFrame: number | undefined;
+let finishSelectedAnimation: (() => void) | undefined;
+let selectionPopup: maplibregl.Popup | undefined;
+let selectionPopupIsOverview = false;
+let selectionAnimationComplete = false;
+let kilometerMarkers: maplibregl.Marker[] = [];
+let endpointMarkers: maplibregl.Marker[] = [];
+const shanghaiDateFormat = new Intl.DateTimeFormat("en-US", {
+	year: "numeric",
+	month: "2-digit",
+	day: "2-digit",
+	timeZone: "Asia/Shanghai",
+});
+
+function shanghaiDay(value: string | Date): string {
+	const parts = shanghaiDateFormat.formatToParts(new Date(value));
+	const year = parts.find((part) => part.type === "year")?.value;
+	const month = parts.find((part) => part.type === "month")?.value;
+	const day = parts.find((part) => part.type === "day")?.value;
+	return `${year}-${month}-${day}`;
+}
+
+function syncActivityUrl(id: string | null) {
+	const next = new URL(window.location.href);
+	if (next.searchParams.get("activity") === id) return;
+	if (id) next.searchParams.set("activity", id);
+	else next.searchParams.delete("activity");
+	window.history.pushState(
+		window.history.state,
+		"",
+		`${next.pathname}${next.search}${next.hash}`,
+	);
+}
+
+const today = shanghaiDay(new Date());
+const currentYear = today.slice(0, 4);
+const CITY_DETAIL_ZOOM = 5.8;
+const ROUTE_DETAIL_ZOOM = 8.5;
+
+function formatTotalTime(minutes: number): string {
+	const rounded = Math.round(minutes);
+	const hours = Math.floor(rounded / 60);
+	return hours ? `${hours} 小时 ${rounded % 60} 分` : `${rounded} 分钟`;
+}
+type CityVisit = {
+	name: string;
+	longitude: number;
+	latitude: number;
+	count: number;
+	activityIds: string[];
+};
+
+function routeCenter(route: MapPoint[]): MapPoint {
+	let west = Number.POSITIVE_INFINITY;
+	let east = Number.NEGATIVE_INFINITY;
+	let south = Number.POSITIVE_INFINITY;
+	let north = Number.NEGATIVE_INFINITY;
+	for (const [longitude, latitude] of route) {
+		west = Math.min(west, longitude);
+		east = Math.max(east, longitude);
+		south = Math.min(south, latitude);
+		north = Math.max(north, latitude);
+	}
+	return [(west + east) / 2, (south + north) / 2];
+}
+
+function collectCities(items: Activity[]): CityVisit[] {
+	const visits = new Map<string, CityVisit>();
+	for (const activity of items) {
+		const city = activity.city;
+		if (!city || activity.route.length < 2) continue;
+		const point = routeCenter(activity.route);
+		const current = visits.get(city.name);
+		visits.set(
+			city.name,
+			current
+				? {
+						...current,
+						longitude:
+							(current.longitude * current.count + point[0]) /
+							(current.count + 1),
+						latitude:
+							(current.latitude * current.count + point[1]) /
+							(current.count + 1),
+						count: current.count + 1,
+						activityIds: [...current.activityIds, activity.id],
+					}
+				: {
+						name: city.name,
+						longitude: point[0],
+						latitude: point[1],
+						count: 1,
+						activityIds: [activity.id],
+					},
+		);
+	}
+	let unnamedCount = 0;
+	for (const activity of items) {
+		if (activity.city || activity.route.length < 2) continue;
+		const point = routeCenter(activity.route);
+		const nearby = [...visits.values()].find(
+			(city) =>
+				Math.hypot(
+					(point[0] - city.longitude) *
+						111 *
+						Math.cos((point[1] * Math.PI) / 180),
+					(point[1] - city.latitude) * 111,
+				) < 30,
+		);
+		if (nearby) {
+			visits.set(nearby.name, {
+				...nearby,
+				longitude:
+					(nearby.longitude * nearby.count + point[0]) / (nearby.count + 1),
+				latitude:
+					(nearby.latitude * nearby.count + point[1]) / (nearby.count + 1),
+				count: nearby.count + 1,
+				activityIds: [...nearby.activityIds, activity.id],
+			});
+		} else {
+			const name = `unmapped-area-${++unnamedCount}`;
+			visits.set(name, {
+				name,
+				longitude: point[0],
+				latitude: point[1],
+				count: 1,
+				activityIds: [activity.id],
+			});
+		}
+	}
+	return [...visits.values()].sort((a, b) => b.count - a.count);
+}
+
+$: years = [
+	...new Set(
+		activities.map((activity) =>
+			Number(shanghaiDay(activity.date).slice(0, 4)),
+		),
+	),
+]
+	.filter(Number.isFinite)
+	.sort((a, b) => b - a);
+$: selectedActivities = activities.filter(
+	(activity) =>
+		(selectedKind === "all" ||
+			(selectedKind === "other"
+				? !isTrackKind(activity.kind)
+				: activity.kind === selectedKind)) &&
+		(selectedYear === "all" ||
+			shanghaiDay(activity.date).slice(0, 4) === selectedYear),
+);
+$: filtered = selectedActivities.filter(
+	(activity) =>
+		isTrackKind(activity.kind) &&
+		(selectedDay === null || shanghaiDay(activity.date) === selectedDay),
+);
+$: otherActivities = selectedActivities.filter(
+	(activity) =>
+		!isTrackKind(activity.kind) &&
+		(selectedDay === null || shanghaiDay(activity.date) === selectedDay),
+);
+$: displayedActivities =
+	selectedKind === "other"
+		? otherActivities
+		: selectedKind === "all" && selectedDay !== null
+			? selectedActivities.filter(
+					(activity) => shanghaiDay(activity.date) === selectedDay,
+				)
+			: filtered;
+$: distance = selectedActivities.reduce(
+	(sum, activity) => sum + activity.distanceKm,
+	0,
+);
+$: durationMinutes = selectedActivities.reduce(
+	(sum, activity) => sum + activity.durationMinutes,
+	0,
+);
+$: cities = collectCities(filtered);
+$: namedRoutes = activities.flatMap((activity) =>
+	isTrackKind(activity.kind) &&
+	activity.place?.trim() &&
+	activity.route.length >= 2
+		? [{ route: activity.route, place: activity.place.trim() }]
+		: [],
+);
+$: activityPlaces = new Map<string, string>(
+	activities.flatMap((activity) => {
+		const place =
+			activity.place?.trim() ||
+			matchKnownRoutePlace(activity.route, namedRoutes);
+		return place ? [[activity.id, place]] : [];
+	}),
+);
+
+function activityName(activity: Activity, place: string | undefined): string {
+	const name =
+		place ??
+		activity.city?.name ??
+		(activity.route.length >= 2 ? "户外路线" : "未记录地点");
+	const loop =
+		place &&
+		isLoopRoute(activity.route, activity.distanceKm) &&
+		!place.endsWith("环线")
+			? "环线"
+			: "";
+	return `${name}${loop}${activityLabel(activity.kind)}`;
+}
+
+$: activityNames = new Map(
+	activities.map((activity) => [
+		activity.id,
+		activityName(activity, activityPlaces.get(activity.id)),
+	]),
+);
+$: focusedActivity = activities.find(
+	(activity) => activity.id === selectedActivityId,
+);
+
+function formatCardDate(date: string): string {
+	const day = shanghaiDay(date);
+	return day.startsWith(currentYear) ? day.slice(5) : day;
+}
+
+function formatPace(activity: Activity): string {
+	if (activity.distanceKm <= 0 || activity.durationMinutes <= 0) return "—";
+	const seconds = Math.round(
+		(activity.durationMinutes * 60) / activity.distanceKm,
+	);
+	return `${Math.floor(seconds / 60)}'${String(seconds % 60).padStart(2, "0")}''`;
+}
+$: heatmapYear = selectedYear === "all" ? years[0] : Number(selectedYear);
+$: heatmap = Number.isFinite(heatmapYear)
+	? createActivityHeatmap(selectedActivities, heatmapYear)
+	: null;
+$: if (mapReady && map) renderRoutes(filtered, cities);
+
+const heatmapGroupColors: Record<HeatmapGroup, string> = {
+	run: "#d98c58",
+	hike: "#4f9c7a",
+	walk: "#9272b8",
+	other: "#5b91bd",
+};
+
+function segmentFill(segment: HeatmapSegment): string {
+	const color = heatmapGroupColors[segment.group];
+	const red = Number.parseInt(color.slice(1, 3), 16);
+	const green = Number.parseInt(color.slice(3, 5), 16);
+	const blue = Number.parseInt(color.slice(5, 7), 16);
+	const opacity = [0, 0.35, 0.55, 0.75, 0.95][segment.level] ?? 0.95;
+	return `rgba(${red}, ${green}, ${blue}, ${opacity})`;
+}
+
+function allHeatmapFill(segments: HeatmapSegment[]): string {
+	if (segments.length === 0) return "#e9eeeb";
+	if (segments.length === 1) return segmentFill(segments[0]);
+	const share = 100 / segments.length;
+	return `linear-gradient(to bottom, ${segments
+		.map(
+			(segment, index) =>
+				`${segmentFill(segment)} ${index * share}% ${(index + 1) * share}%`,
+		)
+		.join(", ")})`;
+}
+
+onMount(() => {
+	let darkMap = document.documentElement.classList.contains("dark");
+	const syncThemeColor = () => {
+		const meta = document.querySelector<HTMLMetaElement>(
+			'meta[name="theme-color"]',
+		);
+		if (meta) meta.content = darkMap ? "#171d20" : "#f2f2ef";
+	};
+	syncThemeColor();
+	const themeObserver = new MutationObserver(() => {
+		const nextDarkMap = document.documentElement.classList.contains("dark");
+		if (nextDarkMap === darkMap) return;
+		darkMap = nextDarkMap;
+		syncThemeColor();
+		finishSelectedAnimation?.();
+		map?.setStyle(darkMap ? DARK_MAP_STYLE : LIGHT_MAP_STYLE);
+	});
+	themeObserver.observe(document.documentElement, {
+		attributes: true,
+		attributeFilter: ["class"],
+	});
+	const finishAnimationOnMapInput = () => {
+		if (!selectedActivityId) return;
+		selectionZoomChanged = true;
+		finishSelectedAnimation?.();
+	};
+	mapContainer.addEventListener("wheel", finishAnimationOnMapInput, {
+		passive: true,
+	});
+	mapContainer.addEventListener("touchmove", finishAnimationOnMapInput, {
+		passive: true,
+	});
+	const restoreActivityFromUrl = async () => {
+		const id = new URL(window.location.href).searchParams.get("activity");
+		if (!id) {
+			if (selectedActivityId) showAllRoutesAtCurrentZoom(false);
+			return;
+		}
+		const activity = activities.find(
+			(item) => item.id === id && item.route.length >= 2,
+		);
+		if (!activity || !isTrackKind(activity.kind)) {
+			if (selectedActivityId) showAllRoutesAtCurrentZoom(false);
+			return;
+		}
+		selectedKind = activity.kind;
+		selectedYear = "all";
+		selectedDay = null;
+		mobileSheetTab = "activities";
+		await tick();
+		focusActivity(activity, false, false);
+	};
+	window.addEventListener("popstate", restoreActivityFromUrl);
+	maplibregl.setWorkerUrl(workerUrl);
+	map = new maplibregl.Map({
+		container: mapContainer,
+		style: darkMap ? DARK_MAP_STYLE : LIGHT_MAP_STYLE,
+		center: [113.95, 22.55],
+		zoom: 9,
+		attributionControl: false,
+	});
+	map.addControl(
+		new maplibregl.AttributionControl({ compact: false }),
+		"bottom-left",
+	);
+	map.addControl(
+		new maplibregl.NavigationControl({ showCompass: false }),
+		"bottom-right",
+	);
+	map.once("load", () => {
+		mapContainer.dataset.mapPainted = "";
+		document.dispatchEvent(new Event("activity-map-painted"));
+	});
+	map.on("style.load", () => {
+		map?.addSource("visited-regions", {
+			type: "geojson",
+			data: { type: "FeatureCollection", features: [] },
+		});
+		map?.addSource("region-counts", {
+			type: "geojson",
+			data: { type: "FeatureCollection", features: [] },
+		});
+		map?.addLayer({
+			id: "visited-regions-fill",
+			type: "fill",
+			source: "visited-regions",
+			maxzoom: ROUTE_DETAIL_ZOOM,
+			paint: {
+				"fill-color": "#d88960",
+				"fill-opacity": [
+					"interpolate",
+					["linear"],
+					["get", "cityCount"],
+					1,
+					0.16,
+					10,
+					0.32,
+				],
+			},
+		});
+		map?.addLayer({
+			id: "visited-regions-outline",
+			type: "line",
+			source: "visited-regions",
+			maxzoom: ROUTE_DETAIL_ZOOM + 2,
+			layout: { "line-cap": "round", "line-join": "round" },
+			paint: {
+				"line-color": "#c27653",
+				"line-width": 1.75,
+				"line-opacity": [
+					"interpolate",
+					["linear"],
+					["zoom"],
+					ROUTE_DETAIL_ZOOM,
+					0.85,
+					ROUTE_DETAIL_ZOOM + 2,
+					0,
+				],
+			},
+		});
+		map?.addLayer({
+			id: "region-count-circles",
+			type: "circle",
+			source: "region-counts",
+			maxzoom: CITY_DETAIL_ZOOM,
+			filter: [">", ["get", "cityCount"], 1],
+			paint: {
+				"circle-radius": 11,
+				"circle-color": "#e7bca8",
+				"circle-stroke-color": "#fff9f5",
+				"circle-stroke-width": 1.5,
+			},
+		});
+		map?.addLayer({
+			id: "region-single-city-dots",
+			type: "circle",
+			source: "region-counts",
+			maxzoom: CITY_DETAIL_ZOOM,
+			filter: ["==", ["get", "cityCount"], 1],
+			paint: {
+				"circle-radius": 4,
+				"circle-color": "#c87855",
+			},
+		});
+		map?.addLayer({
+			id: "region-single-city-hits",
+			type: "circle",
+			source: "region-counts",
+			maxzoom: CITY_DETAIL_ZOOM,
+			filter: ["==", ["get", "cityCount"], 1],
+			paint: {
+				"circle-radius": 14,
+				"circle-color": "#c87855",
+				"circle-opacity": 0.001,
+			},
+		});
+		map?.addLayer({
+			id: "region-count-labels",
+			type: "symbol",
+			source: "region-counts",
+			maxzoom: CITY_DETAIL_ZOOM,
+			filter: [">", ["get", "cityCount"], 1],
+			layout: {
+				"text-field": ["to-string", ["get", "cityCount"]],
+				"text-font": ["Noto Sans Bold"],
+				"text-size": 13,
+				"text-allow-overlap": true,
+			},
+			paint: {
+				"text-color": "#92543e",
+			},
+		});
+		map?.addSource("activities", {
+			type: "geojson",
+			data: { type: "FeatureCollection", features: [] },
+		});
+		map?.addLayer({
+			id: "activity-routes",
+			type: "line",
+			source: "activities",
+			minzoom: ROUTE_DETAIL_ZOOM,
+			layout: { "line-cap": "round", "line-join": "round" },
+			paint: {
+				"line-color": [
+					"match",
+					["get", "kind"],
+					"run",
+					"#cb7454",
+					"hike",
+					"#4c9880",
+					"#8069c2",
+				],
+				"line-width": 2.5,
+				"line-opacity": 0.88,
+			},
+		});
+		map?.addLayer({
+			id: "activity-route-hits",
+			type: "line",
+			source: "activities",
+			minzoom: ROUTE_DETAIL_ZOOM,
+			layout: { "line-cap": "round", "line-join": "round" },
+			paint: {
+				"line-color": "#c87855",
+				"line-width": 12,
+				"line-opacity": 0.001,
+			},
+		});
+		map?.addSource("selected-route", {
+			type: "geojson",
+			data: { type: "FeatureCollection", features: [] },
+		});
+		map?.addLayer({
+			id: "selected-route-line",
+			type: "line",
+			source: "selected-route",
+			minzoom: ROUTE_DETAIL_ZOOM,
+			layout: { "line-cap": "round", "line-join": "round" },
+			paint: {
+				"line-color": [
+					"match",
+					["get", "kind"],
+					"run",
+					"#c96643",
+					"hike",
+					"#388f77",
+					"#8069c2",
+				],
+				"line-width": 3.5,
+			},
+		});
+		map?.addLayer({
+			id: "selected-route-hits",
+			type: "line",
+			source: "selected-route",
+			minzoom: ROUTE_DETAIL_ZOOM,
+			layout: { "line-cap": "round", "line-join": "round" },
+			paint: {
+				"line-color": "#c87855",
+				"line-width": 12,
+				"line-opacity": 0.001,
+			},
+		});
+		map?.addSource("selected-route-overview", {
+			type: "geojson",
+			data: { type: "FeatureCollection", features: [] },
+		});
+		map?.addLayer({
+			id: "selected-route-overview-dot",
+			type: "circle",
+			source: "selected-route-overview",
+			maxzoom: ROUTE_DETAIL_ZOOM,
+			paint: {
+				"circle-radius": 5,
+				"circle-color": [
+					"match",
+					["get", "kind"],
+					"run",
+					"#c96643",
+					"hike",
+					"#388f77",
+					"#8069c2",
+				],
+			},
+		});
+		map?.addLayer({
+			id: "selected-route-overview-hit",
+			type: "circle",
+			source: "selected-route-overview",
+			maxzoom: ROUTE_DETAIL_ZOOM,
+			paint: {
+				"circle-radius": 14,
+				"circle-color": "#c87855",
+				"circle-opacity": 0.001,
+			},
+		});
+		map?.addLayer({
+			id: "selected-marker-dot",
+			type: "circle",
+			source: "selected-route",
+			minzoom: ROUTE_DETAIL_ZOOM,
+			filter: ["==", ["geometry-type"], "Point"],
+			paint: {
+				"circle-radius": 7,
+				"circle-color": "#fff",
+				"circle-stroke-color": "#c96643",
+				"circle-stroke-width": 3,
+			},
+		});
+		map?.addSource("cities", {
+			type: "geojson",
+			data: { type: "FeatureCollection", features: [] },
+		});
+		map?.addLayer({
+			id: "city-highlights",
+			type: "circle",
+			source: "cities",
+			minzoom: CITY_DETAIL_ZOOM,
+			maxzoom: ROUTE_DETAIL_ZOOM,
+			paint: {
+				"circle-radius": 9,
+				"circle-color": "#ce7552",
+				"circle-opacity": 0.12,
+			},
+		});
+		map?.addLayer({
+			id: "city-dots",
+			type: "circle",
+			source: "cities",
+			minzoom: CITY_DETAIL_ZOOM,
+			maxzoom: ROUTE_DETAIL_ZOOM,
+			paint: {
+				"circle-radius": 4,
+				"circle-color": "#c87855",
+			},
+		});
+		map?.addLayer({
+			id: "city-hits",
+			type: "circle",
+			source: "cities",
+			minzoom: CITY_DETAIL_ZOOM,
+			maxzoom: ROUTE_DETAIL_ZOOM,
+			paint: {
+				"circle-radius": 14,
+				"circle-color": "#c87855",
+				"circle-opacity": 0.001,
+			},
+		});
+		const focused = activities.find((item) => item.id === selectedActivityId);
+		preserveViewport = mapReady;
+		renderRoutes(filtered, cities);
+		preserveViewport = false;
+		if (focused) {
+			(map?.getSource("selected-route") as GeoJSONSource | undefined)?.setData({
+				type: "FeatureCollection",
+				features: [
+					{
+						type: "Feature",
+						properties: { kind: focused.kind },
+						geometry: { type: "LineString", coordinates: focused.route },
+					},
+				],
+			});
+			(
+				map?.getSource("selected-route-overview") as GeoJSONSource | undefined
+			)?.setData({
+				type: "Feature",
+				properties: { kind: focused.kind },
+				geometry: { type: "Point", coordinates: routeCenter(focused.route) },
+			});
+		}
+		if (mapReady) return;
+		map?.on("click", "city-hits", (event) => {
+			const city = cities.find(
+				(item) => item.name === event.features?.[0]?.properties?.name,
+			);
+			if (city) focusCity(city);
+		});
+		map?.on("click", "region-single-city-hits", (event) => {
+			const city = cities.find(
+				(item) => item.name === event.features?.[0]?.properties?.name,
+			);
+			if (city) focusCity(city);
+		});
+		map?.on("click", "activity-route-hits", (event) => {
+			const id = event.features?.[0]?.properties?.id;
+			const activity = activities.find((item) => item.id === id);
+			if (activity) focusActivity(activity);
+		});
+		map?.on("click", "selected-route-hits", () => {
+			const activity = activities.find(
+				(item) => item.id === selectedActivityId,
+			);
+			if (activity) focusActivity(activity);
+		});
+		map?.on("click", "selected-route-overview-hit", () => {
+			const activity = activities.find(
+				(item) => item.id === selectedActivityId,
+			);
+			if (activity) focusActivity(activity);
+		});
+		const interactiveLayers = [
+			"activity-route-hits",
+			"selected-route-hits",
+			"selected-route-overview-hit",
+			"city-hits",
+			"region-single-city-hits",
+		];
+		map?.on("click", (event) => {
+			if (!map || !selectedActivityId) return;
+			const hits = map.queryRenderedFeatures(event.point, {
+				layers: interactiveLayers,
+			});
+			if (hits.length === 0) showAllRoutesAtCurrentZoom();
+		});
+		for (const layer of interactiveLayers) {
+			map?.on("mouseenter", layer, () => {
+				if (map) map.getCanvas().style.cursor = "pointer";
+			});
+			map?.on("mouseleave", layer, () => {
+				if (map) map.getCanvas().style.cursor = "";
+			});
+		}
+		map?.on("zoom", () => {
+			const showRoutes = map && map.getZoom() >= ROUTE_DETAIL_ZOOM;
+			for (const marker of kilometerMarkers) {
+				marker.getElement().style.display = showRoutes ? "" : "none";
+			}
+			for (const marker of endpointMarkers) {
+				marker.getElement().style.display = showRoutes ? "" : "none";
+			}
+			const selected = activities.find(
+				(activity) => activity.id === selectedActivityId,
+			);
+			if (
+				selected &&
+				selectionAnimationComplete &&
+				!showRoutes &&
+				(!selectionPopup || !selectionPopupIsOverview)
+			)
+				showSelectionPopup(selected);
+			if (
+				selected &&
+				selectionAnimationComplete &&
+				showRoutes &&
+				selectionPopupIsOverview
+			)
+				showSelectionPopup(selected);
+		});
+		map?.on("zoomstart", () => {
+			if (selectedActivityId && focusCameraSettled) selectionZoomChanged = true;
+		});
+		map?.on("dragstart", () => {
+			finishAnimationOnMapInput();
+		});
+		map?.on("zoomend", () => {
+			const selected = activities.find(
+				(activity) => activity.id === selectedActivityId,
+			);
+			if (selected) ensureSelectedOverviewVisible(selected);
+		});
+		mapReady = true;
+		if (pendingActivity) {
+			const activity = pendingActivity;
+			pendingActivity = undefined;
+			focusActivity(activity);
+		}
+		fetch(`${import.meta.env.BASE_URL}data/china-provinces.geojson`)
+			.then((response) => response.json())
+			.then((data: RegionCollection) => {
+				boundaries = data;
+				renderRoutes(filtered, cities);
+			})
+			.catch(() => {
+				// Routes still render when boundary data is unavailable.
+			});
+	});
+	loadActivities().then((feed) => {
+		activities = feed.activities;
+		loaded = true;
+		void restoreActivityFromUrl();
+	});
+	return () => {
+		themeObserver.disconnect();
+		if (sheetSettleFrame !== undefined) cancelAnimationFrame(sheetSettleFrame);
+		if (sheetFinishFrame !== undefined) cancelAnimationFrame(sheetFinishFrame);
+		stopAnimation();
+		mapContainer.removeEventListener("wheel", finishAnimationOnMapInput);
+		mapContainer.removeEventListener("touchmove", finishAnimationOnMapInput);
+		window.removeEventListener("popstate", restoreActivityFromUrl);
+		map?.remove();
+	};
+});
+
+function renderRoutes(items: Activity[], cityVisits: CityVisit[]) {
+	if (!map) return;
+	const source = map.getSource("activities") as GeoJSONSource | undefined;
+	const citySource = map.getSource("cities") as GeoJSONSource | undefined;
+	const regionSource = map.getSource("visited-regions") as
+		| GeoJSONSource
+		| undefined;
+	const countSource = map.getSource("region-counts") as
+		| GeoJSONSource
+		| undefined;
+	if (!source || !citySource || !regionSource || !countSource) return;
+	const selected = items.find((activity) => activity.id === selectedActivityId);
+	if (selectedActivityId && !selected) {
+		selectedActivityId = null;
+		stopAnimation();
+	}
+	const routes = selected
+		? []
+		: items.filter((activity) => activity.route.length > 1);
+	source.setData({
+		type: "FeatureCollection",
+		features: routes.map((activity) => ({
+			type: "Feature" as const,
+			properties: {
+				id: activity.id,
+				kind: activity.kind,
+				title: activity.title,
+			},
+			geometry: { type: "LineString" as const, coordinates: activity.route },
+		})),
+	});
+	const cityLocations: MapPoint[] = cityVisits.map((city) => [
+		city.longitude,
+		city.latitude,
+	]);
+	const visitedRegions = boundaries
+		? highlightVisitedRegions(boundaries, cityLocations)
+		: { type: "FeatureCollection", features: [] };
+	regionSource.setData(visitedRegions);
+	countSource.setData({
+		type: "FeatureCollection",
+		features: selected
+			? []
+			: visitedRegions.features.flatMap((region) =>
+					region.properties.labelPoint
+						? [
+								{
+									type: "Feature" as const,
+									properties: {
+										cityCount: region.properties.cityCount,
+										name:
+											region.properties.cityCount === 1
+												? cityVisits.find(
+														(city) =>
+															city.longitude ===
+																region.properties.labelPoint?.[0] &&
+															city.latitude ===
+																region.properties.labelPoint?.[1],
+													)?.name
+												: undefined,
+									},
+									geometry: {
+										type: "Point" as const,
+										coordinates: region.properties.labelPoint,
+									},
+								},
+							]
+						: [],
+				),
+	});
+	citySource.setData({
+		type: "FeatureCollection",
+		features: (selected ? [] : cityVisits).map((city) => ({
+			type: "Feature" as const,
+			properties: { name: city.name, count: city.count },
+			geometry: {
+				type: "Point" as const,
+				coordinates: [city.longitude, city.latitude],
+			},
+		})),
+	});
+	if (!selected && !preserveViewport)
+		fitToActivities(items, cityVisits, visitedRegions);
+}
+
+function stopAnimation() {
+	if (animationFrame !== undefined) cancelAnimationFrame(animationFrame);
+	animationFrame = undefined;
+	finishSelectedAnimation = undefined;
+	selectionAnimationComplete = false;
+	selectionPopup?.remove();
+	selectionPopup = undefined;
+	selectionPopupIsOverview = false;
+	for (const marker of kilometerMarkers) marker.remove();
+	kilometerMarkers = [];
+	for (const marker of endpointMarkers) marker.remove();
+	endpointMarkers = [];
+	for (const id of ["selected-route", "selected-route-overview"]) {
+		const source = map?.getSource(id) as GeoJSONSource | undefined;
+		source?.setData({ type: "FeatureCollection", features: [] });
+	}
+}
+
+function clearSelection(updateUrl = true) {
+	if (updateUrl) syncActivityUrl(null);
+	pendingActivity = undefined;
+	selectedActivityId = null;
+	previousMapView = null;
+	focusCameraSettled = false;
+	selectionZoomChanged = false;
+	if (mobileSheetMode === "focused") mobileSheetMode = "short";
+	stopAnimation();
+	renderRoutes(filtered, cities);
+}
+
+const weatherIconPaths = {
+	temperature:
+		"M14 11q-.425 0-.712-.288T13 10t.288-.712T14 9h3q.425 0 .713.288T18 10t-.288.713T17 11zm0-4q-.425 0-.712-.288T13 6t.288-.712T14 5h6q.425 0 .713.288T21 6t-.288.713T20 7zM4.463 19.538Q3 18.075 3 16q0-1.2.525-2.238T5 12V6q0-1.25.875-2.125T8 3t2.125.875T11 6v6q.95.725 1.475 1.763T13 16q0 2.075-1.463 3.538T8 21t-3.537-1.463M5 16h6q0-.725-.312-1.35T9.8 13.6L9 13V6q0-.425-.288-.712T8 5t-.712.288T7 6v7l-.8.6q-.575.425-.888 1.05T5 16",
+	humidity:
+		"M6.288 19.65Q4 17.3 4 13.8q0-1.55.7-3.1t1.75-2.975T8.725 5.05T11 2.875q.2-.2.463-.287T12 2.5t.538.088t.462.287q1.05.925 2.275 2.175t2.275 2.675T19.3 10.7t.7 3.1q0 3.5-2.287 5.85T12 22t-5.712-2.35m9.275-2.087Q16 17.125 16 16.5t-.437-1.062T14.5 15t-1.062.438T13 16.5t.438 1.063T14.5 18t1.063-.437M9.45 17.55q.4 0 .7-.3l5.1-5.1q.3-.3.3-.7t-.3-.7t-.712-.3t-.713.3L8.75 15.825q-.3.3-.3.713t.3.712t.7.3m1.113-4.988Q11 12.126 11 11.5t-.437-1.062T9.5 10t-1.062.438T8 11.5t.438 1.063T9.5 13t1.063-.437",
+};
+
+function weatherPiece(kind: keyof typeof weatherIconPaths, value: string) {
+	const piece = document.createElement("span");
+	piece.className = "popup-weather-piece";
+	const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+	icon.setAttribute("viewBox", "0 0 24 24");
+	icon.setAttribute("width", "15");
+	icon.setAttribute("height", "15");
+	icon.setAttribute("aria-hidden", "true");
+	const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+	path.setAttribute("fill", "currentColor");
+	path.setAttribute("d", weatherIconPaths[kind]);
+	icon.append(path);
+	piece.append(icon, document.createTextNode(value));
+	return piece;
+}
+
+function showSelectionPopup(activity: Activity) {
+	if (!map || window.innerWidth <= 800) return;
+	const overview = map.getZoom() < ROUTE_DETAIL_ZOOM;
+	selectionPopup?.remove();
+	selectionPopupIsOverview = overview;
+	const content = document.createElement("div");
+	content.className = "selected-route-popup";
+	const title = document.createElement("strong");
+	title.textContent = activityNames.get(activity.id) ?? activity.title;
+	const details = document.createElement("span");
+	details.textContent = `${activity.distanceKm.toFixed(1)} km · ${activity.durationMinutes} 分钟`;
+	content.append(title, details);
+	if (
+		activity.temperatureCelsius !== undefined ||
+		activity.humidityPercent !== undefined ||
+		activity.airQualityIndex !== undefined
+	) {
+		const weather = document.createElement("span");
+		weather.className = "popup-weather";
+		if (activity.temperatureCelsius !== undefined)
+			weather.append(
+				weatherPiece("temperature", `${activity.temperatureCelsius}°C`),
+			);
+		if (activity.humidityPercent !== undefined)
+			weather.append(weatherPiece("humidity", `${activity.humidityPercent}%`));
+		if (activity.airQualityIndex !== undefined) {
+			const aqi = document.createElement("span");
+			aqi.className = "popup-weather-piece";
+			aqi.textContent = `AQI ${activity.airQualityIndex}`;
+			weather.append(aqi);
+		}
+		content.append(weather);
+	}
+	const point = overview
+		? routeCenter(activity.route)
+		: activity.route[Math.floor(activity.route.length / 2)];
+	const projected = map.project(point);
+	const cardEdge =
+		window.innerWidth > 800
+			? activityPanel.getBoundingClientRect().right + 16
+			: 16;
+	const roomLeft = projected.x - cardEdge;
+	const roomRight = map.getContainer().clientWidth - projected.x - 16;
+	const anchor = overview
+		? "bottom"
+		: roomLeft >= 100 && roomRight >= 100
+			? "bottom"
+			: roomRight > roomLeft
+				? "left"
+				: "right";
+	selectionPopup = new maplibregl.Popup({
+		closeButton: false,
+		closeOnClick: false,
+		offset: 12,
+		anchor,
+		maxWidth: "180px",
+		className: "activity-popup",
+	})
+		.setLngLat(point)
+		.setDOMContent(content)
+		.addTo(map);
+}
+
+function ensureSelectedOverviewVisible(activity: Activity) {
+	if (!map || map.getZoom() >= ROUTE_DETAIL_ZOOM) return;
+	const point = map.project(routeCenter(activity.route));
+	const mapRect = mapContainer.getBoundingClientRect();
+	const panelRect = activityPanel.getBoundingClientRect();
+	const minX =
+		window.innerWidth > 800 ? panelRect.right - mapRect.left + 110 : 80;
+	const maxX = mapContainer.clientWidth - 100;
+	const desiredX = Math.max(Math.min(minX, maxX), Math.min(point.x, maxX));
+	const minY = window.innerWidth > 800 ? 100 : 130;
+	const maxY =
+		window.innerWidth > 800
+			? mapContainer.clientHeight - 100
+			: panelRect.top - mapRect.top - 120;
+	const desiredY = Math.max(Math.min(minY, maxY), Math.min(point.y, maxY));
+	if (Math.abs(point.x - desiredX) > 1 || Math.abs(point.y - desiredY) > 1)
+		map.panBy([desiredX - point.x, desiredY - point.y], {
+			duration: 250,
+		});
+}
+
+function showEndpointMarker(
+	point: [number, number],
+	label: "起" | "终",
+	offset: [number, number] = [0, 0],
+) {
+	if (!map) return;
+	const element = document.createElement("div");
+	element.className = `activity-endpoint-marker ${label === "起" ? "start" : "finish"}`;
+	element.textContent = label;
+	element.style.display = map.getZoom() >= ROUTE_DETAIL_ZOOM ? "" : "none";
+	element.setAttribute("aria-label", label === "起" ? "轨迹起点" : "轨迹终点");
+	endpointMarkers.push(
+		new maplibregl.Marker({ element, anchor: "center", offset })
+			.setLngLat(point)
+			.addTo(map),
+	);
+}
+
+function showKilometerMarker(
+	kilometer: number,
+	point: [number, number],
+	kind: ActivityKind,
+) {
+	if (!map) return;
+	const element = document.createElement("div");
+	element.className = `activity-km-marker ${kind}`;
+	element.textContent = String(kilometer);
+	element.setAttribute("aria-label", `第 ${kilometer} 公里`);
+	element.style.display = map.getZoom() >= ROUTE_DETAIL_ZOOM ? "" : "none";
+	kilometerMarkers.push(
+		new maplibregl.Marker({ element, anchor: "center" })
+			.setLngLat(point)
+			.addTo(map),
+	);
+}
+
+function animateActivity(activity: Activity) {
+	const line = map?.getSource("selected-route") as GeoJSONSource | undefined;
+	if (!line || activity.route.length < 2) return;
+	const route = activity.route;
+	const loopRoute = isLoopRoute(route, activity.distanceKm);
+	const duration = activity.distanceKm * 650;
+	const distances = [0];
+	for (let index = 1; index < route.length; index++) {
+		const previous = route[index - 1];
+		const current = route[index];
+		const latitude = ((previous[1] + current[1]) / 2) * (Math.PI / 180);
+		const segment = Math.hypot(
+			(current[0] - previous[0]) * Math.cos(latitude),
+			current[1] - previous[1],
+		);
+		distances.push(distances[index - 1] + segment);
+	}
+	const totalDistance = distances.at(-1) ?? 0;
+	let nextKilometer = 1;
+	let segmentIndex = 1;
+	const positionAtDistance = (targetDistance: number): [number, number] => {
+		let low = 0;
+		let high = distances.length - 1;
+		while (low < high) {
+			const middle = Math.floor((low + high) / 2);
+			if (distances[middle] < targetDistance) low = middle + 1;
+			else high = middle;
+		}
+		const index = Math.max(1, low);
+		const previous = route[index - 1];
+		const current = route[index];
+		const segmentDistance = distances[index] - distances[index - 1];
+		const fraction = segmentDistance
+			? (targetDistance - distances[index - 1]) / segmentDistance
+			: 0;
+		return [
+			previous[0] + (current[0] - previous[0]) * fraction,
+			previous[1] + (current[1] - previous[1]) * fraction,
+		];
+	};
+	showEndpointMarker(route[0], "起", loopRoute ? [-12, 0] : [0, 0]);
+	let startedAt: number | undefined;
+	const draw = (progress: number) => {
+		const targetDistance = totalDistance * progress;
+		while (
+			segmentIndex < route.length - 1 &&
+			distances[segmentIndex] < targetDistance
+		)
+			segmentIndex++;
+		const currentPoint = positionAtDistance(targetDistance);
+		line.setData({
+			type: "FeatureCollection",
+			features: [
+				{
+					type: "Feature",
+					properties: { kind: activity.kind },
+					geometry: {
+						type: "LineString",
+						coordinates: [...route.slice(0, segmentIndex), currentPoint],
+					},
+				},
+				{
+					type: "Feature",
+					properties: {},
+					geometry: { type: "Point", coordinates: currentPoint },
+				},
+			],
+		});
+		while (nextKilometer <= Math.floor(activity.distanceKm * progress)) {
+			showKilometerMarker(
+				nextKilometer,
+				positionAtDistance(
+					(totalDistance * nextKilometer) / activity.distanceKm,
+				),
+				activity.kind,
+			);
+			nextKilometer++;
+		}
+		if (progress === 1 && endpointMarkers.length === 1)
+			showEndpointMarker(
+				route.at(-1) ?? route[0],
+				"终",
+				loopRoute ? [12, 0] : [0, 0],
+			);
+	};
+	draw(0);
+	const finish = () => {
+		if (animationFrame !== undefined) cancelAnimationFrame(animationFrame);
+		animationFrame = undefined;
+		finishSelectedAnimation = undefined;
+		draw(1);
+		selectionAnimationComplete = true;
+		showSelectionPopup(activity);
+	};
+	finishSelectedAnimation = finish;
+	if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+		finish();
+		return;
+	}
+	const frame = (now: number) => {
+		startedAt ??= now;
+		const progress = Math.min((now - startedAt) / duration, 1);
+		draw(progress);
+		if (progress < 1) {
+			animationFrame = requestAnimationFrame(frame);
+		} else {
+			finish();
+		}
+	};
+	animationFrame = requestAnimationFrame(frame);
+}
+
+function fitToActivities(
+	items: Activity[],
+	cityVisits = collectCities(items),
+	visitedRegions?: RegionCollection,
+) {
+	if (!map) return;
+	const bounds = new maplibregl.LngLatBounds();
+	for (const activity of items) {
+		for (const point of activity.route) bounds.extend(point);
+	}
+	for (const city of cityVisits) bounds.extend([city.longitude, city.latitude]);
+	for (const region of visitedRegions?.features ?? []) {
+		const polygons =
+			region.geometry.type === "Polygon"
+				? [region.geometry.coordinates]
+				: region.geometry.coordinates;
+		for (const polygon of polygons) {
+			for (const point of polygon[0]) bounds.extend(point as MapPoint);
+		}
+	}
+	if (bounds.isEmpty()) return;
+	map.fitBounds(bounds, {
+		padding: mapPadding(),
+		maxZoom: items.length === 1 ? 15 : 12,
+		duration: 500,
+	});
+}
+
+function mapPadding() {
+	if (window.innerWidth <= 800) {
+		const toolbarBottom =
+			mapContainer.parentElement
+				?.querySelector(".activity-toolbar")
+				?.getBoundingClientRect().bottom ?? 64;
+		const top = Math.max(78, Math.round(toolbarBottom) + 14);
+		const wantedBottom =
+			mobileSheetMode === "focused"
+				? 300
+				: mobileSheetMode === "short"
+					? Math.min(350, window.innerHeight - 96) + 14
+					: Math.round(window.innerHeight * 0.8) + 14;
+		return {
+			top,
+			bottom: Math.max(
+				0,
+				Math.min(wantedBottom, window.innerHeight - top - 40),
+			),
+			left: 28,
+			right: 28,
+		};
+	}
+	return {
+		top: 160,
+		bottom: 80,
+		left: Math.round(activityPanel.getBoundingClientRect().right + 24),
+		right: 70,
+	};
+}
+
+function focusCity(city: CityVisit) {
+	if (city.activityIds.length === 1) {
+		const activity = filtered.find((item) => item.id === city.activityIds[0]);
+		if (activity) {
+			focusActivity(activity);
+			return;
+		}
+	}
+	preserveViewport = true;
+	clearSelection();
+	preserveViewport = false;
+	if (!map) return;
+	const bounds = new maplibregl.LngLatBounds();
+	for (const activity of filtered) {
+		if (!city.activityIds.includes(activity.id)) continue;
+		for (const point of activity.route) bounds.extend(point);
+	}
+	if (bounds.isEmpty()) return;
+	map.fitBounds(bounds, {
+		padding: mapPadding(),
+		maxZoom: 12,
+		duration: 650,
+	});
+}
+
+function focusActivity(
+	activity: Activity,
+	toggleOnRepeat = true,
+	updateUrl = true,
+) {
+	if (!map || activity.route.length < 2) return;
+	if (selectedActivityId === activity.id) {
+		if (toggleOnRepeat) showAllRoutesAtCurrentZoom();
+		else if (updateUrl) syncActivityUrl(activity.id);
+		return;
+	}
+	if (!mapReady) {
+		pendingActivity = activity;
+		if (updateUrl) syncActivityUrl(activity.id);
+		return;
+	}
+	const center = map.getCenter();
+	previousMapView = {
+		center: [center.lng, center.lat],
+		zoom: map.getZoom(),
+		bearing: map.getBearing(),
+		pitch: map.getPitch(),
+	};
+	focusCameraSettled = false;
+	selectionZoomChanged = false;
+	stopAnimation();
+	selectedActivityId = activity.id;
+	if (updateUrl) syncActivityUrl(activity.id);
+	if (window.innerWidth <= 800) mobileSheetMode = "focused";
+	renderRoutes(filtered, cities);
+	const overviewSource = map.getSource("selected-route-overview") as
+		| GeoJSONSource
+		| undefined;
+	overviewSource?.setData({
+		type: "Feature",
+		properties: { kind: activity.kind },
+		geometry: { type: "Point", coordinates: routeCenter(activity.route) },
+	});
+	void scrollActivityIntoView(activity.id);
+	const bounds = new maplibregl.LngLatBounds();
+	for (const point of activity.route) bounds.extend(point);
+	map.fitBounds(bounds, {
+		padding: mapPadding(),
+		maxZoom: 16,
+		duration: 850,
+	});
+	map.once("moveend", () => {
+		if (selectedActivityId === activity.id) focusCameraSettled = true;
+	});
+	animateActivity(activity);
+}
+
+async function selectBestEffortActivity(activity: Activity) {
+	selectedYear = "all";
+	selectedDay = null;
+	await tick();
+	focusActivity(activity, false);
+}
+
+function showAllRoutesAtCurrentZoom(updateUrl = true) {
+	if (updateUrl) syncActivityUrl(null);
+	const view = previousMapView;
+	const restoreView = !selectionZoomChanged;
+	preserveViewport = true;
+	pendingActivity = undefined;
+	stopAnimation();
+	selectedActivityId = null;
+	previousMapView = null;
+	focusCameraSettled = false;
+	selectionZoomChanged = false;
+	if (mobileSheetMode === "focused") mobileSheetMode = "short";
+	void tick().then(() => {
+		renderRoutes(filtered, cities);
+		preserveViewport = false;
+		if (view && restoreView) map?.easeTo({ ...view, duration: 650 });
+	});
+}
+
+async function scrollActivityIntoView(id: string) {
+	await tick();
+	const row = [
+		...activityPanel.querySelectorAll<HTMLButtonElement>(
+			".activity-items .activity-item",
+		),
+	].find((item) => item.dataset.activityId === id);
+	const list = row?.closest<HTMLElement>(".activity-items");
+	if (!row || !list || list.clientHeight === 0) return;
+	const rowRect = row.getBoundingClientRect();
+	const listRect = list.getBoundingClientRect();
+	if (rowRect.top >= listRect.top && rowRect.bottom <= listRect.bottom) return;
+	list.scrollTo({
+		top:
+			list.scrollTop +
+			rowRect.top -
+			listRect.top -
+			(listRect.height - rowRect.height) / 2,
+		behavior: "smooth",
+	});
+}
+
+async function scrollMobileActivitiesIntoView() {
+	if (window.innerWidth > 800) return;
+	await tick();
+	const card = activityPanel.querySelector<HTMLElement>(".activity-card");
+	const section = card?.querySelector<HTMLElement>(".activity-section");
+	if (!card || !section) return;
+	card.scrollTop +=
+		section.getBoundingClientRect().top - card.getBoundingClientRect().top - 8;
+}
+
+async function resetActivityScroll() {
+	await tick();
+	const card = activityPanel.querySelector<HTMLElement>(".activity-card");
+	const items = activityPanel.querySelector<HTMLElement>(".activity-items");
+	if (card) card.scrollTop = 0;
+	if (items) items.scrollTop = 0;
+}
+
+function selectKind(kind: ActivityTab) {
+	clearSelection();
+	selectedKind = kind;
+	selectedYear = "all";
+	selectedDay = null;
+	mobileSheetTab = kind === "all" || kind === "run" ? "goals" : "activities";
+	mobileSheetMode = "short";
+	void resetActivityScroll();
+}
+
+function selectYear(year: string) {
+	clearSelection();
+	selectedYear = year;
+	selectedDay = null;
+}
+
+function selectHeatmapDay(day: string) {
+	clearSelection();
+	selectedDay = selectedDay === day ? null : day;
+	if (selectedDay) void scrollMobileActivitiesIntoView();
+}
+
+function returnToMobileActivities() {
+	clearSelection();
+	mobileSheetMode = "short";
+	mobileSheetTab = "activities";
+	fitToActivities(filtered, cities);
+}
+
+function onSheetTouchStart(event: TouchEvent) {
+	if (
+		window.innerWidth > 800 ||
+		mobileSheetTab !== "activities" ||
+		mobileSheetMode === "focused" ||
+		event.touches.length !== 1 ||
+		(event.target instanceof Element && event.target.closest(".sheet-grabber"))
+	)
+		return;
+	sheetTouchStartY = event.touches[0]?.clientY ?? null;
+	sheetScrollStartTop =
+		activityPanel.querySelector(".activity-card")?.scrollTop ?? 0;
+}
+
+function onSheetTouchEnd(event: TouchEvent) {
+	if (sheetTouchStartY === null) return;
+	const upwardDistance =
+		sheetTouchStartY - (event.changedTouches[0]?.clientY ?? sheetTouchStartY);
+	sheetTouchStartY = null;
+	if (upwardDistance > 36 && mobileSheetMode === "short") {
+		mobileSheetMode = "expanded";
+	} else if (
+		upwardDistance < -36 &&
+		mobileSheetMode === "expanded" &&
+		sheetScrollStartTop === 0 &&
+		(activityPanel.querySelector(".activity-card")?.scrollTop ?? 0) === 0
+	) {
+		mobileSheetMode = "short";
+	}
+}
+
+function onSheetWheel(event: WheelEvent) {
+	if (window.innerWidth > 800 || mobileSheetTab !== "activities") return;
+	if (mobileSheetMode === "short" && event.deltaY > 0) {
+		event.preventDefault();
+		mobileSheetMode = "expanded";
+	} else if (
+		mobileSheetMode === "expanded" &&
+		event.deltaY < 0 &&
+		(activityPanel.querySelector(".activity-card")?.scrollTop ?? 0) === 0
+	) {
+		event.preventDefault();
+		mobileSheetMode = "short";
+	}
+}
+
+function changeMobileSheetTab(tab: SheetTab) {
+	mobileSheetTab = tab;
+	if (tab !== "activities") mobileSheetMode = "short";
+	else void scrollMobileActivitiesIntoView();
+}
+
+function changeMobileSheetMode(mode: SheetMode) {
+	if (mobileSheetTab !== "activities" && mode === "expanded") return;
+	if (mobileSheetMode === "focused" && mode === "short") {
+		returnToMobileActivities();
+		return;
+	}
+	mobileSheetMode = mode;
+}
+
+function updateSheetDragHeight(height: number) {
+	if (sheetSettleFrame !== undefined) cancelAnimationFrame(sheetSettleFrame);
+	if (sheetFinishFrame !== undefined) cancelAnimationFrame(sheetFinishFrame);
+	sheetSettleFrame = undefined;
+	sheetFinishFrame = undefined;
+	sheetDragging = true;
+	sheetDragHeight = height;
+}
+
+function finishSheetDrag(mode: SheetMode | null) {
+	if (sheetDragHeight === null) {
+		if (mode) changeMobileSheetMode(mode);
+		return;
+	}
+	sheetDragging = false;
+	sheetSettleFrame = requestAnimationFrame(() => {
+		sheetSettleFrame = undefined;
+		sheetFinishFrame = requestAnimationFrame(() => {
+			sheetFinishFrame = undefined;
+			sheetDragHeight = null;
+			if (mode) changeMobileSheetMode(mode);
+		});
+	});
+}
+</script>
+
+<div class={`activity-stage kind-${selectedKind}`} class:sheet-focused={mobileSheetMode === "focused"} class:sheet-expanded={mobileSheetMode === "expanded"} class:sheet-goals={mobileSheetTab === "goals"}>
+	<div bind:this={mapContainer} class="activity-map transition-swup-fade" aria-label="跑步、徒步和步行轨迹地图"></div>
+	<div class="activity-toolbar">
+		<SiteMenu currentPath="/activities/" currentLabel="活动" />
+		<div class="activity-switch" role="group" aria-label="筛选活动类型">
+			<button class:active={selectedKind === "all"} aria-pressed={selectedKind === "all"} onclick={() => selectKind("all")}>全部</button>
+			<button class:active={selectedKind === "run"} aria-pressed={selectedKind === "run"} onclick={() => selectKind("run")}>跑步</button>
+			<button class:active={selectedKind === "hike"} aria-pressed={selectedKind === "hike"} onclick={() => selectKind("hike")}>徒步</button>
+			<button class:active={selectedKind === "walk"} aria-pressed={selectedKind === "walk"} onclick={() => selectKind("walk")}>步行</button>
+			<button class:active={selectedKind === "other"} aria-pressed={selectedKind === "other"} onclick={() => selectKind("other")}>其他运动</button>
+		</div>
+		<LightDarkSwitch />
+	</div>
+
+	{#snippet activityRow(activity: Activity)}
+		<button class:selected={selectedActivityId === activity.id} class="activity-item" data-activity-id={activity.id} aria-label={`${activityNames.get(activity.id) ?? activity.title}，${formatCardDate(activity.date)}，${activityLabel(activity.kind)} ${activity.distanceKm.toFixed(1)} 公里，配速 ${formatPace(activity)}`} aria-pressed={selectedActivityId === activity.id} onclick={() => focusActivity(activity)}>
+			<RouteThumbnail id={activity.id} route={activity.route} kind={activity.kind} />
+			<span class="activity-copy">
+				<strong class="item-title">{activityNames.get(activity.id) ?? activity.title}</strong>
+				<span class="activity-meta">
+					<span class="meta-piece"><Icon icon="material-symbols:schedule-rounded" width="15" height="15" /><span>{formatCardDate(activity.date)}</span></span>
+					<span class="meta-piece"><Icon icon={activity.kind === "run" ? "material-symbols:directions-run-rounded" : activity.kind === "hike" ? "material-symbols:hiking-rounded" : "material-symbols:directions-walk-rounded"} width="15" height="15" /><span>{activity.distanceKm.toFixed(1)} 公里</span></span>
+					<span class="meta-piece"><Icon icon="material-symbols:speed-rounded" width="15" height="15" /><span>{formatPace(activity)}</span></span>
+				</span>
+			</span>
+		</button>
+	{/snippet}
+	{#snippet otherActivityRow(activity: Activity)}
+		<div class="activity-item other-item">
+			<span class="other-symbol"><Icon icon={activity.kind === "volleyball" ? "material-symbols:sports-volleyball-rounded" : activity.kind === "swim" ? "material-symbols:pool-rounded" : activity.kind === "strength" ? "material-symbols:fitness-center-rounded" : activity.kind === "yoga" ? "material-symbols:self-improvement-rounded" : activity.kind === "elliptical" ? "iconoven:elliptical-trainer" : activity.kind === "stair" ? "mingcute:stair-stepper-line" : activity.kind === "indoor_walk" ? "material-symbols:directions-walk-rounded" : "material-symbols:directions-run-rounded"} width="23" height="23" /></span>
+			<span class="activity-copy"><strong class="item-title">{activityLabel(activity.kind)}</strong><span class="activity-meta"><span class="meta-piece"><Icon icon="material-symbols:schedule-rounded" width="15" height="15" /><span>{formatCardDate(activity.date)}</span></span><span class="meta-piece"><Icon icon="material-symbols:timer-rounded" width="15" height="15" /><span>{activity.durationMinutes} 分钟</span></span>{#if activity.distanceKm > 0}<span class="meta-piece"><Icon icon="material-symbols:straighten-rounded" width="15" height="15" /><span>{activity.distanceKm.toFixed(1)} 公里</span></span>{/if}</span></span>
+		</div>
+	{/snippet}
+
+	<aside bind:this={activityPanel} class:sheet-expanded={mobileSheetMode === "expanded"} class:sheet-focused={mobileSheetMode === "focused"} class:sheet-goals={mobileSheetTab === "goals"} class:sheet-day-filtered={selectedDay !== null} class:sheet-dragging={sheetDragging} class="activity-panel transition-swup-fade" aria-label="轨迹详情" style:height={sheetDragHeight === null ? undefined : `${sheetDragHeight}px`} ontouchstart={onSheetTouchStart} ontouchend={onSheetTouchEnd} onwheel={onSheetWheel}>
+		<div class="mobile-sheet-top"><MobileSheetControls mode={mobileSheetMode} activeTab={mobileSheetTab} showGoals={selectedKind === "all" || selectedKind === "run"} showData={selectedKind === "run"} goalLabel={selectedKind === "run" ? "跑量" : "目标"} onModeChange={changeMobileSheetMode} onTabChange={changeMobileSheetTab} onDragHeight={updateSheetDragHeight} onDragEnd={finishSheetDrag} /></div>
+		{#if focusedActivity}<div class="focused-activity"><MobileActivityDetail activity={focusedActivity} title={activityNames.get(focusedActivity.id) ?? focusedActivity.title} dateLabel={formatCardDate(focusedActivity.date)} pace={formatPace(focusedActivity)} onBack={returnToMobileActivities} /></div>{/if}
+		{#if selectedKind === "all" || selectedKind === "run"}<div class="goal-content" class:mobile-hidden={mobileSheetTab === "activities" || mobileSheetMode === "focused"}><ActivityGoalCards activities={activities} kind={selectedKind} mobileSection={mobileSheetTab === "data" ? "data" : "goals"} onSelectActivity={selectBestEffortActivity} /></div>{/if}
+		<section class="activity-card" class:mobile-hidden={mobileSheetTab !== "activities" || mobileSheetMode === "focused"} class:day-filtered={selectedDay !== null} aria-label="沿途记录">
+			<div class="panel-intro"><h1>活动</h1></div>
+			<div class="heatmap-section">
+				<div class="heatmap-heading">
+					<h2>活动热力图</h2>
+					{#if years.length > 0}<div class="year-selector" role="group" aria-label="筛选年份"><button class:active={selectedYear === "all"} aria-pressed={selectedYear === "all"} onclick={() => selectYear("all")}>全部</button><div class="year-scroll">{#each years as year}<button class:active={selectedYear === String(year)} aria-pressed={selectedYear === String(year)} onclick={() => selectYear(String(year))}>{year}</button>{/each}</div></div>{/if}
+				</div>
+				{#if heatmap}
+					<div class="heatmap-scroll" aria-label={`${heatmapYear}年活动热力图`}>
+						<div class="heatmap-calendar">
+							<div class="heatmap-months" aria-hidden="true">
+								{#each heatmap.months as month}<span style={`left: ${(month.week / heatmap.weekCount) * 100}%`}>{month.label}</span>{/each}
+							</div>
+							<div class="heatmap-days" class:day-selected={selectedDay !== null}>
+								{#each heatmap.days as day}
+									{#if day && day.count > 0}<button class={`heatmap-day level-${day.level}`} class:selected={selectedDay === day.date} style:background={selectedKind === "all" ? allHeatmapFill(day.segments) : undefined} title={`${day.date} · ${day.count} 次 · ${day.distanceKm.toFixed(1)} km`} aria-label={`${day.date}，${day.count} 次活动`} aria-pressed={selectedDay === day.date} onclick={() => selectHeatmapDay(day.date)}></button>
+									{:else if day}<span class={`heatmap-day level-${day.level}`}></span>
+									{:else}<span class="heatmap-day empty"></span>{/if}
+								{/each}
+							</div>
+						</div>
+					</div>
+					{#if selectedKind === "all"}<div class="heatmap-legend" aria-label="活动颜色说明"><span><i style:background={heatmapGroupColors.run}></i>跑步</span><span><i style:background={heatmapGroupColors.hike}></i>徒步</span><span><i style:background={heatmapGroupColors.walk}></i>步行</span><span><i style:background={heatmapGroupColors.other}></i>其他运动</span></div>{/if}
+				{/if}
+				<div class="heatmap-summary" class:without-distance={selectedKind === "other"} aria-label="活动统计">
+					<div><Icon icon="material-symbols:fitness-center-rounded" width="19" height="19" /><span><small>总运动次数</small><strong>{selectedActivities.length} 次</strong></span></div>
+					<div><Icon icon="material-symbols:schedule-rounded" width="19" height="19" /><span><small>总时间</small><strong>{formatTotalTime(durationMinutes)}</strong></span></div>
+					{#if selectedKind !== "other"}<div><Icon icon="material-symbols:route-rounded" width="19" height="19" /><span><small>总距离</small><strong>{distance.toFixed(1)} 公里</strong></span></div>{/if}
+				</div>
+			</div>
+			<div class="activity-section">
+				<div class="activity-heading"><h2>{selectedKind === "other" ? "其他运动" : selectedKind === "all" && selectedDay ? "活动" : "活动轨迹"}{selectedDay ? ` · ${selectedDay}` : ""}</h2></div>
+				{#if displayedActivities.length > 0}
+					<div class="activity-items">
+						{#each displayedActivities as activity (activity.id)}
+							{#if isTrackKind(activity.kind)}{@render activityRow(activity)}{:else}{@render otherActivityRow(activity)}{/if}
+						{/each}
+					</div>
+				{:else if loaded}
+					<p class="empty">{activities.length ? "这个筛选下没有活动。" : "活动数据尚未接入。"}</p>
+				{/if}
+			</div>
+		</section>
+	</aside>
+</div>
+
+<style lang="scss">
+	@use "../styles/activity-card" as sharedCard;
+	.activity-stage { position: relative; width: 100%; height: 100svh; overflow: hidden; background: var(--activity-stage-bg); color: var(--activity-text); }
+	.activity-stage.kind-run { --heat-1: #f6e3d1; --heat-2: #efc7a2; --heat-3: #e7aa7c; --heat-4: #d98c58; }
+	.activity-stage.kind-hike { --heat-1: #cbe9dc; --heat-2: #91cbb4; --heat-3: #5da88d; --heat-4: #2d8068; }
+	.activity-stage.kind-walk { --heat-1: #ddd6ee; --heat-2: #bdb0dc; --heat-3: #9985c6; --heat-4: #735ca7; }
+	.activity-stage.kind-other { --heat-1: #cfdeec; --heat-2: #9ebfdc; --heat-3: #6a9dc5; --heat-4: #3d759f; }
+	.mobile-sheet-top, .focused-activity { display: none; }
+	.activity-map { position: absolute; inset: 0; }
+	.activity-toolbar { position: absolute; z-index: 20; top: 1rem; left: 1rem; display: flex; align-items: start; gap: .75rem; }
+	.activity-switch { min-height: 3.5rem; border-radius: .9rem; background: var(--nav-surface); box-shadow: 0 8px 30px var(--nav-shadow); }
+	.activity-switch { display: flex; gap: .25rem; align-items: center; padding: .35rem; white-space: nowrap; }
+	.activity-switch button, .year-selector button { border: 0; border-radius: .58rem; background: transparent; padding: .55rem .8rem; color: var(--nav-text); cursor: pointer; font-weight: 600; transition: background-color 180ms ease, color 180ms ease; }
+	.activity-switch button.active, .year-selector button.active { background: var(--nav-selected-bg); color: var(--nav-selected-text); }
+	.kind-run .activity-switch button.active { background: rgba(231, 152, 104, .24); color: #b95d36; }
+	.kind-hike .activity-switch button.active { background: rgba(101, 173, 142, .24); color: #277a61; }
+	.kind-walk .activity-switch button.active { background: rgba(163, 149, 208, .24); color: #7159a4; }
+	.kind-other .activity-switch button.active { background: rgba(107, 158, 199, .24); color: #386f99; }
+	.activity-switch button:hover:not(.active), .year-selector button:hover:not(.active) { background: var(--nav-hover); }
+	:global(.dark) .kind-run .activity-switch button.active { color: #f1a17b; }
+	:global(.dark) .kind-hike .activity-switch button.active { color: #87c8ab; }
+	:global(.dark) .kind-walk .activity-switch button.active { color: #b7a6e5; }
+	:global(.dark) .kind-other .activity-switch button.active { color: #a3c9e6; }
+	.activity-panel { --panel-width: min(40rem, calc(100vw - 2rem)); --thumbnail-size: 3rem; position: absolute; top: 5.5rem; left: 1rem; display: flex; flex-direction: column; gap: .75rem; width: var(--panel-width); height: min(48rem, calc(100svh - 6.75rem)); }
+	.activity-card { border-radius: 1rem; background: var(--activity-surface); }
+	.activity-card { @include sharedCard.shell; display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: hidden; padding-bottom: 0; }
+	.activity-card.day-filtered { flex: none; }
+	.activity-card.day-filtered .activity-section { flex: none; }
+	.panel-intro { display: flex; align-items: baseline; gap: .7rem; }
+	.panel-intro h1 { @include sharedCard.heading; }
+	.panel-intro p { margin: 0; color: var(--activity-muted); font-size: .78rem; }
+	.heatmap-section { min-height: 0; margin-top: .75rem; }
+	.heatmap-heading { display: flex; align-items: center; justify-content: space-between; gap: .65rem; margin-right: -1.1rem; margin-bottom: .45rem; }
+	.heatmap-heading h2 { margin: 0; white-space: nowrap; }
+	.year-selector { display: flex; align-items: center; gap: .2rem; max-width: 72%; min-width: 0; }
+	.year-selector button { flex: none; padding: .32rem .55rem; border: 1px solid var(--activity-border); font-size: .78rem; }
+	.year-scroll { display: flex; gap: .2rem; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+	.year-scroll::-webkit-scrollbar { height: 0; }
+	h2 { margin: 0 0 .4rem; color: var(--activity-faint); font-size: .78rem; font-weight: 700; }
+	.heatmap-scroll { width: 100%; overflow-y: hidden; overflow-x: hidden; scrollbar-width: none; }
+	.heatmap-scroll::-webkit-scrollbar { width: 0; }
+	.heatmap-calendar { width: 100%; }
+	.heatmap-months { position: relative; height: 1rem; color: var(--activity-faint); font-size: .62rem; }
+	.heatmap-months span { position: absolute; top: 0; white-space: nowrap; }
+	.heatmap-days { display: grid; box-sizing: border-box; isolation: isolate; grid-template-rows: repeat(7, 10px); grid-auto-flow: column; grid-auto-columns: minmax(10px, 1fr); gap: 1px; padding: 4px; }
+	.heatmap-day { width: 100%; height: 10px; border-radius: 2px; background: var(--activity-empty); transition: opacity 260ms ease, transform 260ms ease; }
+	.heatmap-day.empty { background: transparent; }
+	.heatmap-day.level-1 { background: var(--heat-1, #f0d2b4); }
+	.heatmap-day.level-2 { background: var(--heat-2, #edb27e); }
+	.heatmap-day.level-3 { background: var(--heat-3, #dc8758); }
+	.heatmap-day.level-4 { background: var(--heat-4, #b95738); }
+	button.heatmap-day { position: relative; border: 0; padding: 0; cursor: pointer; }
+	.heatmap-days.day-selected button.heatmap-day:not(.selected) { opacity: .45; }
+	button.heatmap-day.selected { z-index: 2; outline: 2px solid var(--activity-text); outline-offset: 1px; transform: scale(1.06); }
+	.heatmap-legend { display: flex; justify-content: flex-end; gap: .65rem; margin-top: .45rem; color: var(--activity-muted); font-size: .66rem; }
+	.heatmap-legend span { display: inline-flex; align-items: center; gap: .22rem; white-space: nowrap; }
+	.heatmap-legend i { display: inline-block; width: .55rem; height: .55rem; border-radius: 2px; }
+	.heatmap-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin-top: .75rem; }
+	.heatmap-summary.without-distance { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.heatmap-summary > div { display: flex; align-items: center; gap: .4rem; min-width: 0; }
+	.heatmap-summary :global(svg) { flex: none; color: var(--activity-faint); }
+	.heatmap-summary span { display: grid; gap: .1rem; min-width: 0; }
+	.heatmap-summary small { color: var(--activity-faint); font-size: .7rem; }
+	.heatmap-summary strong { overflow: hidden; color: var(--activity-text); font-size: .84rem; text-overflow: ellipsis; white-space: nowrap; }
+	.activity-section { display: flex; flex: 1; flex-direction: column; min-height: 0; margin-top: .9rem; }
+	.activity-heading { display: flex; align-items: center; gap: .5rem; }
+	.activity-items { @include sharedCard.list; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; column-gap: .35rem; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-color: var(--activity-scrollbar) transparent; scrollbar-width: thin; }
+	.activity-items::-webkit-scrollbar { width: 6px; }
+	.activity-items::-webkit-scrollbar-thumb { border-radius: 1rem; background: var(--activity-scrollbar); }
+	.activity-item { @include sharedCard.row; cursor: pointer; }
+	.activity-item:hover { @include sharedCard.row-hover; }
+	.activity-item.selected { background: var(--activity-selected); }
+	.other-item { cursor: default; }
+	.other-item:hover { background: transparent; }
+	.other-symbol { display: grid; place-items: center; width: var(--thumbnail-size, 3rem); height: var(--thumbnail-size, 3rem); flex: none; border-radius: .72rem; background: var(--activity-other); color: #5d87a8; }
+	:global(.activity-popup .maplibregl-popup-content) { border-radius: .7rem; padding: .65rem .8rem; box-shadow: 0 8px 24px #26303630; }
+	:global(.dark .activity-popup .maplibregl-popup-content) { background: var(--activity-surface-solid); color: var(--activity-text); }
+	:global(.dark .activity-popup.maplibregl-popup-anchor-bottom .maplibregl-popup-tip) { border-top-color: var(--activity-surface-solid); }
+	:global(.dark .activity-popup.maplibregl-popup-anchor-left .maplibregl-popup-tip) { border-right-color: var(--activity-surface-solid); }
+	:global(.dark .activity-popup.maplibregl-popup-anchor-right .maplibregl-popup-tip) { border-left-color: var(--activity-surface-solid); }
+	:global(.selected-route-popup) { display: grid; gap: .2rem; font-size: .8rem; }
+	:global(.selected-route-popup span) { color: var(--activity-muted); font-size: .72rem; }
+	:global(.selected-route-popup .popup-weather) { display: flex; align-items: center; gap: .7rem; }
+	:global(.selected-route-popup .popup-weather-piece) { display: inline-flex; align-items: center; gap: .18rem; white-space: nowrap; }
+	:global(.selected-route-popup .popup-weather-piece svg) { flex: none; color: var(--activity-faint); }
+	:global(.activity-km-marker) { --km-color: #c96643; display: grid; place-items: center; width: 1.4rem; height: 1.4rem; border: 2px solid #fff; border-radius: 50%; background: var(--km-color); box-shadow: 0 2px 7px #26303640; color: #fff; font-size: .68rem; font-weight: 800; line-height: 1; pointer-events: none; }
+	:global(.activity-km-marker.hike) { --km-color: #388f77; }
+	:global(.activity-km-marker.walk) { --km-color: #8069c2; }
+	:global(.activity-endpoint-marker) { display: grid; place-items: center; width: 1.6rem; height: 1.6rem; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 2px 8px #26303650; color: #fff; font-size: .75rem; font-weight: 800; line-height: 1; pointer-events: none; }
+	:global(.activity-endpoint-marker.start) { background: #388f77; }
+	:global(.activity-endpoint-marker.finish) { background: #c96643; }
+	.activity-copy { @include sharedCard.copy; }
+	.item-title { @include sharedCard.item-title; }
+	.activity-meta { @include sharedCard.metadata; }
+	.meta-piece { @include sharedCard.metadata-piece; }
+	.meta-piece :global(svg) { display: block; flex: none; color: var(--activity-meta-icon); }
+	.empty { color: var(--activity-muted); font-size: .88rem; line-height: 1.65; }
+	button:focus-visible { outline: 3px solid #6553b3; outline-offset: 2px; }
+	@media (max-width: 800px) {
+		.activity-stage { --browser-bar-extent: max(0px, calc(100lvh - 100dvh + env(safe-area-inset-bottom) + 60px)); --sheet-expanded-top: calc(20px + env(safe-area-inset-top) + 3rem + .75rem); --sheet-available-height: max(0px, calc(100dvh - var(--sheet-expanded-top))); --sheet-expanded-height: calc(var(--sheet-available-height) + var(--browser-bar-extent)); --sheet-short-height: calc(min(350px, var(--sheet-available-height)) + var(--browser-bar-extent)); --sheet-detail-height: calc(min(calc(240px + env(safe-area-inset-bottom)), var(--sheet-available-height)) + var(--browser-bar-extent)); --map-controls-bottom: calc(var(--sheet-short-height) - var(--browser-bar-extent) + .8rem); height: calc(100lvh + env(safe-area-inset-bottom) + 60px); }
+		.activity-map { position: fixed; top: 0; height: 100dvh; }
+		.activity-stage.sheet-focused { --map-controls-bottom: calc(var(--sheet-detail-height) - var(--browser-bar-extent) + .8rem); }
+		.activity-stage.sheet-expanded { --map-controls-bottom: calc(var(--sheet-expanded-height) - var(--browser-bar-extent) + .8rem); }
+		.activity-toolbar { position: fixed; top: calc(20px + env(safe-area-inset-top)); left: calc(.75rem + env(safe-area-inset-left)); right: calc(.75rem + env(safe-area-inset-right)); gap: .4rem; }
+		.activity-switch { min-height: 3rem; border-radius: .8rem; flex: 0 1 auto; width: max-content; max-width: min(14.5rem, calc(100vw - 9.5rem)); min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; touch-action: pan-x; scrollbar-width: none; }
+		.activity-switch::-webkit-scrollbar { height: 0; }
+		.activity-switch button { flex: 0 0 auto; min-width: 3.35rem; padding: .55rem .55rem; font-size: clamp(.75rem, 3.4vw, .86rem); }
+		.activity-panel { --panel-width: 100%; --thumbnail-size: 2.65rem; top: auto; right: 0; bottom: 0; left: 0; width: 100%; height: var(--sheet-short-height); max-height: var(--sheet-expanded-height); gap: 0; overflow: hidden; border-radius: 1.1rem 1.1rem 0 0; background: var(--activity-surface); padding: 0; transition: height 280ms cubic-bezier(.2, .8, .2, 1), opacity var(--page-fade-duration) ease; }
+		.activity-panel.sheet-expanded { height: var(--sheet-expanded-height); }
+		.activity-panel.sheet-focused { height: var(--sheet-detail-height); min-height: 0; }
+		.activity-panel.sheet-dragging { transition: none; }
+		.mobile-sheet-top { display: block; flex: none; }
+		.activity-panel.sheet-focused .mobile-sheet-top { display: none; }
+		.activity-panel .mobile-hidden { display: none; }
+		.activity-panel.sheet-focused .focused-activity { display: flex; flex: 1; min-height: 0; }
+		.activity-panel.sheet-focused .activity-card { display: none; }
+		.goal-content { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; padding-bottom: var(--browser-bar-extent); scrollbar-color: var(--activity-scrollbar) transparent; scrollbar-width: thin; }
+		.goal-content::-webkit-scrollbar { width: 5px; }
+		.goal-content::-webkit-scrollbar-thumb { border-radius: 1rem; background: var(--activity-scrollbar); }
+		.activity-card { border-radius: 0; background: transparent; }
+		.activity-card { padding: .55rem .8rem calc(env(safe-area-inset-bottom) + var(--browser-bar-extent)); overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-color: var(--activity-scrollbar) transparent; scrollbar-width: thin; }
+		.heatmap-heading { margin-right: -.8rem; }
+		.activity-card::-webkit-scrollbar { width: 5px; }
+		.activity-card::-webkit-scrollbar-thumb { border-radius: 1rem; background: var(--activity-scrollbar); }
+		.activity-card.day-filtered { flex: 1; min-height: 0; }
+		.panel-intro { display: none; }
+		.heatmap-section { flex: none; min-height: auto; margin-top: 0; }
+		.heatmap-scroll { overflow-x: auto; }
+		.heatmap-calendar { width: 590px; }
+		.heatmap-summary { gap: .25rem; margin-top: .55rem; }
+		.heatmap-summary strong { font-size: .72rem; }
+		.heatmap-summary small { font-size: .63rem; }
+		.activity-section { flex: none; min-height: auto; margin-top: .7rem; }
+		.heatmap-days { grid-template-rows: repeat(7, 10px); grid-auto-columns: minmax(10px, 1fr); gap: 1px; }
+		.heatmap-day { height: 10px; }
+		.activity-items { grid-template-columns: 1fr; max-height: none; margin-inline: -.35rem; overflow: visible; }
+		.activity-panel:not(.sheet-expanded) .activity-items { max-height: 7.65rem; overflow: hidden; }
+		.activity-item { min-height: 3.3rem; padding: .3rem .35rem; }
+	}
+	@media (min-width: 801px) and (max-height: 800px) {
+		.activity-panel { --thumbnail-size: 2.5rem; }
+		.activity-card { padding-top: .75rem; }
+		.heatmap-section { margin-top: .5rem; }
+		.heatmap-summary { margin-top: .5rem; }
+		.activity-section { margin-top: .55rem; }
+		.activity-item { padding-top: .15rem; padding-bottom: .15rem; }
+		.activity-copy { row-gap: .12rem; }
+	}
+	@media (prefers-reduced-motion: reduce) { .activity-panel, .heatmap-day { transition: none; } }
+</style>

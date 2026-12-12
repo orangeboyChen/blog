@@ -1,0 +1,31 @@
+---
+import { url } from "@utils/url-utils";
+
+interface Props {
+	active: "posts" | "archive" | "categories" | "tags";
+}
+
+const { active } = Astro.props;
+const sections = [
+	{ id: "posts", label: "文章", path: "/articles/" },
+	{ id: "archive", label: "归档", path: "/articles/archive/" },
+	{ id: "categories", label: "分类", path: "/articles/categories/" },
+	{ id: "tags", label: "标签", path: "/articles/tags/" },
+] as const;
+---
+
+<nav class="articles-nav card-base" aria-label="文章浏览">
+	{sections.map((section) => (
+		<a href={url(section.path)} aria-current={active === section.id ? "page" : undefined}>
+			{section.label}
+		</a>
+	))}
+</nav>
+
+<style lang="scss">
+	.articles-nav { display: flex; align-items: center; gap: .3rem; margin-bottom: 1rem; padding: .45rem; border-radius: var(--radius-large); overflow-x: auto; }
+	.articles-nav a { flex: 1; min-width: 4.5rem; padding: .72rem .8rem; border-radius: .7rem; color: inherit; text-align: center; font-weight: 700; white-space: nowrap; }
+	.articles-nav a:hover { background: color-mix(in srgb, var(--primary) 8%, transparent); }
+	.articles-nav a[aria-current="page"] { background: color-mix(in srgb, var(--primary) 15%, transparent); color: var(--primary); }
+	.articles-nav a:focus-visible { outline: 3px solid var(--primary); outline-offset: -3px; }
+</style>

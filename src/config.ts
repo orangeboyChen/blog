@@ -29,20 +29,14 @@ export const siteConfig: SiteConfig = {
 		enable: true, // Display the table of contents on the right side of the post
 		depth: 3, // Maximum heading depth to show in the table, from 1 to 3
 	},
-	favicon: [
-		// Leave this array empty to use the default favicon
-		// {
-		//   src: '/favicon/icon.png',    // Path of the favicon, relative to the /public directory
-		//   theme: 'light',              // (Optional) Either 'light' or 'dark', set only if you have different favicons for light and dark mode
-		//   sizes: '32x32',              // (Optional) Size of the favicon, set only if you have favicons of different sizes
-		// }
-	],
+	favicon: [{ src: "/favicon/orangeboy.svg", sizes: "any" }],
 };
 
 export const navBarConfig: NavBarConfig = {
 	links: [
 		LinkPreset.Home,
-		LinkPreset.Archive,
+		LinkPreset.Articles,
+		LinkPreset.Activities,
 		LinkPreset.About,
 		LinkPreset.Friends,
 	],
@@ -68,7 +62,7 @@ export const licenseConfig: LicenseConfig = {
 };
 
 export const expressiveCodeConfig: ExpressiveCodeConfig = {
-	// Note: Some styles (such as background color) are being overridden, see the astro.config.mjs file.
+	// Note: Some styles (such as background color) are being overridden, see astro.config.ts.
 	// Please select a dark theme, as this blog theme currently only supports dark background color
 	theme: "github-dark",
 };

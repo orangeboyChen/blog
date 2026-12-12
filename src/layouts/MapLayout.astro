@@ -1,0 +1,50 @@
+---
+import Layout from "./Layout.astro";
+
+interface Props {
+	title: string;
+	description?: string;
+}
+
+const { title, description } = Astro.props;
+---
+
+<Layout title={title} description={description} showBanner={false} bodyClass="map-page">
+    <meta slot="head" name="theme-color" content="#f2f2ef" />
+    <div id="page-shell" class="map-page-shell">
+    <main id="swup-container" class="map-content"><slot /></main>
+    <div id="toc" class="hidden"></div>
+    </div>
+</Layout>
+
+<style lang="scss">
+    .map-page-shell { position: relative; width: 100%; height: 100svh; overflow: hidden; }
+    .map-content { width: 100%; height: 100svh; }
+    @media (max-width: 800px) {
+        .map-page-shell { position: relative; height: calc(100lvh + env(safe-area-inset-bottom) + 60px); overflow: hidden; }
+        .map-content { height: 100%; }
+    }
+</style>
+
+<style lang="scss" is:global>
+    @media (max-width: 800px) {
+        html:has(body.map-page) { overflow: hidden; background-color: var(--activity-stage-bg); }
+        body.map-page { height: calc(100lvh + env(safe-area-inset-bottom) + 60px); min-height: 0; overflow: hidden; overscroll-behavior: none; background-color: var(--activity-stage-bg); }
+    }
+    .map-content .maplibregl-ctrl-bottom-right { right: 1.25rem; bottom: var(--map-controls-bottom, 1.25rem); }
+    .map-content .maplibregl-ctrl-bottom-left { bottom: var(--map-controls-bottom, 1.25rem); }
+    .dark .map-content .maplibregl-ctrl-group { background: #293236; }
+    .dark .map-content .maplibregl-ctrl-group button { filter: invert(1); }
+    .dark .map-content .maplibregl-ctrl-attrib { color: #ced8d7; }
+    .dark .map-content .maplibregl-ctrl-attrib a { color: #ced8d7; }
+    @media (max-width: 800px) {
+        .map-content .maplibregl-ctrl-bottom-right { right: .75rem; transition: bottom 280ms cubic-bezier(.2, .8, .2, 1); }
+        .map-content .maplibregl-ctrl-bottom-left { transition: bottom 280ms cubic-bezier(.2, .8, .2, 1); }
+        .map-content .sheet-expanded .maplibregl-ctrl-bottom-right { display: none; }
+        .map-content .maplibregl-ctrl-attrib { max-width: calc(100vw - 5rem); background: transparent; color: #687578; font-size: .5rem; line-height: 1.1; opacity: .72; }
+        .map-content .maplibregl-ctrl-group button { width: clamp(28px, 8vw, 36px); height: clamp(28px, 8vw, 36px); }
+    }
+    @media (max-width: 800px) and (max-height: 580px) {
+        .map-content .maplibregl-ctrl-bottom-right .maplibregl-ctrl-group { display: none; }
+    }
+</style>

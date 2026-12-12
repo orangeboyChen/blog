@@ -1,0 +1,34 @@
+---
+import ArticlesNav from "@components/ArticlesNav.astro";
+import MainGridLayout from "@layouts/MainGridLayout.astro";
+import { getCategoryList } from "@utils/content-utils";
+
+const categories = await getCategoryList();
+---
+
+<MainGridLayout title="分类">
+	<ArticlesNav active="categories" />
+	<section class="taxonomy-card card-base" aria-labelledby="categories-title">
+		<h1 id="categories-title">分类</h1>
+		<div class="category-list">
+			{categories.map((category) => (
+				<a href={category.url}>
+					<strong>{category.name}</strong>
+					<span>{category.count} 篇文章</span>
+				</a>
+			))}
+		</div>
+	</section>
+</MainGridLayout>
+
+<style lang="scss">
+	.taxonomy-card { padding: 1.5rem; border-radius: var(--radius-large); }
+	h1 { margin: 0 0 1rem; font-size: 1.35rem; font-weight: 700; }
+	.category-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; }
+	.category-list a { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-width: 0; padding: 1rem; border-radius: .8rem; background: color-mix(in srgb, var(--primary) 7%, transparent); color: inherit; }
+	.category-list a:hover { background: color-mix(in srgb, var(--primary) 13%, transparent); }
+	.category-list strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.category-list span { flex: none; opacity: .55; font-size: .85rem; }
+	.category-list a:focus-visible { outline: 3px solid var(--primary); }
+	@media (max-width: 640px) { .taxonomy-card { padding: 1.1rem; } .category-list { grid-template-columns: 1fr; } }
+</style>

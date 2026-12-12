@@ -139,9 +139,7 @@ $: if (initialized && keywordMobile) {
 </script>
 
 <!-- search bar for desktop view -->
-<div id="search-bar" class="hidden lg:flex transition-all items-center h-11 mr-2 rounded-lg
-      bg-black/[0.04] hover:bg-black/[0.06] focus-within:bg-black/[0.06]
-      dark:bg-white/5 dark:hover:bg-white/10 dark:focus-within:bg-white/10
+<div id="search-bar" class="hidden lg:flex transition-all items-center rounded-lg
 ">
     <Icon icon="material-symbols:search" class="absolute text-[1.25rem] pointer-events-none ml-3 transition my-auto text-black/30 dark:text-white/30"></Icon>
     <input placeholder="{i18n(I18nKey.search)}" bind:value={keywordDesktop} on:focus={() => search(keywordDesktop, true)}
@@ -152,7 +150,7 @@ $: if (initialized && keywordMobile) {
 
 <!-- toggle btn for phone/tablet view -->
 <button on:click={togglePanel} aria-label="Search Panel" id="search-switch"
-        class="btn-plain scale-animation lg:!hidden rounded-lg w-11 h-11 active:scale-90">
+        class="lg:!hidden">
     <Icon icon="material-symbols:search" class="text-[1.25rem]"></Icon>
 </button>
 
@@ -187,7 +185,13 @@ shadow-2xl rounded-2xl p-2">
     {/each}
 </div>
 
-<style>
+<style lang="scss">
+  #search-bar, #search-switch { height: 3.5rem; border: 0; border-radius: .9rem; background: var(--nav-surface); box-shadow: 0 8px 30px var(--nav-shadow); color: var(--nav-text); }
+  #search-bar { margin: 0; }
+  #search-bar:hover, #search-bar:focus-within, #search-switch:hover { background: var(--nav-hover); }
+  #search-switch { display: flex; align-items: center; justify-content: center; width: 3.5rem; cursor: pointer; }
+  #search-switch:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+  @media (max-width: 800px) { #search-switch { width: 3rem; height: 3rem; border-radius: .8rem; } }
   input:focus {
     outline: 0;
   }
