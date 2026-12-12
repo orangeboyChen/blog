@@ -42,7 +42,7 @@ function onPointerMove(event: PointerEvent) {
 		0,
 		window.innerHeight - toolbarBottom - 12 - bottomGap,
 	);
-	const shortHeight = Math.min(350, expandedHeight);
+	const shortHeight = Math.min(350 + Math.max(0, -bottomGap), expandedHeight);
 	const minimum = mode === "expanded" ? shortHeight : startHeight;
 	const desired = startHeight + startY - event.clientY;
 	const resisted =
@@ -100,13 +100,13 @@ function onHandleClick() {
 </div>
 
 <style lang="scss">
-	.mobile-controls { flex: none; border-bottom: 1px solid #edf0ed; }
+	.mobile-controls { flex: none; border-bottom: 1px solid var(--activity-border); }
 	.sheet-grabber { display: grid; place-items: center; width: 100%; height: 1.15rem; padding: 0; border: 0; background: transparent; cursor: ns-resize; touch-action: none; }
-	.sheet-grabber span { width: 2.25rem; height: .25rem; border-radius: 1rem; background: #bec9c6; }
+	.sheet-grabber span { width: 2.25rem; height: .25rem; border-radius: 1rem; background: var(--activity-faint); }
 	.sheet-grabber:disabled { cursor: default; }
 	.sheet-tabs { display: flex; gap: .25rem; height: 2.55rem; padding: 0 .8rem; }
-	.sheet-tabs button { position: relative; border: 0; background: transparent; padding: 0 .8rem; color: #7c898c; font-size: .84rem; font-weight: 700; cursor: pointer; }
-	.sheet-tabs button.active { color: #263238; }
+	.sheet-tabs button { position: relative; border: 0; background: transparent; padding: 0 .8rem; color: var(--activity-muted); font-size: .84rem; font-weight: 700; cursor: pointer; }
+	.sheet-tabs button.active { color: var(--activity-text); }
 	.sheet-tabs button.active::after { position: absolute; right: .65rem; bottom: 0; left: .65rem; height: 2px; border-radius: 1rem; background: #c96643; content: ""; }
 	button:focus-visible { outline: 3px solid #6553b3; outline-offset: -2px; }
 </style>

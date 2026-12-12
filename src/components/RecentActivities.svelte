@@ -72,7 +72,7 @@ onMount(() => {
 			.filter(
 				(activity) => isTrackKind(activity.kind) && activity.route.length >= 2,
 			)
-			.slice(0, 3);
+			.slice(0, 4);
 		ready = true;
 	};
 	const refreshWhenVisible = () => {
@@ -91,13 +91,12 @@ onMount(() => {
 
 <section class="recent-activities card-base" aria-labelledby="recent-activities-title">
 	<div class="section-top">
-		<h2 id="recent-activities-title">最近的轨迹</h2>
-		<a class="section-link" href={url("/tracks/")}>查看轨迹</a>
+		<h2 id="recent-activities-title">活动</h2>
 	</div>
 	{#if ready && activities.length > 0}
 		<div class="activity-list">
 			{#each activities as activity (activity.id)}
-				<a class="activity-row" href={url(`/tracks/?activity=${encodeURIComponent(activity.id)}`)}>
+				<a class="activity-row" href={url(`/activities/?activity=${encodeURIComponent(activity.id)}`)}>
 					<RouteThumbnail id={activity.id} route={activity.route} kind={activity.kind} />
 					<span class="activity-copy">
 						<strong class="item-title">{activityName(activity)}</strong>
@@ -111,24 +110,26 @@ onMount(() => {
 			{/each}
 		</div>
 	{:else if ready}
-		<p class="empty">还没有可展示的轨迹。</p>
+		<p class="empty">还没有可展示的活动。</p>
 	{/if}
+	<a class="card-action" href={url("/activities/")}>查看活动</a>
 </section>
 
 <style lang="scss">
-	.recent-activities { --thumbnail-size: 3rem; height: 100%; padding: 1.5rem; border-radius: var(--radius-large); }
+	@use "../styles/activity-card" as sharedCard;
+	.recent-activities { @include sharedCard.shell; --thumbnail-size: 3rem; display: flex; flex-direction: column; height: 100%; }
 	.section-top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
-	h2 { margin: 0; font-size: 1.35rem; font-weight: 700; }
-	.section-link { color: var(--primary); font-weight: 700; white-space: nowrap; }
-	.activity-list { display: grid; gap: .2rem; margin-top: 1.2rem; }
-	.activity-row { display: flex; align-items: center; gap: .6rem; min-width: 0; padding: .35rem .45rem; border-radius: .8rem; color: inherit; }
-	.activity-row:hover { background: #f4f7f5; }
-	.activity-row:focus-visible, .section-link:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
-	.activity-copy { display: grid; min-width: 0; row-gap: .18rem; }
-	.item-title { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .88rem; font-weight: 700; line-height: 1.2rem; }
-	.activity-meta { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; min-height: 1rem; color: #718083; font-size: .69rem; line-height: 1rem; }
-	.meta-piece { display: inline-flex; align-items: center; gap: .24rem; white-space: nowrap; }
-	.meta-piece :global(svg) { flex: none; color: #899497; }
+	h2 { @include sharedCard.heading; }
+	.activity-list { @include sharedCard.list; flex: 1; align-content: start; margin-top: 1.2rem; }
+	.activity-row { @include sharedCard.row; }
+	.activity-row:hover { @include sharedCard.row-hover; }
+	.activity-row:focus-visible, .card-action:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+	.activity-copy { @include sharedCard.copy; }
+	.item-title { @include sharedCard.item-title; }
+	.activity-meta { @include sharedCard.metadata; flex-wrap: wrap; color: var(--deep-text); }
+	.meta-piece { @include sharedCard.metadata-piece; }
+	.meta-piece :global(svg) { flex: none; color: var(--activity-meta-icon); }
 	.empty { margin: 1.2rem .45rem 0; line-height: 1.7; }
-	@media (max-width: 480px) { .recent-activities { padding: 1.1rem; } }
+	.card-action { @include sharedCard.action; margin-top: 1rem; }
+	.card-action:hover { @include sharedCard.action-hover; }
 </style>

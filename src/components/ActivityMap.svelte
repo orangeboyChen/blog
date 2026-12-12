@@ -5,6 +5,7 @@ import * as maplibregl from "maplibre-gl";
 import { onMount, tick } from "svelte";
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
+import { DARK_MAP_STYLE, LIGHT_MAP_STYLE } from "../constants/map-styles";
 import {
 	type Activity,
 	type ActivityKind,
@@ -24,6 +25,7 @@ import {
 	type RegionCollection,
 } from "../utils/region-highlights";
 import ActivityGoalCards from "./ActivityGoalCards.svelte";
+import LightDarkSwitch from "./LightDarkSwitch.svelte";
 import MobileActivityDetail from "./MobileActivityDetail.svelte";
 import MobileSheetControls, {
 	type SheetMode,
@@ -327,6 +329,26 @@ function allHeatmapFill(segments: HeatmapSegment[]): string {
 }
 
 onMount(() => {
+	let darkMap = document.documentElement.classList.contains("dark");
+	const syncThemeColor = () => {
+		const meta = document.querySelector<HTMLMetaElement>(
+			'meta[name="theme-color"]',
+		);
+		if (meta) meta.content = darkMap ? "#171d20" : "#f2f2ef";
+	};
+	syncThemeColor();
+	const themeObserver = new MutationObserver(() => {
+		const nextDarkMap = document.documentElement.classList.contains("dark");
+		if (nextDarkMap === darkMap) return;
+		darkMap = nextDarkMap;
+		syncThemeColor();
+		finishSelectedAnimation?.();
+		map?.setStyle(darkMap ? DARK_MAP_STYLE : LIGHT_MAP_STYLE);
+	});
+	themeObserver.observe(document.documentElement, {
+		attributes: true,
+		attributeFilter: ["class"],
+	});
 	const finishAnimationOnMapInput = () => {
 		if (!selectedActivityId) return;
 		selectionZoomChanged = true;
@@ -362,7 +384,7 @@ onMount(() => {
 	maplibregl.setWorkerUrl(workerUrl);
 	map = new maplibregl.Map({
 		container: mapContainer,
-		style: "https://tiles.openfreemap.org/styles/positron",
+		style: darkMap ? DARK_MAP_STYLE : LIGHT_MAP_STYLE,
 		center: [113.95, 22.55],
 		zoom: 9,
 		attributionControl: false,
@@ -375,7 +397,11 @@ onMount(() => {
 		new maplibregl.NavigationControl({ showCompass: false }),
 		"bottom-right",
 	);
-	map.on("load", () => {
+	map.once("load", () => {
+		mapContainer.dataset.mapPainted = "";
+		document.dispatchEvent(new Event("activity-map-painted"));
+	});
+	map.on("style.load", () => {
 		map?.addSource("visited-regions", {
 			type: "geojson",
 			data: { type: "FeatureCollection", features: [] },
@@ -630,6 +656,30 @@ onMount(() => {
 				"circle-opacity": 0.001,
 			},
 		});
+		const focused = activities.find((item) => item.id === selectedActivityId);
+		preserveViewport = mapReady;
+		renderRoutes(filtered, cities);
+		preserveViewport = false;
+		if (focused) {
+			(map?.getSource("selected-route") as GeoJSONSource | undefined)?.setData({
+				type: "FeatureCollection",
+				features: [
+					{
+						type: "Feature",
+						properties: { kind: focused.kind },
+						geometry: { type: "LineString", coordinates: focused.route },
+					},
+				],
+			});
+			(
+				map?.getSource("selected-route-overview") as GeoJSONSource | undefined
+			)?.setData({
+				type: "Feature",
+				properties: { kind: focused.kind },
+				geometry: { type: "Point", coordinates: routeCenter(focused.route) },
+			});
+		}
+		if (mapReady) return;
 		map?.on("click", "city-hits", (event) => {
 			const city = cities.find(
 				(item) => item.name === event.features?.[0]?.properties?.name,
@@ -741,6 +791,7 @@ onMount(() => {
 		void restoreActivityFromUrl();
 	});
 	return () => {
+		themeObserver.disconnect();
 		if (sheetSettleFrame !== undefined) cancelAnimationFrame(sheetSettleFrame);
 		if (sheetFinishFrame !== undefined) cancelAnimationFrame(sheetFinishFrame);
 		stopAnimation();
@@ -1440,9 +1491,9 @@ function finishSheetDrag(mode: SheetMode | null) {
 </script>
 
 <div class={`activity-stage kind-${selectedKind}`} class:sheet-focused={mobileSheetMode === "focused"} class:sheet-expanded={mobileSheetMode === "expanded"} class:sheet-goals={mobileSheetTab === "goals"}>
-	<div bind:this={mapContainer} class="activity-map" aria-label="跑步、徒步和步行轨迹地图"></div>
+	<div bind:this={mapContainer} class="activity-map transition-swup-fade" aria-label="跑步、徒步和步行轨迹地图"></div>
 	<div class="activity-toolbar">
-		<SiteMenu currentPath="/tracks/" currentLabel="轨迹" />
+		<SiteMenu currentPath="/activities/" currentLabel="活动" />
 		<div class="activity-switch" role="group" aria-label="筛选活动类型">
 			<button class:active={selectedKind === "all"} aria-pressed={selectedKind === "all"} onclick={() => selectKind("all")}>全部</button>
 			<button class:active={selectedKind === "run"} aria-pressed={selectedKind === "run"} onclick={() => selectKind("run")}>跑步</button>
@@ -1450,6 +1501,7 @@ function finishSheetDrag(mode: SheetMode | null) {
 			<button class:active={selectedKind === "walk"} aria-pressed={selectedKind === "walk"} onclick={() => selectKind("walk")}>步行</button>
 			<button class:active={selectedKind === "other"} aria-pressed={selectedKind === "other"} onclick={() => selectKind("other")}>其他运动</button>
 		</div>
+		<LightDarkSwitch />
 	</div>
 
 	{#snippet activityRow(activity: Activity)}
@@ -1472,7 +1524,7 @@ function finishSheetDrag(mode: SheetMode | null) {
 		</div>
 	{/snippet}
 
-	<aside bind:this={activityPanel} class:sheet-expanded={mobileSheetMode === "expanded"} class:sheet-focused={mobileSheetMode === "focused"} class:sheet-goals={mobileSheetTab === "goals"} class:sheet-day-filtered={selectedDay !== null} class:sheet-dragging={sheetDragging} class="activity-panel" aria-label="轨迹详情" style:height={sheetDragHeight === null ? undefined : `${sheetDragHeight}px`} ontouchstart={onSheetTouchStart} ontouchend={onSheetTouchEnd} onwheel={onSheetWheel}>
+	<aside bind:this={activityPanel} class:sheet-expanded={mobileSheetMode === "expanded"} class:sheet-focused={mobileSheetMode === "focused"} class:sheet-goals={mobileSheetTab === "goals"} class:sheet-day-filtered={selectedDay !== null} class:sheet-dragging={sheetDragging} class="activity-panel transition-swup-fade" aria-label="轨迹详情" style:height={sheetDragHeight === null ? undefined : `${sheetDragHeight}px`} ontouchstart={onSheetTouchStart} ontouchend={onSheetTouchEnd} onwheel={onSheetWheel}>
 		<div class="mobile-sheet-top"><MobileSheetControls mode={mobileSheetMode} activeTab={mobileSheetTab} showGoals={selectedKind === "all" || selectedKind === "run"} showData={selectedKind === "run"} goalLabel={selectedKind === "run" ? "跑量" : "目标"} onModeChange={changeMobileSheetMode} onTabChange={changeMobileSheetTab} onDragHeight={updateSheetDragHeight} onDragEnd={finishSheetDrag} /></div>
 		{#if focusedActivity}<div class="focused-activity"><MobileActivityDetail activity={focusedActivity} title={activityNames.get(focusedActivity.id) ?? focusedActivity.title} dateLabel={formatCardDate(focusedActivity.date)} pace={formatPace(focusedActivity)} onBack={returnToMobileActivities} /></div>{/if}
 		{#if selectedKind === "all" || selectedKind === "run"}<div class="goal-content" class:mobile-hidden={mobileSheetTab === "activities" || mobileSheetMode === "focused"}><ActivityGoalCards activities={activities} kind={selectedKind} mobileSection={mobileSheetTab === "data" ? "data" : "goals"} onSelectActivity={selectBestEffortActivity} /></div>{/if}
@@ -1523,7 +1575,8 @@ function finishSheetDrag(mode: SheetMode | null) {
 </div>
 
 <style lang="scss">
-	.activity-stage { position: relative; width: 100%; height: 100svh; overflow: hidden; background: #f2f2ef; color: #1f2b31; }
+	@use "../styles/activity-card" as sharedCard;
+	.activity-stage { position: relative; width: 100%; height: 100svh; overflow: hidden; background: var(--activity-stage-bg); color: var(--activity-text); }
 	.activity-stage.kind-run { --heat-1: #f6e3d1; --heat-2: #efc7a2; --heat-3: #e7aa7c; --heat-4: #d98c58; }
 	.activity-stage.kind-hike { --heat-1: #cbe9dc; --heat-2: #91cbb4; --heat-3: #5da88d; --heat-4: #2d8068; }
 	.activity-stage.kind-walk { --heat-1: #ddd6ee; --heat-2: #bdb0dc; --heat-3: #9985c6; --heat-4: #735ca7; }
@@ -1531,38 +1584,42 @@ function finishSheetDrag(mode: SheetMode | null) {
 	.mobile-sheet-top, .focused-activity { display: none; }
 	.activity-map { position: absolute; inset: 0; }
 	.activity-toolbar { position: absolute; z-index: 20; top: 1rem; left: 1rem; display: flex; align-items: start; gap: .75rem; }
-	.activity-switch { min-height: 3.5rem; border-radius: .9rem; background: rgba(255, 255, 255, .96); box-shadow: 0 8px 30px #26303620; }
+	.activity-switch { min-height: 3.5rem; border-radius: .9rem; background: var(--nav-surface); box-shadow: 0 8px 30px var(--nav-shadow); }
 	.activity-switch { display: flex; gap: .25rem; align-items: center; padding: .35rem; white-space: nowrap; }
-	.activity-switch button, .year-selector button { border: 0; border-radius: .58rem; background: transparent; padding: .55rem .8rem; color: #344347; cursor: pointer; font-weight: 600; transition: background-color 180ms ease, color 180ms ease; }
-	.activity-switch button.active, .year-selector button.active { background: #24323b; color: white; }
+	.activity-switch button, .year-selector button { border: 0; border-radius: .58rem; background: transparent; padding: .55rem .8rem; color: var(--nav-text); cursor: pointer; font-weight: 600; transition: background-color 180ms ease, color 180ms ease; }
+	.activity-switch button.active, .year-selector button.active { background: var(--nav-selected-bg); color: var(--nav-selected-text); }
 	.kind-run .activity-switch button.active { background: rgba(231, 152, 104, .24); color: #b95d36; }
 	.kind-hike .activity-switch button.active { background: rgba(101, 173, 142, .24); color: #277a61; }
 	.kind-walk .activity-switch button.active { background: rgba(163, 149, 208, .24); color: #7159a4; }
 	.kind-other .activity-switch button.active { background: rgba(107, 158, 199, .24); color: #386f99; }
-	.activity-switch button:hover:not(.active), .year-selector button:hover:not(.active) { background: #ecf0ef; }
+	.activity-switch button:hover:not(.active), .year-selector button:hover:not(.active) { background: var(--nav-hover); }
+	:global(.dark) .kind-run .activity-switch button.active { color: #f1a17b; }
+	:global(.dark) .kind-hike .activity-switch button.active { color: #87c8ab; }
+	:global(.dark) .kind-walk .activity-switch button.active { color: #b7a6e5; }
+	:global(.dark) .kind-other .activity-switch button.active { color: #a3c9e6; }
 	.activity-panel { --panel-width: min(40rem, calc(100vw - 2rem)); --thumbnail-size: 3rem; position: absolute; top: 5.5rem; left: 1rem; display: flex; flex-direction: column; gap: .75rem; width: var(--panel-width); height: min(48rem, calc(100svh - 6.75rem)); }
-	.activity-card { border-radius: 1rem; background: rgba(255, 255, 255, .96); }
-	.activity-card { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: hidden; padding: 1rem 1.05rem 0 1.1rem; }
+	.activity-card { border-radius: 1rem; background: var(--activity-surface); }
+	.activity-card { @include sharedCard.shell; display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: hidden; padding-bottom: 0; }
 	.activity-card.day-filtered { flex: none; }
 	.activity-card.day-filtered .activity-section { flex: none; }
 	.panel-intro { display: flex; align-items: baseline; gap: .7rem; }
-	.panel-intro h1 { margin: 0; font-size: 1.18rem; letter-spacing: -.03em; line-height: 1.4; }
-	.panel-intro p { margin: 0; color: #778487; font-size: .78rem; }
+	.panel-intro h1 { @include sharedCard.heading; }
+	.panel-intro p { margin: 0; color: var(--activity-muted); font-size: .78rem; }
 	.heatmap-section { min-height: 0; margin-top: .75rem; }
-	.heatmap-heading { display: flex; align-items: center; justify-content: space-between; gap: .65rem; margin-right: -1.05rem; margin-bottom: .45rem; }
+	.heatmap-heading { display: flex; align-items: center; justify-content: space-between; gap: .65rem; margin-right: -1.1rem; margin-bottom: .45rem; }
 	.heatmap-heading h2 { margin: 0; white-space: nowrap; }
 	.year-selector { display: flex; align-items: center; gap: .2rem; max-width: 72%; min-width: 0; }
-	.year-selector button { flex: none; padding: .32rem .55rem; border: 1px solid #e5eae8; font-size: .78rem; }
+	.year-selector button { flex: none; padding: .32rem .55rem; border: 1px solid var(--activity-border); font-size: .78rem; }
 	.year-scroll { display: flex; gap: .2rem; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 	.year-scroll::-webkit-scrollbar { height: 0; }
-	h2 { margin: 0 0 .4rem; color: #839093; font-size: .78rem; font-weight: 700; }
+	h2 { margin: 0 0 .4rem; color: var(--activity-faint); font-size: .78rem; font-weight: 700; }
 	.heatmap-scroll { width: 100%; overflow-y: hidden; overflow-x: hidden; scrollbar-width: none; }
 	.heatmap-scroll::-webkit-scrollbar { width: 0; }
 	.heatmap-calendar { width: 100%; }
-	.heatmap-months { position: relative; height: 1rem; color: #839093; font-size: .62rem; }
+	.heatmap-months { position: relative; height: 1rem; color: var(--activity-faint); font-size: .62rem; }
 	.heatmap-months span { position: absolute; top: 0; white-space: nowrap; }
 	.heatmap-days { display: grid; box-sizing: border-box; isolation: isolate; grid-template-rows: repeat(7, 10px); grid-auto-flow: column; grid-auto-columns: minmax(10px, 1fr); gap: 1px; padding: 4px; }
-	.heatmap-day { width: 100%; height: 10px; border-radius: 2px; background: #e9eeeb; transition: opacity 260ms ease, transform 260ms ease; }
+	.heatmap-day { width: 100%; height: 10px; border-radius: 2px; background: var(--activity-empty); transition: opacity 260ms ease, transform 260ms ease; }
 	.heatmap-day.empty { background: transparent; }
 	.heatmap-day.level-1 { background: var(--heat-1, #f0d2b4); }
 	.heatmap-day.level-2 { background: var(--heat-2, #edb27e); }
@@ -1570,58 +1627,62 @@ function finishSheetDrag(mode: SheetMode | null) {
 	.heatmap-day.level-4 { background: var(--heat-4, #b95738); }
 	button.heatmap-day { position: relative; border: 0; padding: 0; cursor: pointer; }
 	.heatmap-days.day-selected button.heatmap-day:not(.selected) { opacity: .45; }
-	button.heatmap-day.selected { z-index: 2; outline: 2px solid #263238; outline-offset: 1px; transform: scale(1.06); }
-	.heatmap-legend { display: flex; justify-content: flex-end; gap: .65rem; margin-top: .45rem; color: #778487; font-size: .66rem; }
+	button.heatmap-day.selected { z-index: 2; outline: 2px solid var(--activity-text); outline-offset: 1px; transform: scale(1.06); }
+	.heatmap-legend { display: flex; justify-content: flex-end; gap: .65rem; margin-top: .45rem; color: var(--activity-muted); font-size: .66rem; }
 	.heatmap-legend span { display: inline-flex; align-items: center; gap: .22rem; white-space: nowrap; }
 	.heatmap-legend i { display: inline-block; width: .55rem; height: .55rem; border-radius: 2px; }
 	.heatmap-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin-top: .75rem; }
 	.heatmap-summary.without-distance { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 	.heatmap-summary > div { display: flex; align-items: center; gap: .4rem; min-width: 0; }
-	.heatmap-summary :global(svg) { flex: none; color: #899497; }
+	.heatmap-summary :global(svg) { flex: none; color: var(--activity-faint); }
 	.heatmap-summary span { display: grid; gap: .1rem; min-width: 0; }
-	.heatmap-summary small { color: #879396; font-size: .7rem; }
-	.heatmap-summary strong { overflow: hidden; color: #2a3539; font-size: .84rem; text-overflow: ellipsis; white-space: nowrap; }
+	.heatmap-summary small { color: var(--activity-faint); font-size: .7rem; }
+	.heatmap-summary strong { overflow: hidden; color: var(--activity-text); font-size: .84rem; text-overflow: ellipsis; white-space: nowrap; }
 	.activity-section { display: flex; flex: 1; flex-direction: column; min-height: 0; margin-top: .9rem; }
 	.activity-heading { display: flex; align-items: center; gap: .5rem; }
-	.activity-items { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: .2rem .35rem; min-height: 0; margin-inline: -.45rem; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-color: #c4cfca transparent; scrollbar-width: thin; }
+	.activity-items { @include sharedCard.list; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; column-gap: .35rem; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-color: var(--activity-scrollbar) transparent; scrollbar-width: thin; }
 	.activity-items::-webkit-scrollbar { width: 6px; }
-	.activity-items::-webkit-scrollbar-thumb { border-radius: 1rem; background: #c4cfca; }
-	.activity-item { display: flex; align-items: center; min-width: 0; gap: .6rem; padding: .35rem .45rem; border: 0; border-radius: .8rem; background: transparent; text-align: left; color: inherit; cursor: pointer; transition: background-color 160ms ease; }
-	.activity-item:hover { background: #f4f7f5; }
-	.activity-item.selected { background: #fff0e8; }
+	.activity-items::-webkit-scrollbar-thumb { border-radius: 1rem; background: var(--activity-scrollbar); }
+	.activity-item { @include sharedCard.row; cursor: pointer; }
+	.activity-item:hover { @include sharedCard.row-hover; }
+	.activity-item.selected { background: var(--activity-selected); }
 	.other-item { cursor: default; }
 	.other-item:hover { background: transparent; }
-	.other-symbol { display: grid; place-items: center; width: var(--thumbnail-size, 3rem); height: var(--thumbnail-size, 3rem); flex: none; border-radius: .72rem; background: #eaf0f5; color: #5d87a8; }
+	.other-symbol { display: grid; place-items: center; width: var(--thumbnail-size, 3rem); height: var(--thumbnail-size, 3rem); flex: none; border-radius: .72rem; background: var(--activity-other); color: #5d87a8; }
 	:global(.activity-popup .maplibregl-popup-content) { border-radius: .7rem; padding: .65rem .8rem; box-shadow: 0 8px 24px #26303630; }
+	:global(.dark .activity-popup .maplibregl-popup-content) { background: var(--activity-surface-solid); color: var(--activity-text); }
+	:global(.dark .activity-popup.maplibregl-popup-anchor-bottom .maplibregl-popup-tip) { border-top-color: var(--activity-surface-solid); }
+	:global(.dark .activity-popup.maplibregl-popup-anchor-left .maplibregl-popup-tip) { border-right-color: var(--activity-surface-solid); }
+	:global(.dark .activity-popup.maplibregl-popup-anchor-right .maplibregl-popup-tip) { border-left-color: var(--activity-surface-solid); }
 	:global(.selected-route-popup) { display: grid; gap: .2rem; font-size: .8rem; }
-	:global(.selected-route-popup span) { color: #667579; font-size: .72rem; }
+	:global(.selected-route-popup span) { color: var(--activity-muted); font-size: .72rem; }
 	:global(.selected-route-popup .popup-weather) { display: flex; align-items: center; gap: .7rem; }
 	:global(.selected-route-popup .popup-weather-piece) { display: inline-flex; align-items: center; gap: .18rem; white-space: nowrap; }
-	:global(.selected-route-popup .popup-weather-piece svg) { flex: none; color: #8b9699; }
+	:global(.selected-route-popup .popup-weather-piece svg) { flex: none; color: var(--activity-faint); }
 	:global(.activity-km-marker) { --km-color: #c96643; display: grid; place-items: center; width: 1.4rem; height: 1.4rem; border: 2px solid #fff; border-radius: 50%; background: var(--km-color); box-shadow: 0 2px 7px #26303640; color: #fff; font-size: .68rem; font-weight: 800; line-height: 1; pointer-events: none; }
 	:global(.activity-km-marker.hike) { --km-color: #388f77; }
 	:global(.activity-km-marker.walk) { --km-color: #8069c2; }
 	:global(.activity-endpoint-marker) { display: grid; place-items: center; width: 1.6rem; height: 1.6rem; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 2px 8px #26303650; color: #fff; font-size: .75rem; font-weight: 800; line-height: 1; pointer-events: none; }
 	:global(.activity-endpoint-marker.start) { background: #388f77; }
 	:global(.activity-endpoint-marker.finish) { background: #c96643; }
-	.activity-copy { display: grid; min-width: 0; row-gap: .18rem; }
-	.item-title { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .88rem; font-weight: 700; line-height: 1.2rem; }
-	.activity-meta { display: flex; align-items: center; gap: .4rem; min-height: 1rem; color: #718083; font-size: .69rem; line-height: 1rem; }
-	.meta-piece { display: inline-flex; align-items: center; gap: .24rem; line-height: inherit; white-space: nowrap; }
-	.meta-piece :global(svg) { display: block; flex: none; color: #8b9699; }
-	.empty { color: #778487; font-size: .88rem; line-height: 1.65; }
+	.activity-copy { @include sharedCard.copy; }
+	.item-title { @include sharedCard.item-title; }
+	.activity-meta { @include sharedCard.metadata; }
+	.meta-piece { @include sharedCard.metadata-piece; }
+	.meta-piece :global(svg) { display: block; flex: none; color: var(--activity-meta-icon); }
+	.empty { color: var(--activity-muted); font-size: .88rem; line-height: 1.65; }
 	button:focus-visible { outline: 3px solid #6553b3; outline-offset: 2px; }
 	@media (max-width: 800px) {
-		.activity-stage { --sheet-expanded-top: calc(20px + env(safe-area-inset-top) + 3rem + .75rem); --sheet-available-height: max(0px, calc(100dvh - var(--sheet-expanded-top))); --sheet-short-height: min(350px, var(--sheet-available-height)); --sheet-detail-height: min(calc(240px + env(safe-area-inset-bottom)), var(--sheet-available-height)); --map-controls-bottom: calc(var(--sheet-short-height) + .8rem); height: 100dvh; }
-		.activity-map { top: 0; }
-		.activity-stage.sheet-focused { --map-controls-bottom: calc(var(--sheet-detail-height) + .8rem); }
-		.activity-stage.sheet-expanded { --map-controls-bottom: calc(var(--sheet-available-height) + .8rem); }
-		.activity-toolbar { top: calc(20px + env(safe-area-inset-top)); left: calc(.75rem + env(safe-area-inset-left)); right: calc(.75rem + env(safe-area-inset-right)); gap: .4rem; }
+		.activity-stage { --browser-bar-extent: max(0px, calc(100lvh - 100dvh + env(safe-area-inset-bottom) + 60px)); --sheet-expanded-top: calc(20px + env(safe-area-inset-top) + 3rem + .75rem); --sheet-available-height: max(0px, calc(100dvh - var(--sheet-expanded-top))); --sheet-expanded-height: calc(var(--sheet-available-height) + var(--browser-bar-extent)); --sheet-short-height: calc(min(350px, var(--sheet-available-height)) + var(--browser-bar-extent)); --sheet-detail-height: calc(min(calc(240px + env(safe-area-inset-bottom)), var(--sheet-available-height)) + var(--browser-bar-extent)); --map-controls-bottom: calc(var(--sheet-short-height) - var(--browser-bar-extent) + .8rem); height: calc(100lvh + env(safe-area-inset-bottom) + 60px); }
+		.activity-map { position: fixed; top: 0; height: 100dvh; }
+		.activity-stage.sheet-focused { --map-controls-bottom: calc(var(--sheet-detail-height) - var(--browser-bar-extent) + .8rem); }
+		.activity-stage.sheet-expanded { --map-controls-bottom: calc(var(--sheet-expanded-height) - var(--browser-bar-extent) + .8rem); }
+		.activity-toolbar { position: fixed; top: calc(20px + env(safe-area-inset-top)); left: calc(.75rem + env(safe-area-inset-left)); right: calc(.75rem + env(safe-area-inset-right)); gap: .4rem; }
 		.activity-switch { min-height: 3rem; border-radius: .8rem; flex: 0 1 auto; width: max-content; max-width: min(14.5rem, calc(100vw - 9.5rem)); min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; touch-action: pan-x; scrollbar-width: none; }
 		.activity-switch::-webkit-scrollbar { height: 0; }
 		.activity-switch button { flex: 0 0 auto; min-width: 3.35rem; padding: .55rem .55rem; font-size: clamp(.75rem, 3.4vw, .86rem); }
-		.activity-panel { --panel-width: 100%; --thumbnail-size: 2.65rem; top: auto; right: 0; bottom: 0; left: 0; width: 100%; height: var(--sheet-short-height); max-height: var(--sheet-available-height); gap: 0; overflow: hidden; border-radius: 1.1rem 1.1rem 0 0; background: rgba(255, 255, 255, .97); padding: 0; transition: height 280ms cubic-bezier(.2, .8, .2, 1); }
-		.activity-panel.sheet-expanded { height: var(--sheet-available-height); }
+		.activity-panel { --panel-width: 100%; --thumbnail-size: 2.65rem; top: auto; right: 0; bottom: 0; left: 0; width: 100%; height: var(--sheet-short-height); max-height: var(--sheet-expanded-height); gap: 0; overflow: hidden; border-radius: 1.1rem 1.1rem 0 0; background: var(--activity-surface); padding: 0; transition: height 280ms cubic-bezier(.2, .8, .2, 1), opacity var(--page-fade-duration) ease; }
+		.activity-panel.sheet-expanded { height: var(--sheet-expanded-height); }
 		.activity-panel.sheet-focused { height: var(--sheet-detail-height); min-height: 0; }
 		.activity-panel.sheet-dragging { transition: none; }
 		.mobile-sheet-top { display: block; flex: none; }
@@ -1629,14 +1690,14 @@ function finishSheetDrag(mode: SheetMode | null) {
 		.activity-panel .mobile-hidden { display: none; }
 		.activity-panel.sheet-focused .focused-activity { display: flex; flex: 1; min-height: 0; }
 		.activity-panel.sheet-focused .activity-card { display: none; }
-		.goal-content { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-color: #c4cfca transparent; scrollbar-width: thin; }
+		.goal-content { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; padding-bottom: var(--browser-bar-extent); scrollbar-color: var(--activity-scrollbar) transparent; scrollbar-width: thin; }
 		.goal-content::-webkit-scrollbar { width: 5px; }
-		.goal-content::-webkit-scrollbar-thumb { border-radius: 1rem; background: #c4cfca; }
+		.goal-content::-webkit-scrollbar-thumb { border-radius: 1rem; background: var(--activity-scrollbar); }
 		.activity-card { border-radius: 0; background: transparent; }
-		.activity-card { padding: .55rem .8rem env(safe-area-inset-bottom); overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-color: #c4cfca transparent; scrollbar-width: thin; }
+		.activity-card { padding: .55rem .8rem calc(env(safe-area-inset-bottom) + var(--browser-bar-extent)); overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-color: var(--activity-scrollbar) transparent; scrollbar-width: thin; }
 		.heatmap-heading { margin-right: -.8rem; }
 		.activity-card::-webkit-scrollbar { width: 5px; }
-		.activity-card::-webkit-scrollbar-thumb { border-radius: 1rem; background: #c4cfca; }
+		.activity-card::-webkit-scrollbar-thumb { border-radius: 1rem; background: var(--activity-scrollbar); }
 		.activity-card.day-filtered { flex: 1; min-height: 0; }
 		.panel-intro { display: none; }
 		.heatmap-section { flex: none; min-height: auto; margin-top: 0; }

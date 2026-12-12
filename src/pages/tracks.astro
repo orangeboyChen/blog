@@ -1,8 +1,23 @@
 ---
-import ActivityMap from "@components/ActivityMap.svelte";
-import MapLayout from "@layouts/MapLayout.astro";
+import { url } from "@utils/url-utils";
+
+const destination = url("/activities/");
 ---
 
-<MapLayout title="轨迹" description="orangeboy 的跑步与徒步记录">
-    <ActivityMap client:load />
-</MapLayout>
+<!doctype html>
+<html lang="zh-CN" data-destination={destination}>
+    <head>
+        <meta charset="utf-8" />
+        <meta http-equiv="refresh" content={`0;url=${destination}`} />
+        <title>活动页面已迁移</title>
+    </head>
+    <body>
+        <a href={destination}>前往活动页面</a>
+        <script>
+            const destination = document.documentElement.dataset.destination;
+            if (destination) {
+                window.location.replace(`${destination}${window.location.search}${window.location.hash}`);
+            }
+        </script>
+    </body>
+</html>

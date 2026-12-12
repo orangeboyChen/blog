@@ -37,20 +37,20 @@ $: hasWeather =
 </section>
 
 <style lang="scss">
-	.mobile-activity-detail { display: flex; flex: 1; flex-direction: column; gap: .6rem; min-width: 0; min-height: 0; padding: .9rem 1rem max(1rem, calc(env(safe-area-inset-bottom) + .7rem)); }
-	.detail-content { display: flex; flex: 1; flex-direction: column; gap: .6rem; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-color: #c4cfca transparent; scrollbar-width: thin; }
+	.mobile-activity-detail { display: flex; flex: 1; flex-direction: column; gap: .6rem; min-width: 0; min-height: 0; padding: .9rem 1rem max(1rem, calc(env(safe-area-inset-bottom) + var(--browser-bar-extent, 0px) + .7rem)); }
+	.detail-content { display: flex; flex: 1; flex-direction: column; gap: .6rem; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-color: var(--activity-scrollbar) transparent; scrollbar-width: thin; }
 	.detail-content::-webkit-scrollbar { width: 5px; }
-	.detail-content::-webkit-scrollbar-thumb { border-radius: 1rem; background: #c4cfca; }
+	.detail-content::-webkit-scrollbar-thumb { border-radius: 1rem; background: var(--activity-scrollbar); }
 	.detail-heading { display: grid; flex: none; gap: .16rem; }
-	.detail-heading > span { color: #809093; font-size: .7rem; }
-	h2 { margin: 0; overflow: hidden; color: #263238; font-size: 1rem; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
-	.detail-stats { display: grid; flex: none; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; padding: .55rem .65rem; border-radius: .7rem; background: #f4f6f4; }
+	.detail-heading > span { color: var(--activity-faint); font-size: .7rem; }
+	h2 { margin: 0; overflow: hidden; color: var(--activity-text); font-size: 1rem; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+	.detail-stats { display: grid; flex: none; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; padding: .55rem .65rem; border-radius: .7rem; background: var(--activity-soft); }
 	.detail-stats div { display: grid; gap: .1rem; }
-	.detail-stats small { color: #7b898b; font-size: .68rem; }
-	.detail-stats strong { color: #263238; font-size: .9rem; white-space: nowrap; }
+	.detail-stats small { color: var(--activity-faint); font-size: .68rem; }
+	.detail-stats strong { color: var(--activity-text); font-size: .9rem; white-space: nowrap; }
 	.detail-stats strong span { font-size: .7rem; font-weight: 500; }
-	.detail-weather { display: flex; flex: none; align-items: center; gap: .8rem; color: #718083; font-size: .75rem; }
+	.detail-weather { display: flex; flex: none; align-items: center; gap: .8rem; color: var(--activity-muted); font-size: .75rem; }
 	.detail-weather span { display: inline-flex; align-items: center; gap: .15rem; }
-	.detail-back { display: flex; flex: none; align-items: center; justify-content: center; gap: .35rem; width: 100%; min-height: 2.4rem; border: 0; border-radius: .7rem; background: #edf0ee; color: #344347; font-size: .8rem; font-weight: 700; cursor: pointer; }
+	.detail-back { display: flex; flex: none; align-items: center; justify-content: center; gap: .35rem; width: 100%; min-height: 2.4rem; border: 0; border-radius: .7rem; background: var(--activity-soft); color: var(--activity-text); font-size: .8rem; font-weight: 700; cursor: pointer; }
 	.detail-back:focus-visible { outline: 3px solid #6553b3; outline-offset: 2px; }
 </style>

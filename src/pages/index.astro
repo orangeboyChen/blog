@@ -4,9 +4,11 @@ import RecentActivities from "@components/RecentActivities.svelte";
 import MainGridLayout from "@layouts/MainGridLayout.astro";
 import { getSortedPosts } from "@utils/content-utils";
 import { getPostUrlByEntry, url } from "@utils/url-utils";
+import { Icon } from "astro-icon/components";
 import { profileConfig } from "@/config";
 
 const posts = (await getSortedPosts()).slice(0, 4);
+const githubLink = profileConfig.links.find((link) => link.name === "GitHub");
 const dateFormatter = new Intl.DateTimeFormat("zh-CN", {
 	year: "numeric",
 	month: "long",
@@ -14,7 +16,7 @@ const dateFormatter = new Intl.DateTimeFormat("zh-CN", {
 });
 ---
 
-<MainGridLayout title="主页" description="orangeboy 的文章与行走记录" showSidebar={false} fullScreenBackground={true}>
+<MainGridLayout title="主页" description="orangeboy 的文章与行走记录" fullScreenBackground={true}>
     <div class="home-stack">
         <section class="home-intro card-base" aria-labelledby="home-title">
             <div class="intro-avatar">
@@ -25,22 +27,18 @@ const dateFormatter = new Intl.DateTimeFormat("zh-CN", {
                 <h1 id="home-title">{profileConfig.name}<span class="intro-period">.</span></h1>
                 <p class="intro-description">一名客户端开发者。这里收着写过的代码、走过的路，还有一些正在发生的生活。</p>
                 <div class="intro-actions">
-                    <a href={url("/about/")} class="intro-primary">更多关于我</a>
-                    <a href={url("/articles/")} class="intro-secondary">读我的文章</a>
+                    {githubLink && <a class="intro-link intro-github" href={githubLink.url} target="_blank" rel="me noopener noreferrer"><Icon name={githubLink.icon} aria-hidden="true" />GitHub</a>}
+                    <a class="intro-link intro-about" href={url("/about/")}>关于我</a>
                 </div>
             </div>
         </section>
 
+        <div class="home-updates-reveal">
         <div class="home-updates">
             <RecentActivities client:load />
 
             <section class="home-posts card-base" aria-labelledby="home-posts-title">
-            <div class="section-heading">
-                <div>
-                    <h2 id="home-posts-title">最近的文章</h2>
-                </div>
-                <a href={url("/articles/")}>全部文章</a>
-            </div>
+            <h2 id="home-posts-title">文章</h2>
             <div class="post-list">
                 {posts.map((post) => (
                     <a class="post-row" href={getPostUrlByEntry(post.data)}>
@@ -50,37 +48,63 @@ const dateFormatter = new Intl.DateTimeFormat("zh-CN", {
                     </a>
                 ))}
             </div>
+            <a class="card-action" href={url("/articles/")}>查看文章</a>
             </section>
+        </div>
         </div>
     </div>
 </MainGridLayout>
 
 <style lang="scss">
-    .home-stack { display: grid; gap: 1rem; margin-bottom: 1rem; }
-    .home-intro { min-height: 20rem; border-radius: var(--radius-large); padding: clamp(1.5rem, 4vw, 2.6rem); display: grid; grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr); align-items: center; gap: clamp(1.5rem, 5vw, 4rem); }
+    @use "../styles/activity-card" as sharedCard;
+    .home-stack { display: grid; grid-template-rows: max-content minmax(0, 0fr); row-gap: 0; animation: home-stack-open 680ms cubic-bezier(.22, 1, .36, 1) 620ms both; }
+    .home-updates-reveal { min-height: 0; overflow: hidden; animation: home-updates-appear 540ms ease 760ms backwards; }
+    @keyframes home-stack-open { to { grid-template-rows: max-content minmax(0, 1fr); row-gap: 1rem; } }
+    @keyframes home-updates-appear { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes home-intro-appear { from { opacity: 0; transform: translateY(1.25rem); } to { opacity: 1; transform: translateY(0); } }
+    .home-intro { align-self: start; min-height: 15rem; border-radius: var(--radius-large); padding: clamp(1.5rem, 3vw, 2rem); display: grid; grid-template-columns: minmax(9rem, 12rem) minmax(0, 1fr); align-items: center; gap: clamp(1.5rem, 4vw, 3rem); animation: home-intro-appear 560ms cubic-bezier(.22, 1, .36, 1) backwards; }
     .intro-avatar { display: block; width: 100%; aspect-ratio: 1; overflow: hidden; border-radius: 1rem; }
     .intro-avatar :global(.intro-avatar-image) { width: 100%; height: 100%; }
     .intro-copy { max-width: 42rem; }
-    .intro-lead { margin: 0; color: var(--primary); font-weight: 700; font-size: .95rem; }
-    h1 { margin: .1rem 0 .9rem; line-height: 1.1; font-size: clamp(2.6rem, 6vw, 4.7rem); font-weight: 700; letter-spacing: -.06em; }
+    .intro-lead { margin: 0 0 .15rem; color: var(--primary); font-size: .95rem; font-weight: 700; }
+    h1 { margin: 0 0 .65rem; line-height: 1.1; font-size: clamp(2.6rem, 6vw, 4.2rem); font-weight: 700; letter-spacing: -.06em; }
     .intro-period { color: var(--primary); }
     .intro-description { max-width: 31rem; line-height: 1.8; font-size: 1.04rem; color: inherit; opacity: .76; }
-    .intro-actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.8rem; }
-    .intro-actions a { padding: .7rem 1.05rem; border-radius: .7rem; font-weight: 700; }
-    .intro-primary { background: var(--primary); color: white; }
-    .intro-secondary { background: color-mix(in srgb, var(--primary) 12%, transparent); color: var(--primary); }
-    .intro-actions a:focus-visible, .post-row:focus-visible, .section-heading a:focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; }
+    .intro-actions { display: flex; flex-wrap: wrap; gap: .7rem; margin-top: 1.25rem; }
+    .intro-link { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 2.7rem; padding: .6rem .95rem; border-radius: .7rem; font-size: .9rem; font-weight: 700; transition: background-color 160ms ease, transform 160ms ease; }
+    .intro-link:hover { transform: translateY(-2px); }
+    .intro-link :global(svg) { width: 1.1rem; height: 1.1rem; }
+    .intro-github { background: #18181b; color: #fff; }
+    .intro-github:hover { background: #303036; }
+    .intro-about { background: color-mix(in srgb, currentColor 9%, transparent); color: inherit; }
+    .intro-about:hover { background: color-mix(in srgb, currentColor 16%, transparent); }
+    .intro-link:focus-visible, .post-row:focus-visible, .card-action:focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; }
     .home-updates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: 1rem; }
-    .home-posts { height: 100%; padding: 1.5rem; border-radius: var(--radius-large); }
-    .section-heading { display: flex; align-items: start; justify-content: space-between; gap: 1rem; }
-    h2 { margin: 0; font-size: 1.35rem; font-weight: 700; }
-    .section-heading a { color: var(--primary); font-weight: 700; white-space: nowrap; }
-    .post-list { margin-top: 1.2rem; }
-    .post-row { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr) 1.2rem; align-items: center; gap: 1rem; padding: 1rem .25rem; border-top: 1px solid color-mix(in srgb, currentColor 10%, transparent); color: inherit; }
-    .post-row:hover strong { color: var(--primary); }
+    .home-posts { @include sharedCard.shell; display: flex; flex-direction: column; height: 100%; }
+    h2 { @include sharedCard.heading; }
+    .post-list { flex: 1; margin-top: 1.2rem; }
+    .post-row { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr) 1.2rem; align-items: center; gap: 1rem; min-height: 3.6rem; padding: .45rem; border-radius: .8rem; color: inherit; }
+    .post-row:hover { @include sharedCard.row-hover; }
     .post-date { font-size: .84rem; opacity: .5; }
     .post-row strong { font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .post-arrow { color: var(--primary); font-size: 1.2rem; }
+    .card-action { @include sharedCard.action; margin-top: 1rem; }
+    .card-action:hover { @include sharedCard.action-hover; }
     @media (max-width: 800px) { .home-updates { grid-template-columns: 1fr; } }
-    @media (max-width: 640px) { .home-intro { grid-template-columns: 1fr; gap: 1.2rem; } .intro-avatar { width: min(100%, 10rem); } .home-posts { padding: 1.1rem; } .post-row { grid-template-columns: minmax(0, 1fr) 1rem; gap: .3rem; } .post-date { grid-column: 1 / -1; } }
+    @media (max-width: 640px) {
+        .home-intro { grid-template-columns: 1fr; gap: 1.2rem; }
+        .intro-avatar { width: min(100%, 10rem); margin-inline: auto; }
+        .intro-copy { width: 100%; text-align: center; }
+        .intro-description { margin-inline: auto; }
+        .intro-actions { justify-content: center; }
+        .post-row { grid-template-columns: minmax(0, 1fr) 1rem; gap: .3rem; }
+        .post-date { grid-column: 1 / -1; }
+    }
+    :global(html.home-return) .home-stack { grid-template-rows: max-content minmax(0, 1fr); row-gap: 1rem; animation: none; }
+    :global(html.home-return) .home-updates-reveal, :global(html.home-return) .home-intro { animation: none; }
+    @media (prefers-reduced-motion: reduce) {
+        .home-stack { grid-template-rows: max-content minmax(0, 1fr); row-gap: 1rem; animation: none; }
+        .home-updates-reveal { animation: none; }
+        .home-intro { animation: none; }
+    }
 </style>

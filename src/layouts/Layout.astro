@@ -19,7 +19,7 @@ import {
 } from "../constants/constants";
 import { defaultFavicons } from "../constants/icon";
 import type { Favicon } from "../types/config";
-import { pathsEqual, url } from "../utils/url-utils";
+import { url } from "../utils/url-utils";
 import "katex/dist/katex.css";
 
 interface Props {
@@ -43,11 +43,6 @@ let {
 	showBanner = true,
 	bodyClass,
 } = Astro.props;
-
-// apply a class to the body element to decide the height of the banner, only used for initial page load
-// Swup can update the body for each page visit, but it's after the page transition, causing a delay for banner height change
-// so use Swup hooks instead to change the height immediately when a link is clicked
-const isHomePage = pathsEqual(Astro.url.pathname, url("/"));
 
 // defines global css variables
 // why doing this in Layout instead of GlobalStyles: https://github.com/withastro/astro/issues/6728#issuecomment-1502203757
@@ -100,10 +95,13 @@ const bannerOffsetByPosition = {
 };
 const bannerOffset =
 	bannerOffsetByPosition[siteConfig.banner.position || "center"];
+const bannerImagePosition = { top: "0%", center: "50%", bottom: "100%" }[
+	siteConfig.banner.position || "center"
+];
 ---
 
 <!DOCTYPE html>
-<html lang={siteLang} class="bg-[var(--page-bg)] transition text-[14px] md:text-[16px]"
+<html lang={siteLang} class="bg-[var(--page-bg)] text-[var(--deep-text)] transition text-[14px] md:text-[16px]"
 	  data-overlayscrollbars-initialize
 >
 	<head>
@@ -145,7 +143,8 @@ const bannerOffset =
 		))}
 
 		<!-- Set the theme before the page is rendered to avoid a flash -->
-		<script is:inline define:vars={{DEFAULT_THEME, LIGHT_MODE, DARK_MODE, AUTO_MODE, BANNER_HEIGHT_EXTEND, PAGE_WIDTH, configHue}}>
+		<script is:inline define:vars={{DEFAULT_THEME, LIGHT_MODE, DARK_MODE, AUTO_MODE, configHue}}>
+			document.documentElement.classList.add('js');
 			// Load the theme from local storage
 			const theme = localStorage.getItem('theme') || DEFAULT_THEME;
 			switch (theme) {
@@ -166,11 +165,6 @@ const bannerOffset =
 			// Load the hue from local storage
 			const hue = localStorage.getItem('hue') || configHue;
 			document.documentElement.style.setProperty('--hue', hue);
-
-			// calculate the --banner-height-extend, which needs to be a multiple of 4 to avoid blurry text
-			let offset = Math.floor(window.innerHeight * (BANNER_HEIGHT_EXTEND / 100));
-			offset = offset - offset % 4;
-			document.documentElement.style.setProperty('--banner-height-extend', `${offset}px`);
 		</script>
 		<style lang="scss" define:vars={{
 			configHue,
@@ -183,11 +177,14 @@ const bannerOffset =
 		<link rel="alternate" type="application/rss+xml" title={profileConfig.name} href={`${Astro.site}rss.xml`}/>
 
 	</head>
-	<body class=" min-h-screen transition " class:list={[bodyClass, {"lg:is-home": isHomePage, "enable-banner": enableBanner}]}
+	<body class=" min-h-screen transition " class:list={[bodyClass, {"enable-banner": enableBanner}]}
 		  data-overlayscrollbars-initialize
 	>
 		<ConfigCarrier></ConfigCarrier>
 		<slot />
+		<div id="transition-backdrop" aria-hidden="true">
+			<div id="transition-wallpaper" class="site-wallpaper"><img alt="" /></div>
+		</div>
 
 		<!-- increase the page height during page transition to prevent the scrolling animation from jumping -->
 		<div id="page-height-extend" class="hidden h-[300vh]"></div>
@@ -196,35 +193,18 @@ const bannerOffset =
 
 <style lang="scss" is:global define:vars={{
 	bannerOffset,
+	'banner-image-position': bannerImagePosition,
 	'banner-height-home': `${BANNER_HEIGHT_HOME}vh`,
 	'banner-height': `${BANNER_HEIGHT}vh`,
 }}>
 @tailwind components;
 @layer components {
-	.enable-banner.is-home #banner-wrapper {
-		@apply h-[var(--banner-height-home)] translate-y-[var(--banner-height-extend)]
-	}
 	.enable-banner #banner-wrapper {
 		@apply h-[var(--banner-height-home)]
 	}
 
-	.enable-banner.is-home #banner {
-		@apply h-[var(--banner-height-home)] translate-y-0
-	}
-	.enable-banner #banner {
-		@apply h-[var(--banner-height-home)] translate-y-[var(--bannerOffset)]
-	}
-	.enable-banner.is-home #main-grid {
-		@apply translate-y-[var(--banner-height-extend)];
-	}
 	.enable-banner #top-row {
-		@apply h-[calc(var(--banner-height)_-_4.5rem)] transition-all duration-300
-	}
-	.enable-banner.is-home #top-row {
-		@apply h-[calc(var(--banner-height-home)_-_4.5rem)]
-	}
-	.enable-banner.is-home #sidebar-sticky {
-		@apply top-[calc(1rem_-_var(--banner-height-extend))]
+		@apply h-[calc(var(--banner-height)_-_4.5rem)]
 	}
 }
 </style>
@@ -239,11 +219,8 @@ import {
 } from 'overlayscrollbars';
 import {applyMermaidDarkTheme, getHue, getStoredTheme, setHue, setTheme} from "../utils/setting-utils";
 import {pathsEqual, url} from "../utils/url-utils";
-import {
-	BANNER_HEIGHT,
-	BANNER_HEIGHT_EXTEND
-} from "../constants/constants";
-import { siteConfig } from '../config';
+import { BANNER_HEIGHT } from "../constants/constants";
+import { animateActivityFilterOut, animateHeader, captureHeader } from "../utils/navigation-animation";
 
 /* Preload fonts */
 // (async function() {
@@ -288,8 +265,6 @@ function disableAnimation() {
 	}
 }
 */
-
-const bannerEnabled = !!document.getElementById('banner-wrapper')
 
 function setClickOutsideToClose(panel: string, ignores: string[]) {
 	document.addEventListener("click", event => {
@@ -383,16 +358,14 @@ function initCustomScrollbar() {
 	});
 }
 
-function showBanner() {
-	if (!bannerEnabled) return;
-
-	const banner = document.getElementById('banner');
-	if (!banner) {
-		console.error('Banner element not found');
-		return;
-	}
-
-	banner.classList.remove('scale-105');
+function revealHomeWallpaper() {
+	const image = document.querySelector<HTMLImageElement>('#home-wallpaper img');
+	if (!image) return;
+	const reveal = () => {
+		if (image.naturalWidth > 0) image.parentElement?.classList.add('wallpaper-visible');
+	};
+	if (image.complete) reveal();
+	else image.addEventListener('load', reveal, { once: true });
 }
 
 function init() {
@@ -400,38 +373,122 @@ function init() {
 	loadTheme();
 	loadHue();
 	initCustomScrollbar();
-	showBanner();
+	revealHomeWallpaper();
 }
 
 /* Load settings when entering the site */
 init();
 
 const setup = () => {
-	// TODO: temp solution to change the height of the banner
-/*
-	window.swup.hooks.on('animation:out:start', () => {
-		const path = window.location.pathname
-		const body = document.querySelector('body')
-		if (path[path.length - 1] === '/' && !body.classList.contains('is-home')) {
-			body.classList.add('is-home')
-		} else if (path[path.length - 1] !== '/' && body.classList.contains('is-home')) {
-			body.classList.remove('is-home')
-		}
-	})
-*/
+	const root = document.documentElement;
+	const backdrop = document.getElementById('transition-backdrop');
+	const transitionImage = document.querySelector<HTMLImageElement>('#transition-wallpaper img');
+	let previousHeader: ReturnType<typeof captureHeader> | undefined;
+	let mapFade: Animation | undefined;
+	let activityFilterOut: Animation | undefined;
+	const clearWallpaperTransition = () => {
+		root.classList.remove('home-enter', 'home-exit', 'map-enter', 'map-exit', 'map-direct');
+		backdrop?.style.removeProperty('--crossfade-banner-top');
+		transitionImage?.removeAttribute('src');
+		mapFade?.cancel();
+		mapFade = undefined;
+		activityFilterOut?.cancel();
+		activityFilterOut = undefined;
+		previousHeader = undefined;
+	};
+	const fadeMapBackdrop = async (from: number, to: number) => {
+		if (!backdrop) return;
+		mapFade = backdrop.animate([{ opacity: from }, { opacity: to }], {
+			duration: 360,
+			easing: 'ease',
+			fill: 'forwards',
+		});
+		await mapFade.finished.catch(() => undefined);
+	};
+	const mapWasPainted = () => Boolean(document.querySelector('[data-map-painted]'));
+	const waitForMap = () => {
+		if (mapWasPainted()) return;
+		return new Promise<void>((resolve) => {
+			const finish = () => {
+				window.clearTimeout(timeout);
+				document.removeEventListener('activity-map-painted', finish);
+				resolve();
+			};
+			const timeout = window.setTimeout(finish, 700);
+			document.addEventListener('activity-map-painted', finish, { once: true });
+		});
+	};
+	type NavigationVisit = {
+		to: { url: string; document?: Document };
+		history: { popstate: boolean };
+		animation: { animate: boolean; wait: boolean; selector: string | false };
+	};
+
 	window.swup.hooks.on('link:click', () => {
 		// Remove the delay for the first time page load
 		document.documentElement.style.setProperty('--content-delay', '0ms')
 
 	})
 	window.swup.hooks.on('content:replace', initCustomScrollbar)
-	window.swup.hooks.on('visit:start', (visit: {to: {url: string}}) => {
-		// change banner height immediately when a link is clicked
-		const bodyElement = document.querySelector('body')
-		if (pathsEqual(visit.to.url, url('/'))) {
-			bodyElement!.classList.add('lg:is-home');
-		} else {
-			bodyElement!.classList.remove('lg:is-home');
+	window.swup.hooks.on('animation:out:end', () => {
+		// The head plugin can remove the outgoing page's styles during content replacement.
+		if (root.matches('.home-enter, .home-exit, .map-enter, .map-exit, .map-direct')) previousHeader = captureHeader();
+	});
+	window.swup.hooks.on('content:replace', async (visit: NavigationVisit) => {
+		root.classList.remove('home-transition-settled');
+		const homeImage = document.querySelector<HTMLImageElement>('#home-wallpaper img');
+		root.classList.toggle('home-return', Boolean(homeImage));
+		if (homeImage) revealHomeWallpaper();
+		if (previousHeader) animateHeader(previousHeader);
+		if (root.classList.contains('map-enter')) {
+			visit.animation.selector = '.activity-panel';
+			await waitForMap();
+			return;
+		}
+		if (root.classList.contains('map-exit')) {
+			visit.animation.selector = '#main-grid';
+			return;
+		}
+		if (root.classList.contains('home-enter')) {
+			if (transitionImage && homeImage && !transitionImage.hasAttribute('src')) {
+				transitionImage.src = homeImage.src;
+			}
+			visit.animation.selector = '#main-grid';
+		} else if (root.classList.contains('home-exit')) {
+			visit.animation.selector = '#main-grid';
+		}
+	})
+	window.swup.hooks.on('visit:start', (visit: NavigationVisit) => {
+		const homeImage = document.querySelector<HTMLImageElement>('#home-wallpaper img');
+		const pathname = new URL(visit.to.url, location.origin).pathname;
+		const toHome = pathsEqual(pathname, url('/'));
+		const toMap = pathsEqual(pathname, url('/activities/'));
+		const fromMap = Boolean(document.querySelector('.map-page-shell'));
+		const changesMap = toMap !== fromMap;
+		const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+		if (visit.history.popstate && (homeImage || toHome || changesMap) && !reduceMotion) {
+			visit.animation.animate = true;
+		}
+		if (transitionImage && visit.animation.animate && !reduceMotion) {
+			const banner = document.querySelector<HTMLImageElement>('#banner-wrapper img');
+			if ((homeImage && toMap) || (fromMap && toHome)) {
+				root.classList.add('map-direct');
+			} else if (changesMap && toMap) {
+				if (banner?.naturalWidth) transitionImage.src = banner.src;
+				if (banner) backdrop?.style.setProperty('--crossfade-banner-top', `${banner.getBoundingClientRect().top}px`);
+				root.classList.add('map-enter');
+			} else if (changesMap) {
+				root.classList.add('map-exit');
+				visit.animation.wait = true;
+				visit.animation.selector = false;
+			} else if (homeImage && !toHome) {
+				if (homeImage.naturalWidth) transitionImage.src = homeImage.src;
+				root.classList.add('home-exit');
+				visit.animation.selector = '#main-grid, #transition-wallpaper';
+			} else if (toHome && !homeImage) {
+				if (banner) transitionImage.src = banner.src;
+				root.classList.add('home-enter');
+			}
 		}
 
 		// increase the page height during page transition to prevent the scrolling animation from jumping
@@ -446,6 +503,26 @@ const setup = () => {
 			toc.classList.add('toc-not-ready')
 		}
 	});
+	window.swup.hooks.on('animation:out:start', async (visit: NavigationVisit) => {
+		if (!transitionImage || !root.classList.contains('map-exit')) return;
+		const destination = visit.to.document?.querySelector<HTMLImageElement>('#home-wallpaper img, #banner-wrapper img');
+		if (!destination) return;
+		transitionImage.src = destination.src;
+		await Promise.race([
+			transitionImage.decode().catch(() => undefined),
+			new Promise<void>((resolve) => window.setTimeout(resolve, 400)),
+		]);
+	}, { before: true });
+	window.swup.hooks.on('animation:out:start', () => {
+		if (root.classList.contains('map-exit')) return fadeMapBackdrop(0, 1);
+		if (root.classList.contains('map-direct')) activityFilterOut = animateActivityFilterOut();
+	});
+	window.swup.hooks.on('animation:out:await', () => {
+		return activityFilterOut?.finished.catch(() => undefined);
+	});
+	window.swup.hooks.on('animation:in:start', () => {
+		if (root.classList.contains('map-enter')) return fadeMapBackdrop(1, 0);
+	});
 	window.swup.hooks.on('page:view', () => {
 		// hide the temp high element when the transition is done
 		const heightExtend = document.getElementById('page-height-extend')
@@ -453,7 +530,12 @@ const setup = () => {
 			heightExtend.classList.remove('hidden')
 		}
 	});
-	window.swup.hooks.on('visit:end', (_visit: {to: {url: string}}) => {
+	window.swup.hooks.on('visit:abort', clearWallpaperTransition);
+	window.swup.hooks.on('visit:end', () => {
+		if (root.matches('.home-exit, .map-exit')) {
+			root.classList.add('home-transition-settled');
+		}
+		clearWallpaperTransition();
 		setTimeout(() => {
 			const heightExtend = document.getElementById('page-height-extend')
 			if (heightExtend) {
@@ -478,9 +560,9 @@ if (window?.swup?.hooks) {
 	document.addEventListener('swup:enable', setup)
 }
 
-let backToTopBtn = document.getElementById('back-to-top-btn');
-let toc = document.getElementById('toc-wrapper');
 function scrollFunction() {
+	const backToTopBtn = document.getElementById('back-to-top-btn');
+	const toc = document.getElementById('toc-wrapper');
 	let bannerHeight = window.innerHeight * (BANNER_HEIGHT / 100)
 
 	if (backToTopBtn) {
@@ -491,7 +573,7 @@ function scrollFunction() {
 		}
 	}
 
-	if (bannerEnabled && toc) {
+	if (document.body.classList.contains('enable-banner') && toc) {
 		if (document.body.scrollTop > bannerHeight || document.documentElement.scrollTop > bannerHeight) {
 			toc.classList.remove('toc-hide')
 		} else {
@@ -501,13 +583,6 @@ function scrollFunction() {
 
 }
 window.onscroll = scrollFunction
-
-window.onresize = () => {
-	// calculate the --banner-height-extend, which needs to be a multiple of 4 to avoid blurry text
-	let offset = Math.floor(window.innerHeight * (BANNER_HEIGHT_EXTEND / 100));
-	offset = offset - offset % 4;
-	document.documentElement.style.setProperty('--banner-height-extend', `${offset}px`);
-}
 
 </script>
 

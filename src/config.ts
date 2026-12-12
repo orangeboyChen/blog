@@ -36,7 +36,7 @@ export const navBarConfig: NavBarConfig = {
 	links: [
 		LinkPreset.Home,
 		LinkPreset.Articles,
-		LinkPreset.Tracks,
+		LinkPreset.Activities,
 		LinkPreset.About,
 		LinkPreset.Friends,
 	],

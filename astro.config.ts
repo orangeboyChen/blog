@@ -40,9 +40,11 @@ export default defineConfig({
 	site: "https://blog.nowcent.cn/",
 	base: "/",
 	trailingSlash: "always",
+	devToolbar: { enabled: false },
 	integrations: [
 		swup({
 			theme: false,
+			loadOnIdle: false,
 			animationClass: "transition-swup-", // see https://swup.js.org/options/#animationselector
 			// the default value `transition-` cause transition delay
 			// when the Tailwind class `transition-all` is used

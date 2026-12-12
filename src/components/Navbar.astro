@@ -28,25 +28,29 @@ const currentLabel =
 ---
 
 <div id="navbar" class="navbar-shell z-50">
-    <SiteMenu client:load currentPath={currentPath} currentLabel={currentLabel} />
+    <SiteMenu client:load currentPath={currentPath} currentLabel={currentLabel} desktopExpanded={pagePath === "/"} />
     <div class="navbar-controls">
-        <Search client:only="svelte" />
+        {currentPath === "/articles/" && <Search client:load />}
         {!siteConfig.themeColor.fixed && (
-            <button aria-label="Display Settings" class="btn-plain scale-animation rounded-lg h-11 w-11 active:scale-90" id="display-settings-switch">
+            <button aria-label="Display Settings" class="nav-icon-button" id="display-settings-switch">
                 <Icon name="material-symbols:palette-outline" class="text-[1.25rem]" />
             </button>
         )}
-        <LightDarkSwitch client:only="svelte" />
+        <LightDarkSwitch client:load />
         <DisplaySettings client:only="svelte" />
     </div>
 </div>
 
 <style lang="scss">
     .navbar-shell { display: flex; align-items: start; justify-content: space-between; gap: .75rem; padding: 1rem; padding-top: calc(1rem + env(safe-area-inset-top)); }
-    .navbar-controls { display: flex; align-items: center; min-height: 3.5rem; border-radius: .9rem; background: rgba(255, 255, 255, .96); box-shadow: 0 8px 30px #26303620; color: #263238; }
+    .navbar-controls { display: flex; align-items: center; gap: .5rem; min-height: 3.5rem; color: var(--nav-text); }
+    .nav-icon-button { display: grid; place-items: center; width: 3.5rem; height: 3.5rem; border: 0; border-radius: .9rem; background: var(--nav-surface); box-shadow: 0 8px 30px var(--nav-shadow); color: var(--nav-text); cursor: pointer; }
+    .nav-icon-button:hover { background: var(--nav-hover); }
+    .nav-icon-button:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
     @media (max-width: 800px) {
         .navbar-shell { padding: calc(20px + env(safe-area-inset-top)) calc(.75rem + env(safe-area-inset-right)) 0 calc(.75rem + env(safe-area-inset-left)); }
-        .navbar-controls { min-height: 3rem; border-radius: .8rem; }
+        .navbar-controls { min-height: 3rem; }
+        .nav-icon-button { width: 3rem; height: 3rem; border-radius: .8rem; }
     }
 </style>
 

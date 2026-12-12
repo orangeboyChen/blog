@@ -133,22 +133,22 @@ $: bestEfforts = activities.reduce(
 
 <style lang="scss">
 	.goal-stack { display: grid; gap: .75rem; flex: none; }
-	.goal-card, .data-card { border-radius: 1rem; background: rgba(255, 255, 255, .96); padding: 1rem 1.1rem; }
+	.goal-card, .data-card { border-radius: 1rem; background: var(--activity-surface); padding: 1rem 1.1rem; }
 	.card-heading { display: flex; align-items: baseline; gap: .6rem; }
 	.card-heading h1 { margin: 0; font-size: 1.18rem; letter-spacing: -.03em; line-height: 1.4; }
-	.card-heading > span { color: #839093; font-size: .75rem; }
+	.card-heading > span { color: var(--activity-faint); font-size: .75rem; }
 	.goal-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-top: .75rem; }
 	.goal-metric > div:first-child { display: flex; align-items: baseline; justify-content: space-between; gap: .3rem; }
-	.goal-metric > div:first-child > span, .run-metric > span, .effort-metrics span { color: #6d7b7f; font-size: .76rem; white-space: nowrap; }
-	.goal-metric strong, .run-metric strong { color: #263238; font-size: .88rem; white-space: nowrap; }
-	.goal-metric small, .run-metric small { color: #849093; font-size: .72rem; font-weight: 500; }
-	.goal-progress { height: .38rem; margin-top: .45rem; overflow: hidden; border-radius: 1rem; background: #ecefeb; }
+	.goal-metric > div:first-child > span, .run-metric > span, .effort-metrics span { color: var(--activity-muted); font-size: .76rem; white-space: nowrap; }
+	.goal-metric strong, .run-metric strong { color: var(--activity-text); font-size: .88rem; white-space: nowrap; }
+	.goal-metric small, .run-metric small { color: var(--activity-faint); font-size: .72rem; font-weight: 500; }
+	.goal-progress { height: .38rem; margin-top: .45rem; overflow: hidden; border-radius: 1rem; background: var(--activity-empty); }
 	.goal-progress > span { display: block; height: 100%; border-radius: inherit; background: #c96643; }
 	.run-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; margin-top: .75rem; }
 	.run-metric { display: grid; gap: .1rem; }
 	.effort-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem; margin-top: .65rem; }
 	.effort-metrics > div { display: grid; gap: .15rem; }
-	.effort-metrics strong { color: #263238; font-size: .9rem; white-space: nowrap; }
+	.effort-metrics strong { color: var(--activity-text); font-size: .9rem; white-space: nowrap; }
 	.effort-link { justify-self: start; border: 0; background: transparent; padding: 0; color: #c96643; font: inherit; font-size: .9rem; font-weight: 700; text-decoration: underline; text-underline-offset: .15em; cursor: pointer; }
 	.effort-link:hover { color: #a8492c; }
 	.effort-link:focus-visible { outline: 2px solid #c96643; outline-offset: 3px; }

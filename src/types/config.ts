@@ -48,7 +48,7 @@ export enum LinkPreset {
 	Home = 0,
 	Articles = 1,
 	Archive = 2,
-	Tracks = 3,
+	Activities = 3,
 	About = 4,
 	Friends = 5,
 }

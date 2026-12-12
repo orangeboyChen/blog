@@ -27,6 +27,16 @@ const { Content: ContactContent } = await render(contactPost);
             <Markdown class="mt-8">
                 <ContactContent />
             </Markdown>
+            <p class="about-credits">
+                Powered by <a href="https://astro.build/" target="_blank" rel="noopener noreferrer">Astro</a> &amp;
+                <a href="https://github.com/saicaca/fuwari" target="_blank" rel="noopener noreferrer">Fuwari</a>
+            </p>
         </div>
     </div>
 </MainGridLayout>
+
+<style lang="scss">
+    .about-credits { margin: 2rem 0 0; color: var(--deep-text); font-size: .875rem; opacity: .7; }
+    .about-credits a { color: var(--primary); font-weight: 700; }
+    .about-credits a:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+</style>

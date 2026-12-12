@@ -1,6 +1,9 @@
+@use "./variables";
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
 
 @layer components {
     .card-base {
@@ -206,8 +209,4 @@
 
 .navbar-content-surface {
     background-color: transparent;
-}
-
-.navbar-controls .btn-plain {
-    color: #263238;
 }

@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  schedule:
+    - cron: "17 16 * * *" # 00:17 Asia/Shanghai, after Bing's daily image refresh
 
 permissions:
   contents: read

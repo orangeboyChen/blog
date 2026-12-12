@@ -1,40 +1,176 @@
-/* Page transition animations with Swup */
+/* Animate page content independently of the navigation. */
+:root {
+    --page-fade-duration: 360ms;
+    --wallpaper-travel-duration: 480ms;
+}
+
 .transition-swup-fade {
-    transition: opacity 360ms ease, transform 360ms ease;
+    transition: opacity var(--page-fade-duration) ease;
 }
 html.is-animating .transition-swup-fade {
     opacity: 0;
-    transform: translateY(12px);
 }
-#navbar-wrapper,
-.activity-toolbar {
-    transition: opacity 360ms ease, transform 360ms ease;
+
+.site-wallpaper {
+    --banner-top: calc(var(--banner-height) - var(--banner-height-home));
+    --banner-crop: 50% calc(var(--banner-image-position) + var(--bannerOffset));
+    --banner-shade: 0;
+    overflow: hidden;
+    pointer-events: none;
+
+    img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: var(--banner-crop);
+    }
+
+    &::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: black;
+        opacity: var(--banner-shade);
+    }
 }
-html.is-animating #navbar-wrapper,
-html.is-animating .activity-toolbar {
+html.dark .site-wallpaper {
+    --banner-shade: .1;
+}
+
+html:has(#home-wallpaper) {
+    background-color: #333;
+}
+#home-wallpaper,
+#transition-wallpaper {
+    position: fixed;
+    inset: 0 0 auto;
+    height: 100vh;
+}
+
+#home-wallpaper {
+    z-index: 0;
+
+    img { object-position: center; }
+    &::after { opacity: .38; }
+}
+html.js #home-wallpaper {
     opacity: 0;
-    transform: translateY(-16px);
 }
-@keyframes header-enter {
-    from {
-        opacity: 0;
-        transform: translateY(-16px);
+html.js #home-wallpaper.wallpaper-visible {
+    opacity: 1;
+    animation: home-wallpaper-appear 650ms ease both;
+}
+html.home-return #home-wallpaper.wallpaper-visible {
+    animation: none;
+}
+
+#transition-wallpaper {
+    display: none;
+    background-color: #333;
+}
+#transition-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 15;
+    pointer-events: none;
+}
+
+@keyframes wallpaper-move {
+    from { top: 0; height: 100vh; }
+    to { top: var(--banner-top); height: var(--banner-height-home); }
+}
+@keyframes home-wallpaper-appear {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+@keyframes wallpaper-crop {
+    from { object-position: center center; }
+    to { object-position: var(--banner-crop); }
+}
+@keyframes wallpaper-shade {
+    from { opacity: .38; }
+    to { opacity: var(--banner-shade); }
+}
+
+html.home-exit.is-changing:has(#home-wallpaper),
+html.home-enter.is-rendering {
+    background-color: var(--page-bg);
+}
+html.home-exit.is-changing,
+html.home-enter.is-rendering {
+    #home-wallpaper { visibility: hidden; }
+
+    #transition-wallpaper {
+        display: block;
+        animation: wallpaper-move var(--wallpaper-travel-duration) ease-in-out both;
+
+        img {
+            animation: wallpaper-crop var(--wallpaper-travel-duration) ease-in-out both;
+        }
+        &::after {
+            animation: wallpaper-shade var(--wallpaper-travel-duration) ease-in-out both;
+        }
     }
-    to {
-        opacity: 1;
-        transform: translateY(0);
+}
+html.home-enter.is-rendering {
+    #transition-wallpaper,
+    #transition-wallpaper img,
+    #transition-wallpaper::after {
+        animation-direction: reverse;
+    }
+    #main-grid {
+        transition-delay: var(--wallpaper-travel-duration);
     }
 }
-#navbar-wrapper,
-.activity-toolbar {
-    animation: header-enter 420ms ease-out backwards;
+
+html.home-exit:has(#banner-wrapper) #transition-wallpaper {
+    visibility: hidden;
 }
+
+/* Keep the live map visible under the wallpaper as the backdrop fades. */
+html.map-enter.is-rendering #transition-backdrop,
+html.map-exit.is-leaving #transition-backdrop {
+    background: var(--page-bg);
+
+    #transition-wallpaper:has(img[src]) {
+        display: block;
+        top: var(--crossfade-banner-top, var(--banner-top));
+        height: var(--banner-height-home);
+        background-color: transparent;
+    }
+}
+html.map-exit.is-leaving #transition-backdrop {
+    opacity: 0;
+}
+html.map-direct { transition: none; }
+html:is(.map-exit, .map-enter, .map-direct) .activity-map.transition-swup-fade {
+    opacity: 1;
+    transition: none;
+}
+html:is(.home-exit, .map-enter, .map-direct) :is(.home-stack, .home-intro, .home-updates-reveal, .home-centered-grid .footer) {
+    animation-play-state: paused;
+}
+html:is(.home-exit, .map-exit, .home-transition-settled) .onload-animation {
+    animation: none;
+}
+
+@keyframes backdrop-appear {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+html:is(.home-exit, .map-exit).is-rendering :is(#search-bar, #search-switch) {
+    animation: backdrop-appear 300ms ease both;
+}
+html.home-enter.is-leaving :is(#search-bar, #search-switch) {
+    animation: backdrop-appear 300ms ease reverse both;
+}
+
 @media (prefers-reduced-motion: reduce) {
-    .transition-swup-fade,
-    #navbar-wrapper,
-    .activity-toolbar {
-        transition-duration: 0ms;
-        animation-duration: 0ms;
+    :root { --page-fade-duration: 0ms; }
+
+    html.js #home-wallpaper.wallpaper-visible {
+        animation: none;
     }
 }
 

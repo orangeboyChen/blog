@@ -3,6 +3,7 @@ import Icon from "@iconify/svelte";
 import * as maplibregl from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { onMount } from "svelte";
+import { DARK_MAP_STYLE, LIGHT_MAP_STYLE } from "../constants/map-styles";
 import type { Activity, ActivityKind } from "../data/activities";
 import {
 	cachedThumbnail,
@@ -11,15 +12,15 @@ import {
 	thumbnailCacheKey,
 	withThumbnailRender,
 } from "../utils/route-thumbnail-cache";
+import { darkTheme } from "../utils/setting-utils";
 
 export let route: Activity["route"];
 export let kind: ActivityKind;
 export let id: string;
 
-const cacheKey = thumbnailCacheKey(id, kind, route);
 let thumbnail: HTMLDivElement;
 let container: HTMLDivElement;
-let snapshot = cachedThumbnail(cacheKey);
+let snapshot: string | null = null;
 
 function routePath(points: Activity["route"]): string {
 	if (points.length < 2) return "";
@@ -50,9 +51,14 @@ function routePath(points: Activity["route"]): string {
 }
 
 const path = routePath(route);
+const colors = {
+	hike: { wash: "#65ad8e", light: "#388f77", dark: "#88c9ae" },
+	walk: { wash: "#a395d0", light: "#8069c2", dark: "#bbaae8" },
+	run: { wash: "#e79868", light: "#d5693f", dark: "#edaa87" },
+};
 
-onMount(() => {
-	if (route.length < 2 || snapshot) return;
+function renderThumbnail(cacheKey: string, dark: boolean) {
+	const palette = colors[kind === "hike" || kind === "walk" ? kind : "run"];
 	let mounted = true;
 	let observer: IntersectionObserver | undefined;
 	let cancelRender: (() => void) | undefined;
@@ -76,13 +82,13 @@ onMount(() => {
 				maplibregl.setWorkerUrl(workerUrl);
 				preview = new maplibregl.Map({
 					container,
-					style: "https://tiles.openfreemap.org/styles/positron",
+					style: dark ? DARK_MAP_STYLE : LIGHT_MAP_STYLE,
 					center: route[0],
 					zoom: 12,
 					interactive: false,
 					attributionControl: false,
 					fadeDuration: 0,
-					preserveDrawingBuffer: true,
+					canvasContextAttributes: { preserveDrawingBuffer: true },
 				});
 				preview.once("load", () => {
 					if (!mounted || !preview) return finish(null);
@@ -91,13 +97,8 @@ onMount(() => {
 							id: "thumbnail-wash",
 							type: "background",
 							paint: {
-								"background-color":
-									kind === "hike"
-										? "#65ad8e"
-										: kind === "walk"
-											? "#a395d0"
-											: "#e79868",
-								"background-opacity": 0.22,
+								"background-color": palette.wash,
+								"background-opacity": dark ? 0.16 : 0.22,
 							},
 						});
 						preview.addSource("thumbnail-route", {
@@ -114,12 +115,7 @@ onMount(() => {
 							source: "thumbnail-route",
 							layout: { "line-cap": "round", "line-join": "round" },
 							paint: {
-								"line-color":
-									kind === "hike"
-										? "#388f77"
-										: kind === "walk"
-											? "#8069c2"
-											: "#d5693f",
+								"line-color": dark ? palette.dark : palette.light,
 								"line-width": 2,
 							},
 						});
@@ -185,13 +181,28 @@ onMount(() => {
 		observer?.disconnect();
 		cancelRender?.();
 	};
+}
+
+onMount(() => {
+	if (route.length < 2) return;
+	let cancel: (() => void) | undefined;
+	const unsubscribe = darkTheme.subscribe((dark) => {
+		cancel?.();
+		const key = thumbnailCacheKey(id, kind, route, dark);
+		snapshot = cachedThumbnail(key);
+		cancel = snapshot ? undefined : renderThumbnail(key, dark);
+	});
+	return () => {
+		unsubscribe();
+		cancel?.();
+	};
 });
 </script>
 
 <div bind:this={thumbnail} class="route-thumbnail" class:hike={kind === "hike"} class:walk={kind === "walk"} aria-hidden="true">
 	{#if route.length >= 2}
 		<svg class="route-fallback" viewBox="0 0 48 48" fill="none" aria-hidden="true"><path d={path} stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
-		{#if !snapshot}<div bind:this={container} class="render-target"></div>{/if}
+		<div bind:this={container} class="render-target"></div>
 	{:else}
 		<Icon icon="material-symbols:route-rounded" width="28" height="28" />
 	{/if}
@@ -202,6 +213,9 @@ onMount(() => {
 	.route-thumbnail { position: relative; display: grid; place-items: center; width: var(--thumbnail-size, 3.5rem); height: var(--thumbnail-size, 3.5rem); flex: none; border-radius: .72rem; overflow: hidden; background: #f4eee9; color: #d5693f; }
 	.route-thumbnail.hike { background: #eaf3ef; color: #388f77; }
 	.route-thumbnail.walk { background: #efecf7; color: #8069c2; }
+	:global(.dark) .route-thumbnail { background: #49352f; color: #edaa87; }
+	:global(.dark) .route-thumbnail.hike { background: #29453c; color: #88c9ae; }
+	:global(.dark) .route-thumbnail.walk { background: #39334b; color: #bbaae8; }
 	.route-fallback, .render-target, img { position: absolute; inset: 0; width: 100%; height: 100%; }
 	.route-fallback { padding: .2rem; }
 	.render-target { opacity: 0; pointer-events: none; }
