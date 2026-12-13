@@ -115,8 +115,10 @@ onMount(() => {
 		:global(.navbar-shell:has(#search-switch)) .site-menu { --site-logo-width: var(--menu-button-height); }
 		:global(.navbar-shell:not(:has(#search-switch))) .menu-panel { left: auto; right: 0; }
 	}
-	@container blog-toolbar (width < 22rem) {
+	@container blog-toolbar (width < 30rem) {
 		:global(.navbar-shell:has(.about-nav)) .site-menu { --site-logo-width: var(--menu-button-height); }
+	}
+	@container blog-toolbar (width < 24rem) {
 		:global(.navbar-shell:has(.about-nav)) .site-menu .menu-panel { left: 0; right: auto; }
 	}
 	@media (prefers-reduced-motion: reduce) { .menu-panel, .menu-panel.open { transition: none; } }

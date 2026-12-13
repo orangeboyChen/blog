@@ -14,7 +14,7 @@ const githubLink = profileConfig.links.find((link) => link.name === "GitHub");
     <div class="intro-copy">
         <p class="intro-lead">你好，我是</p>
         <h1 id="home-title">{profileConfig.name}<span class="intro-period">.</span></h1>
-        <p class="intro-description">一名客户端开发者。这里收着写过的代码、走过的路，还有一些正在发生的生活。</p>
+        <p class="intro-description">一名全栈开发者。这里收着写过的代码、走过的路，还有一些正在发生的生活。</p>
         <div class="intro-actions">
             {githubLink && <a class="intro-link intro-github" href={githubLink.url} target="_blank" rel="me noopener noreferrer"><Icon name={githubLink.icon} aria-hidden="true" />GitHub</a>}
             <a class="intro-link intro-about" href={url("/about/")}>关于我</a>

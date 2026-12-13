@@ -904,7 +904,7 @@ test(
 );
 
 test(
-	"About groups Me and Friends under the same primary menu item",
+	"About groups Me, Friends and Open Source under the same primary menu item",
 	() =>
 		withPage(320, async (page) => {
 			await open(page, "/about/");
@@ -914,7 +914,7 @@ test(
 				await items
 					.allTextContents()
 					.then((labels) => labels.map((label) => label.trim())),
-				["我", "友链"],
+				["我", "友链", "开源项目"],
 			);
 			assert.equal(
 				await subnav
@@ -939,6 +939,19 @@ test(
 			await page.reload();
 			assert.equal(await friends.getAttribute("aria-current"), "page");
 			await waitForPage(page);
+			const openSource = subnav.getByRole("link", {
+				name: "开源项目",
+				exact: true,
+			});
+			const toOpenSource = await visit(page, "/about/open-source/", () =>
+				openSource.click(),
+			);
+			assertGaps(toOpenSource);
+			assert.equal(await openSource.getAttribute("aria-current"), "page");
+			assert.equal(
+				await primary.locator('[aria-current="page"]').getAttribute("href"),
+				"/about/",
+			);
 			const toMe = await visit(page, "/about/", () =>
 				subnav.getByRole("link", { name: "我", exact: true }).click(),
 			);

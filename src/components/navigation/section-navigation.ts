@@ -13,6 +13,7 @@ export const sectionNavigation = {
 		items: [
 			{ id: "me", label: "我", path: "/about/" },
 			{ id: "friends", label: "友链", path: "/friends/" },
+			{ id: "open-source", label: "开源项目", path: "/about/open-source/" },
 		],
 	},
 } as const;
