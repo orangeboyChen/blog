@@ -1,0 +1,149 @@
+{
+	"updatedAt": "2026-01-06T01:00:00Z",
+	"activities": [
+		{
+			"id": "e2e-run",
+			"kind": "run",
+			"title": "Fixture run",
+			"date": "2026-01-03T00:00:00Z",
+			"distanceKm": 5,
+			"durationMinutes": 30,
+			"route": [[0.01, 0.01], [0.02, 0.02], [0.03, 0.03]]
+		},
+		{
+			"id": "e2e-run-2",
+			"kind": "run",
+			"title": "Fixture run 2",
+			"date": "2026-01-02T00:00:00Z",
+			"distanceKm": 5,
+			"durationMinutes": 30,
+			"route": [[0.21, 0.21], [0.22, 0.22], [0.23, 0.23]]
+		},
+		{
+			"id": "e2e-run-3",
+			"kind": "run",
+			"title": "Fixture run 3",
+			"date": "2026-01-03T00:00:00Z",
+			"distanceKm": 5,
+			"durationMinutes": 30,
+			"route": [[0.31, 0.31], [0.32, 0.32], [0.33, 0.33]]
+		},
+		{
+			"id": "e2e-run-4",
+			"kind": "run",
+			"title": "Fixture run 4",
+			"date": "2026-01-04T00:00:00Z",
+			"distanceKm": 5,
+			"durationMinutes": 30,
+			"route": [[0.41, 0.41], [0.42, 0.42], [0.43, 0.43]]
+		},
+		{
+			"id": "e2e-hike",
+			"kind": "hike",
+			"title": "Fixture hike",
+			"date": "2026-01-05T09:00:00+08:00",
+			"distanceKm": 6,
+			"durationMinutes": 80,
+			"route": [[0.61, 0.61], [0.62, 0.63], [0.63, 0.64]]
+		},
+		{
+			"id": "e2e-swim-2016",
+			"kind": "swim",
+			"title": "Fixture swim",
+			"date": "2016-01-06T09:00:00+08:00",
+			"distanceKm": 0,
+			"durationMinutes": 30,
+			"route": []
+		},
+		{
+			"id": "e2e-swim-2017",
+			"kind": "swim",
+			"title": "Fixture swim",
+			"date": "2017-01-06T09:00:00+08:00",
+			"distanceKm": 0,
+			"durationMinutes": 30,
+			"route": []
+		},
+		{
+			"id": "e2e-swim-2018",
+			"kind": "swim",
+			"title": "Fixture swim",
+			"date": "2018-01-06T09:00:00+08:00",
+			"distanceKm": 0,
+			"durationMinutes": 30,
+			"route": []
+		},
+		{
+			"id": "e2e-swim-2019",
+			"kind": "swim",
+			"title": "Fixture swim",
+			"date": "2019-01-06T09:00:00+08:00",
+			"distanceKm": 0,
+			"durationMinutes": 30,
+			"route": []
+		},
+		{
+			"id": "e2e-swim-2020",
+			"kind": "swim",
+			"title": "Fixture swim",
+			"date": "2020-01-06T09:00:00+08:00",
+			"distanceKm": 0,
+			"durationMinutes": 30,
+			"route": []
+		},
+		{
+			"id": "e2e-swim-2021",
+			"kind": "swim",
+			"title": "Fixture swim",
+			"date": "2021-01-06T09:00:00+08:00",
+			"distanceKm": 0,
+			"durationMinutes": 30,
+			"route": []
+		},
+		{
+			"id": "e2e-swim-2022",
+			"kind": "swim",
+			"title": "Fixture swim",
+			"date": "2022-01-06T09:00:00+08:00",
+			"distanceKm": 0,
+			"durationMinutes": 30,
+			"route": []
+		},
+		{
+			"id": "e2e-swim-2023",
+			"kind": "swim",
+			"title": "Fixture swim",
+			"date": "2023-01-06T09:00:00+08:00",
+			"distanceKm": 0,
+			"durationMinutes": 30,
+			"route": []
+		},
+		{
+			"id": "e2e-swim-2024",
+			"kind": "swim",
+			"title": "Fixture swim",
+			"date": "2024-01-06T09:00:00+08:00",
+			"distanceKm": 0,
+			"durationMinutes": 30,
+			"route": []
+		},
+		{
+			"id": "e2e-swim-2025",
+			"kind": "swim",
+			"title": "Fixture swim",
+			"date": "2025-01-06T09:00:00+08:00",
+			"distanceKm": 0,
+			"durationMinutes": 30,
+			"route": []
+		},
+		{
+			"id": "e2e-swim-2026",
+			"kind": "swim",
+			"title": "Fixture swim",
+			"date": "2026-01-06T09:00:00+08:00",
+			"distanceKm": 0,
+			"durationMinutes": 30,
+			"route": []
+		}
+	]
+}

@@ -10,6 +10,7 @@
     "preview": "astro preview",
     "astro": "astro",
     "type-check": "tsc --noEmit",
+    "test:e2e": "bun scripts/test-e2e.ts",
     "new-post": "bun scripts/new-post.ts",
     "sync:activities": "bun scripts/sync-activities.ts",
     "format": "biome format --write ./src",
