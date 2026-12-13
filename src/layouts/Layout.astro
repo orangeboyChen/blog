@@ -2,10 +2,11 @@
 import "@fontsource/roboto/400.css";
 import "@fontsource/roboto/500.css";
 import "@fontsource/roboto/700.css";
+import "overlayscrollbars/overlayscrollbars.css";
 import "../styles/main.scss";
+import "../styles/scrollbar.scss";
 import "../styles/transition.scss";
 
-import ConfigCarrier from "@components/ConfigCarrier.astro";
 import { profileConfig, siteConfig } from "@/config";
 import {
 	AUTO_MODE,
@@ -67,17 +68,11 @@ const ogImageUrl =
 		? new URL(ogSourceUrl, Astro.site).toString()
 		: ogSourceUrl;
 
-let pageTitle: string;
-// if (title) {
-// 	pageTitle = `${title} - ${siteConfig.title}`;
-// } else {
-// 	pageTitle = `${siteConfig.title} - ${siteConfig.subtitle}`;
-// }
-if (title) {
-	pageTitle = title;
-} else {
-	pageTitle = siteConfig.title;
-}
+const pageTitle = title || siteConfig.title;
+const browserTitle =
+	Astro.url.pathname === url("/") || pageTitle === siteConfig.title
+		? siteConfig.title
+		: `${pageTitle} · ${siteConfig.title}`;
 
 const favicons: Favicon[] =
 	siteConfig.favicon.length > 0 ? siteConfig.favicon : defaultFavicons;
@@ -106,7 +101,7 @@ const bannerImagePosition = { top: "0%", center: "50%", bottom: "100%" }[
 >
 	<head>
 
-		<title>{pageTitle}</title>
+		<title>{browserTitle}</title>
 
 		<meta charset="UTF-8" />
 		<meta name="description" content={description || pageTitle}>
@@ -143,10 +138,13 @@ const bannerImagePosition = { top: "0%", center: "50%", bottom: "100%" }[
 		))}
 
 		<!-- Set the theme before the page is rendered to avoid a flash -->
-		<script is:inline define:vars={{DEFAULT_THEME, LIGHT_MODE, DARK_MODE, AUTO_MODE, configHue}}>
-			document.documentElement.classList.add('js');
+		<script is:inline define:vars={{DEFAULT_THEME, LIGHT_MODE, DARK_MODE, AUTO_MODE, configHue, activityPage: bodyClass === "map-page"}}>
+			if (activityPage && new URLSearchParams(location.search).get('activity')) {
+				document.documentElement.classList.add('activity-link-pending');
+			}
 			// Load the theme from local storage
 			const theme = localStorage.getItem('theme') || DEFAULT_THEME;
+			document.documentElement.dataset.themeMode = theme;
 			switch (theme) {
 				case LIGHT_MODE:
 					document.documentElement.classList.remove('dark');
@@ -180,7 +178,7 @@ const bannerImagePosition = { top: "0%", center: "50%", bottom: "100%" }[
 	<body class=" min-h-screen transition " class:list={[bodyClass, {"enable-banner": enableBanner}]}
 		  data-overlayscrollbars-initialize
 	>
-		<ConfigCarrier></ConfigCarrier>
+		<div id="config-carrier" data-hue={configHue}></div>
 		<slot />
 		<div id="transition-backdrop" aria-hidden="true">
 			<div id="transition-wallpaper" class="site-wallpaper"><img alt="" /></div>
@@ -199,7 +197,7 @@ const bannerImagePosition = { top: "0%", center: "50%", bottom: "100%" }[
 }}>
 @tailwind components;
 @layer components {
-	.enable-banner #banner-wrapper {
+	.enable-banner #banner-wrapper:not(.article-banner) {
 		@apply h-[var(--banner-height-home)]
 	}
 
@@ -210,441 +208,9 @@ const bannerImagePosition = { top: "0%", center: "50%", bottom: "100%" }[
 </style>
 
 <script>
-import 'overlayscrollbars/overlayscrollbars.css';
-import {
-	OverlayScrollbars,
-	// ScrollbarsHidingPlugin,
-	// SizeObserverPlugin,
-	// ClickScrollPlugin
-} from 'overlayscrollbars';
-import {applyMermaidDarkTheme, getHue, getStoredTheme, setHue, setTheme} from "../utils/setting-utils";
-import {pathsEqual, url} from "../utils/url-utils";
-import { BANNER_HEIGHT } from "../constants/constants";
-import { animateActivityFilterOut, animateHeader, captureHeader } from "../utils/navigation-animation";
-
-/* Preload fonts */
-// (async function() {
-// 	try {
-// 		await Promise.all([
-// 			document.fonts.load("400 1em Roboto"),
-// 			document.fonts.load("700 1em Roboto"),
-// 		]);
-// 		document.body.classList.remove("hidden");
-// 	} catch (error) {
-// 		console.log("Failed to load fonts:", error);
-// 	}
-// })();
-
-/* TODO This is a temporary solution for style flicker issue when the transition is activated */
-/* issue link: https://github.com/withastro/astro/issues/8711, the solution get from here too */
-/* update: fixed in Astro 3.2.4 */
-/*
-function disableAnimation() {
-	const css = document.createElement('style')
-	css.appendChild(
-		document.createTextNode(
-			`*{
-              -webkit-transition:none!important;
-              -moz-transition:none!important;
-              -o-transition:none!important;
-              -ms-transition:none!important;
-              transition:none!important
-              }`
-		)
-	)
-	document.head.appendChild(css)
-
-	return () => {
-		// Force restyle
-		;(() => window.getComputedStyle(document.body))()
-
-		// Wait for next tick before removing
-		setTimeout(() => {
-			document.head.removeChild(css)
-		}, 1)
-	}
-}
-*/
-
-function setClickOutsideToClose(panel: string, ignores: string[]) {
-	document.addEventListener("click", event => {
-		let panelDom = document.getElementById(panel);
-		let tDom = event.target;
-		if (!(tDom instanceof Node)) return;		// Ensure the event target is an HTML Node
-		for (let ig of ignores) {
-			let ie = document.getElementById(ig)
-			if (ie == tDom || (ie?.contains(tDom))) {
-				return;
-			}
-		}
-		panelDom?.classList.add("float-panel-closed");
-	});
-}
-setClickOutsideToClose("display-setting", ["display-setting", "display-settings-switch"])
-setClickOutsideToClose("search-panel", ["search-panel", "search-bar", "search-switch"])
-
-
-function loadTheme() {
-	const theme = getStoredTheme()
-	setTheme(theme)
-}
-
-function loadHue() {
-	setHue(getHue())
-}
-
-function initCustomScrollbar() {
-	const bodyElement = document.querySelector('body');
-	if (!bodyElement) return;
-	OverlayScrollbars(
-		// docs say that a initialization to the body element would affect native functionality like window.scrollTo
-		// but just leave it here for now
-		{
-			target: bodyElement,
-			cancel: {
-				nativeScrollbarsOverlaid: true,    // don't initialize the overlay scrollbar if there is a native one
-			}
-		}, {
-		scrollbars: {
-			theme: 'scrollbar-base scrollbar-auto py-1',
-			autoHide: 'move',
-			autoHideDelay: 500,
-			autoHideSuspend: false,
-		},
-	});
-
-	const katexElements = document.querySelectorAll('.katex-display') as NodeListOf<HTMLElement>;
-
-	const katexObserverOptions = {
-		root: null,
-		rootMargin: '100px',
-		threshold: 0.1
-	};
-
-	const processKatexElement = (element: HTMLElement) => {
-		if (!element.parentNode) return;
-		if (element.hasAttribute('data-scrollbar-initialized')) return;
-
-		const container = document.createElement('div');
-		container.className = 'katex-display-container';
-		container.setAttribute('aria-label', 'scrollable container for formulas');
-
-		element.parentNode.insertBefore(container, element);
-		container.appendChild(element);
-
-		OverlayScrollbars(container, {
-			scrollbars: {
-				theme: 'scrollbar-base scrollbar-auto',
-				autoHide: 'leave',
-				autoHideDelay: 500,
-				autoHideSuspend: false
-			}
-		});
-
-		element.setAttribute('data-scrollbar-initialized', 'true');
-	};
-
-	const katexObserver = new IntersectionObserver((entries, observer) => {
-		entries.forEach(entry => {
-			if (entry.isIntersecting) {
-			processKatexElement(entry.target as HTMLElement);
-			observer.unobserve(entry.target);
-			}
-		});
-	}, katexObserverOptions);
-
-	katexElements.forEach(element => {
-		katexObserver.observe(element);
-	});
-}
-
-function revealHomeWallpaper() {
-	const image = document.querySelector<HTMLImageElement>('#home-wallpaper img');
-	if (!image) return;
-	const reveal = () => {
-		if (image.naturalWidth > 0) image.parentElement?.classList.add('wallpaper-visible');
-	};
-	if (image.complete) reveal();
-	else image.addEventListener('load', reveal, { once: true });
-}
-
-function init() {
-	// disableAnimation()()		// TODO
-	loadTheme();
-	loadHue();
-	initCustomScrollbar();
-	revealHomeWallpaper();
-}
-
-/* Load settings when entering the site */
-init();
-
-const setup = () => {
-	const root = document.documentElement;
-	const backdrop = document.getElementById('transition-backdrop');
-	const transitionImage = document.querySelector<HTMLImageElement>('#transition-wallpaper img');
-	let previousHeader: ReturnType<typeof captureHeader> | undefined;
-	let mapFade: Animation | undefined;
-	let activityFilterOut: Animation | undefined;
-	const clearWallpaperTransition = () => {
-		root.classList.remove('home-enter', 'home-exit', 'map-enter', 'map-exit', 'map-direct');
-		backdrop?.style.removeProperty('--crossfade-banner-top');
-		transitionImage?.removeAttribute('src');
-		mapFade?.cancel();
-		mapFade = undefined;
-		activityFilterOut?.cancel();
-		activityFilterOut = undefined;
-		previousHeader = undefined;
-	};
-	const fadeMapBackdrop = async (from: number, to: number) => {
-		if (!backdrop) return;
-		mapFade = backdrop.animate([{ opacity: from }, { opacity: to }], {
-			duration: 360,
-			easing: 'ease',
-			fill: 'forwards',
-		});
-		await mapFade.finished.catch(() => undefined);
-	};
-	const mapWasPainted = () => Boolean(document.querySelector('[data-map-painted]'));
-	const waitForMap = () => {
-		if (mapWasPainted()) return;
-		return new Promise<void>((resolve) => {
-			const finish = () => {
-				window.clearTimeout(timeout);
-				document.removeEventListener('activity-map-painted', finish);
-				resolve();
-			};
-			const timeout = window.setTimeout(finish, 700);
-			document.addEventListener('activity-map-painted', finish, { once: true });
-		});
-	};
-	type NavigationVisit = {
-		to: { url: string; document?: Document };
-		history: { popstate: boolean };
-		animation: { animate: boolean; wait: boolean; selector: string | false };
-	};
-
-	window.swup.hooks.on('link:click', () => {
-		// Remove the delay for the first time page load
-		document.documentElement.style.setProperty('--content-delay', '0ms')
-
-	})
-	window.swup.hooks.on('content:replace', initCustomScrollbar)
-	window.swup.hooks.on('animation:out:end', () => {
-		// The head plugin can remove the outgoing page's styles during content replacement.
-		if (root.matches('.home-enter, .home-exit, .map-enter, .map-exit, .map-direct')) previousHeader = captureHeader();
-	});
-	window.swup.hooks.on('content:replace', async (visit: NavigationVisit) => {
-		root.classList.remove('home-transition-settled');
-		const homeImage = document.querySelector<HTMLImageElement>('#home-wallpaper img');
-		root.classList.toggle('home-return', Boolean(homeImage));
-		if (homeImage) revealHomeWallpaper();
-		if (previousHeader) animateHeader(previousHeader);
-		if (root.classList.contains('map-enter')) {
-			visit.animation.selector = '.activity-panel';
-			await waitForMap();
-			return;
-		}
-		if (root.classList.contains('map-exit')) {
-			visit.animation.selector = '#main-grid';
-			return;
-		}
-		if (root.classList.contains('home-enter')) {
-			if (transitionImage && homeImage && !transitionImage.hasAttribute('src')) {
-				transitionImage.src = homeImage.src;
-			}
-			visit.animation.selector = '#main-grid';
-		} else if (root.classList.contains('home-exit')) {
-			visit.animation.selector = '#main-grid';
-		}
-	})
-	window.swup.hooks.on('visit:start', (visit: NavigationVisit) => {
-		const homeImage = document.querySelector<HTMLImageElement>('#home-wallpaper img');
-		const pathname = new URL(visit.to.url, location.origin).pathname;
-		const toHome = pathsEqual(pathname, url('/'));
-		const toMap = pathsEqual(pathname, url('/activities/'));
-		const fromMap = Boolean(document.querySelector('.map-page-shell'));
-		const changesMap = toMap !== fromMap;
-		const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-		if (visit.history.popstate && (homeImage || toHome || changesMap) && !reduceMotion) {
-			visit.animation.animate = true;
-		}
-		if (transitionImage && visit.animation.animate && !reduceMotion) {
-			const banner = document.querySelector<HTMLImageElement>('#banner-wrapper img');
-			if ((homeImage && toMap) || (fromMap && toHome)) {
-				root.classList.add('map-direct');
-			} else if (changesMap && toMap) {
-				if (banner?.naturalWidth) transitionImage.src = banner.src;
-				if (banner) backdrop?.style.setProperty('--crossfade-banner-top', `${banner.getBoundingClientRect().top}px`);
-				root.classList.add('map-enter');
-			} else if (changesMap) {
-				root.classList.add('map-exit');
-				visit.animation.wait = true;
-				visit.animation.selector = false;
-			} else if (homeImage && !toHome) {
-				if (homeImage.naturalWidth) transitionImage.src = homeImage.src;
-				root.classList.add('home-exit');
-				visit.animation.selector = '#main-grid, #transition-wallpaper';
-			} else if (toHome && !homeImage) {
-				if (banner) transitionImage.src = banner.src;
-				root.classList.add('home-enter');
-			}
-		}
-
-		// increase the page height during page transition to prevent the scrolling animation from jumping
-		const heightExtend = document.getElementById('page-height-extend')
-		if (heightExtend) {
-			heightExtend.classList.remove('hidden')
-		}
-
-		// Hide the TOC while scrolling back to top
-		let toc = document.getElementById('toc-wrapper');
-		if (toc) {
-			toc.classList.add('toc-not-ready')
-		}
-	});
-	window.swup.hooks.on('animation:out:start', async (visit: NavigationVisit) => {
-		if (!transitionImage || !root.classList.contains('map-exit')) return;
-		const destination = visit.to.document?.querySelector<HTMLImageElement>('#home-wallpaper img, #banner-wrapper img');
-		if (!destination) return;
-		transitionImage.src = destination.src;
-		await Promise.race([
-			transitionImage.decode().catch(() => undefined),
-			new Promise<void>((resolve) => window.setTimeout(resolve, 400)),
-		]);
-	}, { before: true });
-	window.swup.hooks.on('animation:out:start', () => {
-		if (root.classList.contains('map-exit')) return fadeMapBackdrop(0, 1);
-		if (root.classList.contains('map-direct')) activityFilterOut = animateActivityFilterOut();
-	});
-	window.swup.hooks.on('animation:out:await', () => {
-		return activityFilterOut?.finished.catch(() => undefined);
-	});
-	window.swup.hooks.on('animation:in:start', () => {
-		if (root.classList.contains('map-enter')) return fadeMapBackdrop(1, 0);
-	});
-	window.swup.hooks.on('page:view', () => {
-		// hide the temp high element when the transition is done
-		const heightExtend = document.getElementById('page-height-extend')
-		if (heightExtend) {
-			heightExtend.classList.remove('hidden')
-		}
-	});
-	window.swup.hooks.on('visit:abort', clearWallpaperTransition);
-	window.swup.hooks.on('visit:end', () => {
-		if (root.matches('.home-exit, .map-exit')) {
-			root.classList.add('home-transition-settled');
-		}
-		clearWallpaperTransition();
-		setTimeout(() => {
-			const heightExtend = document.getElementById('page-height-extend')
-			if (heightExtend) {
-				heightExtend.classList.add('hidden')
-			}
-
-            // Just make the transition looks better
-            const toc = document.getElementById('toc-wrapper');
-            if (toc) {
-                toc.classList.remove('toc-not-ready')
-            }
-        }, 200)
-	});
-	window.swup.hooks.on('content:replace', () => {
-		const mode = getStoredTheme();
-		applyMermaidDarkTheme(mode);
-	})
-}
-if (window?.swup?.hooks) {
-	setup()
-} else {
-	document.addEventListener('swup:enable', setup)
-}
-
-function scrollFunction() {
-	const backToTopBtn = document.getElementById('back-to-top-btn');
-	const toc = document.getElementById('toc-wrapper');
-	let bannerHeight = window.innerHeight * (BANNER_HEIGHT / 100)
-
-	if (backToTopBtn) {
-		if (document.body.scrollTop > bannerHeight || document.documentElement.scrollTop > bannerHeight) {
-			backToTopBtn.classList.remove('hide')
-		} else {
-			backToTopBtn.classList.add('hide')
-		}
-	}
-
-	if (document.body.classList.contains('enable-banner') && toc) {
-		if (document.body.scrollTop > bannerHeight || document.documentElement.scrollTop > bannerHeight) {
-			toc.classList.remove('toc-hide')
-		} else {
-			toc.classList.add('toc-hide')
-		}
-	}
-
-}
-window.onscroll = scrollFunction
-
+    import "./client/site-navigation";
 </script>
 
 <script>
-import PhotoSwipeLightbox from "photoswipe/lightbox"
-import "photoswipe/style.css"
-import {applyMermaidDarkTheme} from "@utils/setting-utils.ts";
-
-let lightbox: PhotoSwipeLightbox
-let pswp = import("photoswipe")
-
-function createPhotoSwipe() {
-	lightbox = new PhotoSwipeLightbox({
-		gallery: ".custom-md img, #post-cover img",
-		pswpModule: () => pswp,
-		closeSVG: '<svg xmlns="http://www.w3.org/2000/svg" height="24px" viewBox="0 -960 960 960" width="24px" fill="#ffffff"><path d="M480-424 284-228q-11 11-28 11t-28-11q-11-11-11-28t11-28l196-196-196-196q-11-11-11-28t11-28q11-11 28-11t28 11l196 196 196-196q11-11 28-11t28 11q11 11 11 28t-11 28L536-480l196 196q11 11 11 28t-11 28q-11 11-28 11t-28-11L480-424Z"/></svg>',
-		zoomSVG: '<svg xmlns="http://www.w3.org/2000/svg" height="24px" viewBox="0 -960 960 960" width="24px" fill="#ffffff"><path d="M340-540h-40q-17 0-28.5-11.5T260-580q0-17 11.5-28.5T300-620h40v-40q0-17 11.5-28.5T380-700q17 0 28.5 11.5T420-660v40h40q17 0 28.5 11.5T500-580q0 17-11.5 28.5T460-540h-40v40q0 17-11.5 28.5T380-460q-17 0-28.5-11.5T340-500v-40Zm40 220q-109 0-184.5-75.5T120-580q0-109 75.5-184.5T380-840q109 0 184.5 75.5T640-580q0 44-14 83t-38 69l224 224q11 11 11 28t-11 28q-11 11-28 11t-28-11L532-372q-30 24-69 38t-83 14Zm0-80q75 0 127.5-52.5T560-580q0-75-52.5-127.5T380-760q-75 0-127.5 52.5T200-580q0 75 52.5 127.5T380-400Z"/></svg>',
-		padding: { top: 20, bottom: 20, left: 20, right: 20 },
-		wheelToZoom: true,
-		arrowPrev: false,
-		arrowNext: false,
-		imageClickAction: 'close',
-		tapAction: 'close',
-		doubleTapAction: 'zoom',
-	})
-
-	lightbox.addFilter("domItemData", (itemData, element) => {
-		if (element instanceof HTMLImageElement) {
-			itemData.src = element.src
-
-			itemData.w = Number(element.naturalWidth || window.innerWidth)
-			itemData.h = Number(element.naturalHeight || window.innerHeight)
-
-			itemData.msrc = element.src
-		}
-
-		return itemData
-	})
-
-	lightbox.init()
-}
-
-const setup = () => {
-	if (!lightbox) {
-		createPhotoSwipe()
-	}
-	window.swup.hooks.on("page:view", () => {
-		createPhotoSwipe()
-	})
-
-	window.swup.hooks.on(
-		"content:replace",
-		() => {
-			lightbox?.destroy?.()
-		},
-		{ before: true },
-	)
-}
-
-if (window.swup) {
-	setup()
-} else {
-	document.addEventListener("swup:enable", setup)
-}
+    import "@components/markdown/photo-lightbox";
 </script>

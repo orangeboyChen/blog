@@ -32,7 +32,7 @@
 }
 
 @mixin row-hover {
-    background: var(--activity-row-hover);
+    background-color: color-mix(in srgb, var(--activity-text) 8%, transparent);
 }
 
 @mixin copy {
@@ -72,19 +72,23 @@
 
 @mixin action {
     display: flex;
+    flex: none;
     align-items: center;
     justify-content: center;
+    gap: .35rem;
     width: 100%;
     min-height: 2.4rem;
-    border-radius: .65rem;
-    background: color-mix(in srgb, var(--primary) 14%, transparent);
-    color: var(--primary);
-    font-size: .85rem;
+    border: 0;
+    border-radius: .7rem;
+    background-color: var(--activity-card-action-bg, var(--activity-soft));
+    color: var(--activity-text);
+    font-size: .8rem;
     font-weight: 700;
     text-align: center;
+    cursor: pointer;
     transition: background-color 160ms ease;
 }
 
 @mixin action-hover {
-    background: color-mix(in srgb, var(--primary) 23%, transparent);
+    background-color: var(--activity-card-action-hover, var(--nav-hover));
 }

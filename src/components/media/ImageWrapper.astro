@@ -1,0 +1,26 @@
+---
+import { Image } from "astro:assets";
+import { resolveImage } from "./resolve-image";
+
+interface Props {
+	id?: string;
+	src: string;
+	class?: string;
+	alt?: string;
+	position?: string;
+	basePath?: string;
+}
+
+const { id, src, alt, position = "center", basePath = "/" } = Astro.props;
+const className = Astro.props.class;
+
+const image = await resolveImage(src, basePath);
+const imageClass = "w-full h-full object-cover";
+const imageStyle = `object-position: ${position}`;
+---
+<div id={id} class:list={[className, 'overflow-hidden relative']}>
+    <div class="transition absolute inset-0 dark:bg-black/10 bg-opacity-50 pointer-events-none"></div>
+    {image && (typeof image.src === "string"
+        ? <img src={image.src} alt={alt || ""} class={imageClass} style={imageStyle} />
+        : <Image src={image.src} alt={alt || ""} class={imageClass} style={imageStyle} />)}
+</div>

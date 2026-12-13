@@ -1,10 +1,9 @@
 ---
 import BackToTop from "@components/control/BackToTop.astro";
-import Footer from "@components/Footer.astro";
-import Navbar from "@components/Navbar.astro";
 import type { MarkdownHeading } from "astro";
 import { Icon } from "astro-icon/components";
-import TOC from "../components/widget/TOC.astro";
+import TOC from "@/components/markdown/TOC.astro";
+import Navbar from "@/components/navigation/Navbar.astro";
 import { siteConfig } from "../config";
 import {
 	BANNER_HEIGHT,
@@ -13,10 +12,11 @@ import {
 } from "../constants/constants";
 import { getBingWallpaper } from "../utils/bing-wallpaper";
 import Layout from "./Layout.astro";
+import Footer from "./partials/Footer.astro";
 
 interface Props {
 	title?: string;
-	banner?: string;
+	banner?: { src: string; preview?: string };
 	image?: string;
 	description?: string;
 	lang?: string;
@@ -24,6 +24,7 @@ interface Props {
 	headings?: MarkdownHeading[];
 	showBanner?: boolean;
 	fullScreenBackground?: boolean;
+	allowFullWidthOnMobile?: boolean;
 }
 
 const {
@@ -36,27 +37,34 @@ const {
 	headings = [],
 	showBanner = true,
 	fullScreenBackground = false,
+	allowFullWidthOnMobile = false,
 } = Astro.props;
 const enableBanner =
 	siteConfig.banner.enable && showBanner && !fullScreenBackground;
-const wallpaper = await getBingWallpaper();
-const hasBannerCredit = enableBanner && siteConfig.banner.credit.enable;
-const hasBannerLink = !!wallpaper.creditUrl;
+const wallpaper = banner ? undefined : await getBingWallpaper();
+const pageBanner = banner ?? wallpaper;
+const wallpaperBackground = pageBanner?.preview
+	? { "background-image": `url(${pageBanner.preview})` }
+	: undefined;
+const bannerCredit =
+	enableBanner && siteConfig.banner.credit.enable && wallpaper;
+const hasBannerLink = !!wallpaper?.creditUrl;
 
 const mainPanelTop = enableBanner
 	? `calc(${BANNER_HEIGHT}vh - ${MAIN_PANEL_OVERLAPS_BANNER_HEIGHT}rem + env(safe-area-inset-top))`
 	: "calc(5.5rem + env(safe-area-inset-top))";
 ---
 
-<Layout title={title} banner={banner} image={image} description={description} lang={lang} setOGTypeArticle={setOGTypeArticle} showBanner={enableBanner}>
+<Layout title={title} banner={pageBanner?.src} image={image} description={description} lang={lang} setOGTypeArticle={setOGTypeArticle} showBanner={enableBanner}>
+{(fullScreenBackground || enableBanner) && pageBanner && <link slot="head" rel="preload" as="image" href={pageBanner.src} fetchpriority="high" />}
 <div id="page-shell">
-{fullScreenBackground && <div id="home-wallpaper" class="site-wallpaper" aria-hidden="true">
-    <img src={wallpaper.src} alt="" fetchpriority="high" />
+{fullScreenBackground && pageBanner && <div id="home-wallpaper" class="site-wallpaper" aria-hidden="true" style={wallpaperBackground}>
+    <img src={pageBanner.src} alt="" fetchpriority="high" decoding="sync" />
 </div>}
 
 <!-- Navbar -->
 <slot slot="head" name="head"></slot>
-<div id="top-row" class="z-50 pointer-events-none relative max-w-[var(--page-width)] px-0 md:px-4 mx-auto">
+<div id="top-row" class:list={["z-50 pointer-events-none max-w-[var(--page-width)] px-0 md:px-4 mx-auto", fullScreenBackground ? "home-top-row" : "relative"]}>
     <div id="navbar-wrapper" class="pointer-events-auto sticky top-0">
         <Navbar></Navbar>
     </div>
@@ -69,43 +77,42 @@ const mainPanelTop = enableBanner
 </script>
 
 <!-- Banner -->
-{enableBanner && <div id="banner-wrapper"
-    class="site-wallpaper absolute z-10 w-full"
-    style={{ top: `-${BANNER_HEIGHT_EXTEND}vh` }}
+{enableBanner && pageBanner && <div id="banner-wrapper"
+    class:list={["site-wallpaper absolute z-10 w-full", setOGTypeArticle && "article-banner"]}
+    style={{ ...wallpaperBackground, top: setOGTypeArticle ? "0" : `-${BANNER_HEIGHT_EXTEND}vh` }}
     aria-hidden="true"
 >
-    <img src={wallpaper.src} alt="" fetchpriority="high" data-swup-persist={`banner:${wallpaper.src}`} />
+    <img src={pageBanner.src} alt="" fetchpriority="high" decoding="sync" data-swup-persist={`banner:${pageBanner.src}`} />
 </div>}
 
 <!-- Main content -->
 <div class:list={["w-full z-30 pointer-events-none", fullScreenBackground ? "relative mt-4" : "absolute"]} style={fullScreenBackground ? undefined : `top: ${mainPanelTop}`}>
     <!-- The pointer-events-none here prevent blocking the click event of the TOC -->
     <div class="relative max-w-[var(--page-width)] mx-auto pointer-events-auto">
-        <div id="main-grid" class:list={["transition-swup-fade w-full left-0 right-0 grid grid-rows-[auto_1fr_auto] lg:grid-rows-[auto] mx-auto gap-4 grid-cols-1 px-3 md:px-8", fullScreenBackground && "home-centered-grid"]}
-        >
-            <!-- Banner image credit -->
-            {hasBannerCredit && <a href={wallpaper.creditUrl} id="banner-credit" target="_blank" rel="noopener" aria-label="Visit image source"
-                                   class:list={["group onload-animation transition-all absolute flex justify-center items-center rounded-full " +
+        {bannerCredit && <a href={bannerCredit.creditUrl} id="banner-credit" target="_blank" rel="noopener" aria-label="Visit image source"
+                                   data-swup-persist={`banner-credit:${bannerCredit.src}`}
+                                   class:list={["group transition-all absolute z-10 flex justify-center items-center rounded-full " +
                                    "px-3 right-4 -top-[3.25rem] bg-black/60 hover:bg-black/70 h-9", {"hover:pr-9 active:bg-black/80": hasBannerLink}]}
             >
                 <Icon class="text-white/75 text-[1.25rem] mr-1" name="material-symbols:copyright-outline-rounded" ></Icon>
-                <div class="text-white/75 text-xs">{wallpaper.credit}</div>
+                <div class="text-white/75 text-xs">{bannerCredit.credit}</div>
                 <Icon class:list={["transition absolute text-[oklch(0.75_0.14_var(--hue))] right-4 text-[0.75rem] opacity-0",
                     {"group-hover:opacity-100": hasBannerLink}]}
                       name="fa6-solid:arrow-up-right-from-square">
                 </Icon>
-            </a>}
+        </a>}
+        <div id="main-grid" class:list={["transition-swup-fade w-full left-0 right-0 grid grid-rows-[auto_1fr_auto] lg:grid-rows-[auto] mx-auto gap-4 grid-cols-1 px-3 md:px-8", fullScreenBackground && "home-centered-grid"]}
+        >
 
-
-            <main id="swup-container" class="overflow-hidden col-span-1">
-                <div id="content-wrapper" class:list={[!fullScreenBackground && "onload-animation"]}>
+            <main id="swup-container" class:list={["overflow-hidden col-span-1", allowFullWidthOnMobile && "-mx-3 px-3 md:mx-0 md:px-0"]}>
+                <div id="content-wrapper">
                     <!-- the overflow-hidden here prevent long text break the layout-->
                     <!-- make id different from windows.swup global property -->
                     <slot></slot>
                 </div>
             </main>
 
-            <div class:list={["footer justify-self-end w-full col-span-1", !fullScreenBackground && "onload-animation"]}>
+            <div class="footer justify-self-end w-full col-span-1">
                 <Footer onImage={fullScreenBackground} imageCredit={fullScreenBackground ? wallpaper : undefined}></Footer>
             </div>
         </div>
@@ -138,12 +145,12 @@ const mainPanelTop = enableBanner
 </Layout>
 
 <style lang="scss">
+    .home-top-row {
+        position: relative;
+        margin-block-end: calc(-1 * var(--home-navbar-travel, 0px));
+    }
+    .home-top-row::after { content: ""; display: block; block-size: var(--home-navbar-travel, 0px); }
+    .home-top-row #navbar-wrapper { position: sticky; top: 0; }
     .home-centered-grid { min-height: calc(100svh - 5.5rem - env(safe-area-inset-top)); grid-template-rows: minmax(min-content, 1fr) auto; padding-top: clamp(1rem, 2vw, 2rem); }
     .home-centered-grid main { align-self: center; }
-    @keyframes home-footer-appear { from { opacity: 0; } to { opacity: 1; } }
-    .home-centered-grid .footer { animation: home-footer-appear 440ms ease 1380ms backwards; }
-    :global(html.home-return) .home-centered-grid .footer { animation: none; }
-    @media (prefers-reduced-motion: reduce) {
-        .home-centered-grid .footer { animation: none; }
-    }
 </style>

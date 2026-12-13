@@ -1,0 +1,158 @@
+---
+import "@/styles/expressive-code.scss";
+import "@/styles/markdown-extend.scss";
+import "@/styles/markdown.scss";
+import "@/styles/photoswipe.scss";
+
+import { getImage } from "astro:assets";
+import { type CollectionEntry, render } from "astro:content";
+import I18nKey from "@i18n/i18nKey";
+import { i18n } from "@i18n/translation";
+import MainGridLayout from "@layouts/MainGridLayout.astro";
+import { formatDateToYYYYMMDD } from "@utils/date-utils";
+import { getPostUrlById, url } from "@utils/url-utils.ts";
+import { Icon } from "astro-icon/components";
+import Markdown from "@/components/markdown/Markdown.astro";
+import { imagePlaceholder } from "@/components/media/image-placeholder";
+import { resolveImage } from "@/components/media/resolve-image";
+import { licenseConfig, profileConfig, siteConfig } from "@/config";
+import { postAssetDirectory } from "../post-assets";
+import Comments from "./Comments";
+import License from "./License.astro";
+import PostMetadata from "./PostMeta.astro";
+
+interface Props {
+	entry: CollectionEntry<"posts">;
+}
+
+const { entry } = Astro.props;
+const { Content, headings, remarkPluginFrontmatter } = await render(entry);
+const jsonLd = {
+	"@context": "https://schema.org",
+	"@type": "BlogPosting",
+	headline: entry.data.title,
+	description: entry.data.description || entry.data.title,
+	keywords: entry.data.tags,
+	author: {
+		"@type": "Person",
+		name: profileConfig.name,
+		url: Astro.site,
+	},
+	datePublished: formatDateToYYYYMMDD(entry.data.published),
+	inLanguage: entry.data.lang
+		? entry.data.lang.replace("_", "-")
+		: siteConfig.lang.replace("_", "-"),
+	// TODO include cover image here
+};
+
+const coverImage = await resolveImage(
+	entry.data.image.trim(),
+	postAssetDirectory(entry),
+);
+let cover: { src: string; preview?: string } | undefined;
+if (coverImage) {
+	if ("source" in coverImage) {
+		const { src } = await getImage({ src: coverImage.src });
+		const preview = await imagePlaceholder(coverImage.source).catch(
+			() => undefined,
+		);
+		cover = { src, preview };
+	} else {
+		cover = { src: coverImage.src };
+	}
+}
+const coverUrl = cover && new URL(cover.src, Astro.url).href;
+---
+<MainGridLayout banner={cover} title={entry.data.title} description={entry.data.description} lang={entry.data.lang} setOGTypeArticle={true} headings={headings} image={coverUrl} allowFullWidthOnMobile>
+    <script is:inline slot="head" type="application/ld+json" set:html={JSON.stringify(jsonLd)}></script>
+    <a class="article-back card-base" href={url("/articles/")}>
+        <Icon name="material-symbols:arrow-back-rounded" class="text-lg" aria-hidden="true" />
+        返回文章列表
+    </a>
+    <div class="-mx-3 md:mx-0 flex rounded-[var(--radius-large)] overflow-hidden relative mb-4">
+        <div id="post-container" class:list={["card-base z-10 px-6 md:px-9 pt-6 pb-4 relative w-full ",
+            {}
+        ]}>
+            <!-- word count and reading time -->
+            <div class="flex flex-row text-black/30 dark:text-white/30 gap-5 mb-3 transition">
+                <div class="flex flex-row items-center">
+                    <div class="transition h-6 w-6 rounded-md bg-black/5 dark:bg-white/10 text-black/50 dark:text-white/50 flex items-center justify-center mr-2">
+                        <Icon name="material-symbols:notes-rounded"></Icon>
+                    </div>
+                    <div class="text-sm">{remarkPluginFrontmatter.words} {" " + i18n(I18nKey.wordsCount)}</div>
+                </div>
+                <div class="flex flex-row items-center">
+                    <div class="transition h-6 w-6 rounded-md bg-black/5 dark:bg-white/10 text-black/50 dark:text-white/50 flex items-center justify-center mr-2">
+                        <Icon name="material-symbols:schedule-outline-rounded"></Icon>
+                    </div>
+                    <div class="text-sm">
+                        {remarkPluginFrontmatter.minutes} {" " + i18n(remarkPluginFrontmatter.minutes === 1 ? I18nKey.minuteCount : I18nKey.minutesCount)}
+                    </div>
+                </div>
+            </div>
+
+            <!-- title -->
+            <div class="relative">
+                <div
+                    data-pagefind-body data-pagefind-weight="10" data-pagefind-meta="title"
+                    class="transition w-full block font-bold mb-3
+                    text-3xl md:text-[2.25rem]/[2.75rem]
+                    text-black/90 dark:text-white/90
+                    md:before:w-1 before:h-5 before:rounded-md before:bg-[var(--primary)]
+                    before:absolute before:top-[0.75rem] before:left-[-1.125rem]
+                ">
+                    {entry.data.title}
+                </div>
+            </div>
+
+            <!-- metadata -->
+            <div>
+                <PostMetadata
+                        class="mb-5"
+                        published={entry.data.published}
+                        updated={entry.data.updated}
+                        tags={entry.data.tags}
+                        category={entry.data.category}
+                ></PostMetadata>
+                <div class="border-[var(--line-divider)] border-dashed border-b-[1px] mb-5"></div>
+            </div>
+
+            <Markdown class="mb-6 markdown-content">
+                <Content />
+            </Markdown>
+
+            {licenseConfig.enable && <License title={entry.data.title} slug={entry.id} pubDate={entry.data.published} class="mb-6 rounded-xl license-container"></License>}
+
+        </div>
+    </div>
+
+    <div class="flex flex-col md:flex-row justify-between mb-4 gap-4 overflow-hidden w-full">
+        <a href={entry.data.nextId ? getPostUrlById(entry.data.nextId) : "#"}
+           class:list={["w-full font-bold overflow-hidden active:scale-95", {"pointer-events-none": !entry.data.nextId}]}>
+            {entry.data.nextId && <div class="btn-card rounded-2xl w-full h-[3.75rem] max-w-full px-4 flex items-center !justify-start gap-4" >
+                <Icon name="material-symbols:chevron-left-rounded" class="text-[2rem] text-[var(--primary)]" />
+                <div class="overflow-hidden transition overflow-ellipsis whitespace-nowrap max-w-[calc(100%_-_3rem)] text-black/75 dark:text-white/75">
+                    {entry.data.nextTitle}
+                </div>
+            </div>}
+        </a>
+
+        <a href={entry.data.prevId ? getPostUrlById(entry.data.prevId) : "#"}
+           class:list={["w-full font-bold overflow-hidden active:scale-95", {"pointer-events-none": !entry.data.prevId}]}>
+            {entry.data.prevId && <div class="btn-card rounded-2xl w-full h-[3.75rem] max-w-full px-4 flex items-center !justify-end gap-4">
+                <div class="overflow-hidden transition overflow-ellipsis whitespace-nowrap max-w-[calc(100%_-_3rem)] text-black/75 dark:text-white/75">
+                    {entry.data.prevTitle}
+                </div>
+                <Icon name="material-symbols:chevron-right-rounded" class="text-[2rem] text-[var(--primary)]" />
+            </div>}
+        </a>
+    </div>
+
+    <Comments client:only="react" />
+</MainGridLayout>
+
+<style>
+    .article-back { display: flex; align-items: center; gap: .4rem; width: fit-content; min-height: 2.6rem; margin-bottom: .75rem; padding-inline: .75rem; border-radius: .7rem; color: var(--nav-text); font-size: .9rem; font-weight: 600; }
+    .article-back:hover { background-color: var(--nav-hover); }
+    .article-back:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+</style>

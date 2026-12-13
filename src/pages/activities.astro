@@ -1,8 +1,15 @@
 ---
-import ActivityMap from "@components/ActivityMap.svelte";
 import MapLayout from "@layouts/MapLayout.astro";
+import ActivityMap from "@/features/activities/components/ActivityMap.svelte";
+import {
+	activityNames,
+	activityPreview,
+	readActivities,
+} from "@/features/activities/data/activities-server";
+
+const activities = await readActivities();
 ---
 
 <MapLayout title="活动" description="orangeboy 的跑步与徒步记录">
-    <ActivityMap client:load />
+    <ActivityMap client:after-navigation activities={activities.map(activityPreview)} names={activityNames(activities)} />
 </MapLayout>

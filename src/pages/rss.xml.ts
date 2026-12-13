@@ -1,10 +1,10 @@
 import rss from "@astrojs/rss";
-import { getSortedPosts } from "@utils/content-utils";
 import { url } from "@utils/url-utils";
 import type { APIContext } from "astro";
 import MarkdownIt from "markdown-it";
 import sanitizeHtml from "sanitize-html";
 import { siteConfig } from "@/config";
+import { getSortedPosts } from "@/features/articles/content-utils";
 
 const parser = new MarkdownIt();
 

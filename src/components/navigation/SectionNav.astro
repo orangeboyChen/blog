@@ -1,0 +1,38 @@
+---
+import { url } from "@utils/url-utils";
+
+import { sectionNavigation } from "./section-navigation";
+
+interface Props {
+	group: keyof typeof sectionNavigation;
+	active: string;
+}
+
+const { group, active } = Astro.props;
+const { label, items } = sectionNavigation[group];
+---
+
+<nav class:list={["section-nav", "toolbar-secondary", `${group}-nav`]} aria-label={label} data-swup-persist={`${group}-nav`}>
+	<div class="toolbar-segment-content">
+		{items.map((section) => (
+			<a href={url(section.path)} data-nav-section={section.id} aria-current={active === section.id ? "page" : undefined}>
+				{section.label}
+			</a>
+		))}
+	</div>
+</nav>
+
+<style lang="scss">
+	@use "../../styles/nav-segment" as segment;
+	.section-nav { @include segment.group; overflow: clip; }
+	.toolbar-segment-content { display: flex; flex: none; gap: inherit; }
+	.section-nav a { @include segment.item; display: block; }
+	.section-nav a[aria-current="page"] { @include segment.selected; }
+	.section-nav a:not([aria-current]):hover { background: var(--nav-hover); }
+	.section-nav a:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+	@media (max-width: 800px) {
+		.section-nav { min-height: 3rem; border-radius: .8rem; padding: .25rem; }
+		.section-nav a { padding: .5rem clamp(.35rem, 1.5vw, .65rem); font-size: .875rem; }
+	}
+	@media (prefers-reduced-motion: reduce) { .section-nav a { transition: none; } }
+</style>

@@ -42,6 +42,17 @@ export default defineConfig({
 	trailingSlash: "always",
 	devToolbar: { enabled: false },
 	integrations: [
+		{
+			name: "after-navigation",
+			hooks: {
+				"astro:config:setup": ({ addClientDirective }) => {
+					addClientDirective({
+						name: "after-navigation",
+						entrypoint: "./src/layouts/client/hydrate-after-navigation.ts",
+					});
+				},
+			},
+		},
 		swup({
 			theme: false,
 			loadOnIdle: false,
@@ -53,9 +64,21 @@ export default defineConfig({
 			cache: true,
 			preload: true,
 			accessibility: true,
-			updateHead: true,
+			updateHead: { persistTags: "[data-transition-style]" },
 			updateBodyClass: true,
 			globalInstance: true,
+			ignore: (href) => {
+				// A fresh Safari document restores painting behind the address bar.
+				if (
+					!CSS.supports("-webkit-touch-callout", "none") ||
+					!/\bVersion\/[\d.]+.*\bSafari\//.test(navigator.userAgent) ||
+					!document.getElementById("home-wallpaper")
+				) {
+					return false;
+				}
+				const { pathname } = new URL(href, location.href);
+				return /^\/(?:activities|articles)\/?$/.test(pathname);
+			},
 		}),
 		icon({
 			include: {
@@ -68,7 +91,9 @@ export default defineConfig({
 			},
 		}),
 		expressiveCode({
-			themes: [expressiveCodeConfig.theme, expressiveCodeConfig.theme],
+			themes: [expressiveCodeConfig.lightTheme, expressiveCodeConfig.darkTheme],
+			useDarkModeMediaQuery: false,
+			themeCssSelector: (theme) => (theme.type === "dark" ? ".dark" : false),
 			plugins: [
 				pluginCollapsibleSections(),
 				pluginLineNumbers(),
@@ -76,7 +101,7 @@ export default defineConfig({
 				pluginCustomCopyButton(),
 			],
 			defaultProps: {
-				wrap: true,
+				wrap: false,
 				overridesByLang: {
 					shellsession: {
 						showLineNumbers: false,
@@ -189,7 +214,24 @@ export default defineConfig({
 	vite: {
 		css: {
 			postcss: {
-				plugins: [postcssImport(), postcssNesting(), tailwindcss()],
+				plugins: [
+					postcssImport(),
+					postcssNesting(),
+					tailwindcss(),
+					{
+						postcssPlugin: "stable-font-display",
+						Declaration: {
+							"font-display": (declaration) => {
+								if (
+									declaration.value === "swap" &&
+									declaration.source?.input.file?.includes("/@fontsource")
+								) {
+									declaration.value = "optional";
+								}
+							},
+						},
+					},
+				],
 			},
 		},
 		build: {

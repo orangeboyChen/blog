@@ -1,0 +1,85 @@
+---
+import I18nKey from "@i18n/i18nKey";
+import { i18n } from "@i18n/translation";
+import { getCategoryList, getTagList } from "../content-utils";
+
+interface Props {
+	total: number;
+}
+
+const { total } = Astro.props;
+const [categories, tags] = await Promise.all([getCategoryList(), getTagList()]);
+---
+
+<article-filters data-uncategorized={i18n(I18nKey.uncategorized)}>
+	<script is:inline>
+		{
+			const listing = document.currentScript.parentElement;
+			const query = new URLSearchParams(location.search);
+			if (!listing.hasAttribute('data-filter-ready') && ['category', 'uncategorized', 'tag'].some((key) => query.has(key))) {
+				listing.setAttribute('data-filter-pending', '');
+			}
+		}
+	</script>
+	<section class="filter-card card-base" aria-label="筛选文章">
+		<fieldset class="filter-row">
+			<legend>分类</legend>
+			<div class="filter-options">
+				<label class="filter-chip">
+					<input class="sr-only" type="radio" name="category" value="" checked />
+					<span>全部 <small>{total}</small></span>
+				</label>
+				{categories.map(({ name, count }) => (
+					<label class="filter-chip">
+						<input class="sr-only" type="radio" name="category" value={name} />
+						<span>{name} <small>{count}</small></span>
+					</label>
+				))}
+			</div>
+		</fieldset>
+		{tags.length > 0 && (
+			<fieldset class="filter-row" data-article-tags>
+				<legend>标签</legend>
+				<div class="filter-options">
+					{tags.map(({ name }) => (
+						<label class="filter-chip">
+							<input class="sr-only" type="checkbox" name="tag" value={name} />
+							<span>{name}</span>
+						</label>
+					))}
+				</div>
+			</fieldset>
+		)}
+	</section>
+	<div class="article-filter-results">
+		<p data-article-filter-status class="sr-only" role="status"></p>
+		<p data-article-filter-empty class="filter-empty card-base" hidden>没有找到符合筛选条件的文章。</p>
+		<slot />
+	</div>
+</article-filters>
+
+<script>
+	import "../article-filters";
+</script>
+
+<style lang="scss">
+	article-filters { display: block; }
+	article-filters[data-filter-pending] > .article-filter-results { visibility: hidden; }
+	.filter-card { display: grid; gap: .7rem; margin-bottom: 1rem; padding: 1rem 1.15rem; border-radius: var(--radius-large); }
+	.filter-row { min-width: 0; margin: 0; padding: 0; border: 0; }
+	.filter-row legend { float: inline-start; width: 3.2rem; padding-block: .4rem; font-size: .875rem; font-weight: 700; color: var(--activity-muted); }
+	.filter-options { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+	.filter-chip { display: inline-flex; min-width: 0; vertical-align: top; }
+	.filter-chip[hidden] { display: none; }
+	.filter-chip > span { display: inline-flex; align-items: center; gap: .45rem; padding: .38rem .65rem; border-radius: .55rem; background: var(--activity-soft); color: var(--deep-text); cursor: pointer; font-size: .875rem; font-weight: 600; overflow-wrap: anywhere; }
+	.filter-chip:hover > span { background: var(--nav-hover); }
+	.filter-chip > input:checked + span { background: var(--nav-selected-bg); color: var(--nav-selected-text); }
+	.filter-chip > input:focus-visible + span { outline: 2px solid var(--primary); outline-offset: 2px; }
+	.filter-chip small { min-width: 1.35rem; padding: .08rem .28rem; border-radius: .3rem; background: color-mix(in srgb, currentColor 12%, transparent); text-align: center; font-size: .75rem; font-variant-numeric: tabular-nums; }
+	.filter-empty { padding: 1.15rem; border-radius: var(--radius-large); color: var(--activity-muted); }
+	@media (max-width: 520px) {
+		.filter-card { padding: .85rem; }
+		.filter-row legend { width: 2.5rem; }
+		.filter-chip > span { padding-inline: .55rem; }
+	}
+</style>

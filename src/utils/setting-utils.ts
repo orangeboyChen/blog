@@ -5,7 +5,6 @@ import {
 	LIGHT_MODE,
 } from "@constants/constants.ts";
 import { readable } from "svelte/store";
-import { expressiveCodeConfig } from "@/config";
 import type { LIGHT_DARK_MODE } from "@/types/config";
 
 export const darkTheme = readable(false, (set) => {
@@ -39,6 +38,7 @@ export function setHue(hue: number): void {
 }
 
 export function applyThemeToDocument(theme: LIGHT_DARK_MODE) {
+	document.documentElement.dataset.themeMode = theme;
 	switch (theme) {
 		case LIGHT_MODE:
 			document.documentElement.classList.remove("dark");
@@ -55,11 +55,6 @@ export function applyThemeToDocument(theme: LIGHT_DARK_MODE) {
 			break;
 	}
 
-	// Set the theme for Expressive Code
-	document.documentElement.setAttribute(
-		"data-theme",
-		expressiveCodeConfig.theme,
-	);
 	applyMermaidDarkTheme(theme);
 }
 

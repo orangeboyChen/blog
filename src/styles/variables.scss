@@ -1,7 +1,6 @@
 /* utils */
 :root {
   --radius-large: 1rem;
-  --content-delay: 150ms;
 }
 /* An util to define variables that vary with light and dark mode */
 :root {
@@ -14,7 +13,6 @@
   --nav-shadow: #26303620;
   --nav-selected-bg: #24323b;
   --nav-selected-text: white;
-  --activity-row-hover: #f4f7f5;
   --activity-stage-bg: #f2f2ef;
   --activity-surface: rgba(255, 255, 255, .96);
   --activity-surface-solid: #fff;
@@ -47,9 +45,9 @@
   --inline-code-bg: var(--btn-regular-bg);
   --inline-code-color: var(--btn-content);
   --selection-bg: oklch(0.9 0.05 var(--hue));
-  --codeblock-selection: oklch(0.4 0.08 var(--hue));
-  --codeblock-bg: oklch(0.17 0.015 var(--hue));
-  --codeblock-topbar-bg: oklch(0.3 0.02 var(--hue));
+  --codeblock-selection: oklch(0.88 0.055 var(--hue));
+  --codeblock-bg: oklch(0.965 0.01 var(--hue));
+  --codeblock-topbar-bg: oklch(0.925 0.015 var(--hue));
   --license-block-bg: rgba(0,0,0,0.03);
   --link-underline: oklch(0.93 0.04 var(--hue));
   --link-hover: oklch(0.95 0.025 var(--hue));
@@ -88,7 +86,6 @@
   --nav-shadow: #00000055;
   --nav-selected-bg: #d9e3df;
   --nav-selected-text: #263238;
-  --activity-row-hover: #2d393d;
   --activity-stage-bg: #171d20;
   --activity-surface: rgba(34, 42, 45, .97);
   --activity-surface-solid: #222a2d;

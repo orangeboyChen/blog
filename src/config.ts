@@ -38,7 +38,6 @@ export const navBarConfig: NavBarConfig = {
 		LinkPreset.Articles,
 		LinkPreset.Activities,
 		LinkPreset.About,
-		LinkPreset.Friends,
 	],
 };
 
@@ -62,7 +61,6 @@ export const licenseConfig: LicenseConfig = {
 };
 
 export const expressiveCodeConfig: ExpressiveCodeConfig = {
-	// Note: Some styles (such as background color) are being overridden, see astro.config.ts.
-	// Please select a dark theme, as this blog theme currently only supports dark background color
-	theme: "github-dark",
+	lightTheme: "github-light",
+	darkTheme: "github-dark",
 };

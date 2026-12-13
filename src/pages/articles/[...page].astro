@@ -1,23 +1,28 @@
 ---
-import ArticlesNav from "@components/ArticlesNav.astro";
 import type { GetStaticPaths } from "astro";
+import ArticleFilters from "@/features/articles/components/ArticleFilters.astro";
+import ArticleList from "@/features/articles/components/ArticleList.astro";
+import { getSortedPosts } from "@/features/articles/content-utils";
 import Pagination from "../../components/control/Pagination.astro";
-import PostPage from "../../components/PostPage.astro";
 import { PAGE_SIZE } from "../../constants/constants";
 import MainGridLayout from "../../layouts/MainGridLayout.astro";
-import { getSortedPosts } from "../../utils/content-utils";
 
 export const getStaticPaths = (async ({ paginate }) => {
 	const allBlogPosts = await getSortedPosts();
-	return paginate(allBlogPosts, { pageSize: PAGE_SIZE });
+	return paginate(allBlogPosts, {
+		pageSize: PAGE_SIZE,
+		props: { posts: allBlogPosts },
+	});
 }) satisfies GetStaticPaths;
 
-const { page } = Astro.props;
-const len = page.data.length;
+const { page, posts } = Astro.props;
 ---
 
 <MainGridLayout title="文章">
-    <ArticlesNav active="posts" />
-    <PostPage page={page}></PostPage>
-    <Pagination class="mx-auto onload-animation" page={page} basePath="/articles/" style={`animation-delay: calc(var(--content-delay) + ${(len)*50}ms)`}></Pagination>
+    <ArticleFilters total={page.total}>
+        <ArticleList page={page} posts={posts} />
+        {page.lastPage > 1 && <div data-article-pagination>
+            <Pagination class="mx-auto" page={page} basePath="/articles/" />
+        </div>}
+    </ArticleFilters>
 </MainGridLayout>

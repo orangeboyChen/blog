@@ -6,7 +6,7 @@ import type {
 	Activity,
 	ActivityCity,
 	ActivityKind,
-} from "../src/data/activities.ts";
+} from "../src/features/activities/data/activities.ts";
 import { addActivityPlaces } from "./activity-places.ts";
 
 type Quantity = { qty: number; units: string };

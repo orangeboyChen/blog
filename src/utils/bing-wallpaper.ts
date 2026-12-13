@@ -1,9 +1,11 @@
+import { imagePlaceholder } from "@/components/media/image-placeholder";
 import { siteConfig } from "../config";
 
 export interface BingWallpaper {
 	src: string;
 	credit: string;
 	creditUrl: string;
+	preview?: string;
 }
 
 interface BingResponse {
@@ -43,6 +45,20 @@ export function getBingWallpaper(): Promise<BingWallpaper> {
 				creditUrl,
 			};
 		})
-		.catch(() => fallback);
+		.catch(() => fallback)
+		.then(async (wallpaper) => {
+			try {
+				const image = await fetch(wallpaper.src, {
+					signal: AbortSignal.timeout(3500),
+				});
+				if (!image.ok) return wallpaper;
+				const preview = await imagePlaceholder(
+					new Uint8Array(await image.arrayBuffer()),
+				);
+				return { ...wallpaper, preview };
+			} catch {
+				return wallpaper;
+			}
+		});
 	return cachedWallpaper;
 }

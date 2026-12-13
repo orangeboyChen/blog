@@ -1,0 +1,32 @@
+@mixin surface {
+	min-height: 3.5rem;
+	border-radius: .9rem;
+	background: var(--nav-surface);
+	box-shadow: 0 8px 30px var(--nav-shadow);
+	color: var(--nav-text);
+}
+
+@mixin group {
+	@include surface;
+	display: flex;
+	align-items: center;
+	gap: .25rem;
+	padding: .35rem;
+	white-space: nowrap;
+}
+
+@mixin item {
+	border: 0;
+	border-radius: .58rem;
+	background: transparent;
+	padding: .55rem .8rem;
+	color: var(--nav-text);
+	cursor: pointer;
+	font-weight: 600;
+	transition: background-color 180ms ease, color 180ms ease;
+}
+
+@mixin selected {
+	background: var(--nav-selected-bg);
+	color: var(--nav-selected-text);
+}
