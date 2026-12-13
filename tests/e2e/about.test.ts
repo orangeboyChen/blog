@@ -47,11 +47,11 @@ test("About stacks its section cards and keeps multiple project years on the sam
 				profileBounds.y < contactBounds.y && contactBounds.y < timelineBounds.y,
 			);
 			const titleSizes = await page
-				.locator("#profile-name, .contact-card h2, #project-timeline-heading")
+				.locator(".contact-card h2, #project-timeline-heading")
 				.evaluateAll((titles) =>
 					titles.map((title) => getComputedStyle(title).fontSize),
 				);
-			assert.equal(titleSizes.length, 3);
+			assert.equal(titleSizes.length, 2);
 			assert.equal(
 				new Set(titleSizes).size,
 				1,
@@ -191,7 +191,7 @@ test("Mobile swipes scroll the project columns continuously and year anchors sti
 		{ reduced: true, height: 850 },
 	));
 
-test("Open Source credits link to Astro, Fuwari and the source of the blog", () =>
+test("Open Source puts the GitHub button first and the framework credits in the projects card", () =>
 	withPage(
 		390,
 		async (page) => {
@@ -207,26 +207,31 @@ test("Open Source credits link to Astro, Fuwari and the source of the blog", () 
 			await main
 				.getByRole("heading", { name: "开源项目", exact: true })
 				.waitFor();
+			const projects = main.getByRole("region", { name: "站点使用的开源项目" });
+			const repository = main.locator(".card-base").first();
+			assert.equal(await repository.innerText(), "GitHub");
+			assert.equal(await repository.getByRole("link").count(), 1);
+			await projects.getByText("Powered by", { exact: false }).waitFor();
 			assert.equal(
-				await main
+				await projects
 					.getByRole("link", { name: "Astro", exact: true })
 					.getAttribute("href"),
 				"https://astro.build/",
 			);
 			assert.equal(
-				await main
+				await projects
 					.getByRole("link", { name: "Fuwari", exact: true })
 					.getAttribute("href"),
 				"https://github.com/saicaca/fuwari",
 			);
 			assert.equal(
-				await main
-					.getByRole("link", { name: "本站源码", exact: true })
+				await repository
+					.getByRole("link", { name: "GitHub", exact: true })
 					.getAttribute("href"),
 				"https://github.com/orangeboyChen/blog",
 			);
 			assert.equal(
-				await main
+				await projects
 					.getByRole("link", { name: /MapLibre GL JS/ })
 					.getAttribute("href"),
 				"https://maplibre.org/maplibre-gl-js/docs/",
@@ -237,3 +242,58 @@ test("Open Source credits link to Astro, Fuwari and the source of the blog", () 
 		},
 		{ reduced: true },
 	));
+
+test("Home and About share the greeting, and Home removes the job-title sentence", () =>
+	withPage(
+		390,
+		async (page) => {
+			await open(page, "/");
+			const home = page.getByRole("region", { name: "orangeboy", exact: true });
+			await home.getByText("你好，我是", { exact: true }).waitFor();
+			assert.equal(await home.getByText(/一名全栈开发者。/).count(), 0);
+			await home
+				.getByText("这里收着写过的代码、走过的路，还有一些正在发生的生活。", {
+					exact: true,
+				})
+				.waitFor();
+			await home.getByRole("link", { name: "关于我", exact: true }).click();
+			await page.waitForURL(url("/about/"));
+			const about = page.getByRole("region", {
+				name: "orangeboy",
+				exact: true,
+			});
+			await about.getByText("你好，我是", { exact: true }).waitFor();
+			assert.equal(
+				await about.getByText("全栈开发", { exact: true }).count(),
+				0,
+			);
+		},
+		{ reduced: true, height: 850 },
+	));
+
+test("Friends uses a single list of themed external links", () =>
+	withPage(320, async (page) => {
+		await open(page, "/friends/");
+		const friends = page.getByRole("region", { name: "友链", exact: true });
+		const first = friends.getByRole("link", { name: /^清北博客/ });
+		const second = friends.getByRole("link", { name: /^SaltroPing/ });
+		await first.waitFor();
+		assert.equal(await first.getAttribute("href"), "https://blog.tsinbei.com");
+		assert.equal(
+			await second.getAttribute("href"),
+			"https://www.saltroping.com",
+		);
+		assert.match(
+			(await first.getAttribute("class")) ?? "",
+			/\bactivity-card-row\b/,
+		);
+		assert.match(
+			(await second.getAttribute("class")) ?? "",
+			/\bactivity-card-row\b/,
+		);
+		const firstBounds = await first.boundingBox();
+		const secondBounds = await second.boundingBox();
+		assert(firstBounds && secondBounds);
+		assert.equal(firstBounds.x, secondBounds.x);
+		assert(firstBounds.y + firstBounds.height <= secondBounds.y);
+	}));

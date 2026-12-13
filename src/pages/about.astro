@@ -2,8 +2,7 @@
 import { getEntry, render } from "astro:content";
 import { Icon } from "astro-icon/components";
 import Markdown from "@/components/markdown/Markdown.astro";
-import ImageWrapper from "@/components/media/ImageWrapper.astro";
-import { profileConfig } from "@/config";
+import ProfileIntro from "@/components/profile/ProfileIntro.astro";
 import AboutTimeline from "@/features/about/AboutTimeline.astro";
 import I18nKey from "@/i18n/i18nKey";
 import { i18n } from "@/i18n/translation";
@@ -29,10 +28,7 @@ const interests = [
 <MainGridLayout title={i18n(I18nKey.about)} description={i18n(I18nKey.about)}>
 	<div class="about-layout">
 		<section class="about-card card-base profile-card" aria-labelledby="profile-name">
-			<div class="profile-identity">
-				{profileConfig.avatar && <ImageWrapper src={profileConfig.avatar} alt={`${profileConfig.name} 的头像`} class="profile-avatar" />}
-				<h1 id="profile-name">{profileConfig.name}</h1>
-			</div>
+			<ProfileIntro titleId="profile-name" compact />
 			<Markdown class="profile-description">
 				<Content />
 			</Markdown>
@@ -66,22 +62,6 @@ const interests = [
 	}
 	.about-card {
 		@include sharedCard.shell;
-	}
-	.profile-identity {
-		display: flex;
-		align-items: center;
-		gap: .9rem;
-	}
-	.profile-identity :global(.profile-avatar) {
-		flex: none;
-		width: clamp(3.9rem, 6vw, 5rem);
-		aspect-ratio: 1;
-		border-radius: .85rem;
-		background: var(--activity-soft);
-	}
-	h1 {
-		@include sharedCard.heading;
-		overflow-wrap: anywhere;
 	}
 	.profile-card :global(.profile-description) {
 		margin-top: .9rem;

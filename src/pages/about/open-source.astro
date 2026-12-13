@@ -1,5 +1,6 @@
 ---
 import { Icon } from "astro-icon/components";
+import ExternalLinkRow from "@/components/control/ExternalLinkRow.astro";
 import MainGridLayout from "@/layouts/MainGridLayout.astro";
 
 const projects = [
@@ -31,30 +32,23 @@ const projects = [
 ---
 
 <MainGridLayout title="开源项目" description="这个博客使用的开源项目与源码">
+	<h1 class="sr-only">开源项目</h1>
 	<div class="open-source">
-		<section class="source-intro card-base" aria-labelledby="source-title">
-			<div>
-				<h1 id="source-title">开源项目</h1>
-				<p>Powered by <a href="https://astro.build/" target="_blank" rel="noopener noreferrer">Astro</a> &amp; <a href="https://github.com/saicaca/fuwari" target="_blank" rel="noopener noreferrer">Fuwari</a></p>
-			</div>
+		<div class="source-repository card-base">
 			<a class="btn-regular h-10 gap-2 rounded-lg px-3 text-sm font-semibold" href="https://github.com/orangeboyChen/blog" target="_blank" rel="noopener noreferrer">
 				<Icon name="fa6-brands:github" aria-hidden="true" />
-				本站源码
+				GitHub
 				<Icon name="material-symbols:arrow-outward-rounded" aria-hidden="true" />
 			</a>
-		</section>
+		</div>
 		<section class="source-projects card-base" aria-labelledby="source-projects-title">
 			<h2 id="source-projects-title">站点使用的开源项目</h2>
+			<p class="source-credits">Powered by <a href="https://astro.build/" target="_blank" rel="noopener noreferrer">Astro</a> &amp; <a href="https://github.com/saicaca/fuwari" target="_blank" rel="noopener noreferrer">Fuwari</a></p>
 			<ul>
 				{projects.map(({ name, description, url, icon }) => (
-					<li><a href={url} target="_blank" rel="noopener noreferrer">
-						<span class="source-icon"><Icon name={icon} aria-hidden="true" /></span>
-						<span class="source-copy">
-							<strong class="activity-card-title">{name}</strong>
-							<span>{description}</span>
-						</span>
-						<Icon class="source-arrow" name="material-symbols:arrow-outward-rounded" aria-hidden="true" />
-					</a></li>
+					<li>
+						<ExternalLinkRow href={url} title={name} description={description} icon={icon} />
+					</li>
 				))}
 			</ul>
 		</section>
@@ -65,19 +59,13 @@ const projects = [
 	@use "../../styles/activity-card" as sharedCard;
 
 	.open-source { display: grid; gap: 1rem; }
-	.source-intro, .source-projects { @include sharedCard.shell; }
-	.source-intro { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 1rem; }
-	h1, h2 { @include sharedCard.heading; }
-	.source-intro p { margin: .35rem 0 0; color: var(--activity-muted); line-height: 1.5; font-size: .875rem; }
-	.source-intro p a { color: var(--deep-text); font-weight: 700; text-decoration: underline; text-underline-offset: .22em; text-decoration-color: var(--primary); }
-	.source-intro > a :global(svg) { flex: none; width: 1em; height: 1em; }
-	ul { @include sharedCard.list; list-style: none; margin-top: .65rem; padding: 0; }
-	li a { @include sharedCard.row; min-height: 3.5rem; }
-	li a:hover { @include sharedCard.row-hover; }
-	.source-icon { display: grid; flex: none; place-items: center; width: 2.35rem; height: 2.35rem; border-radius: .62rem; background: var(--activity-soft); }
-	.source-icon :global(svg) { width: 1.2rem; height: 1.2rem; }
-	.source-copy { @include sharedCard.copy; flex: 1; overflow-wrap: anywhere; }
-	.source-copy span { color: var(--activity-muted); font-size: .8rem; }
-	.source-arrow { flex: none; width: .96rem; height: .96rem; color: var(--activity-muted); }
-	a:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+	.source-repository, .source-projects { @include sharedCard.shell; }
+	.source-repository { display: flex; }
+	.source-repository :global(svg) { flex: none; width: 1em; height: 1em; }
+	h2 { @include sharedCard.heading; }
+	.source-credits { margin: .35rem 0 0; color: var(--activity-muted); line-height: 1.5; font-size: .875rem; }
+	.source-credits a { color: var(--deep-text); font-weight: 700; text-decoration: underline; text-underline-offset: .22em; text-decoration-color: var(--primary); }
+	ul { @include sharedCard.list; margin-top: .65rem; }
+	.source-repository a:focus-visible,
+	.source-credits a:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 </style>
