@@ -5,6 +5,18 @@ import MainGridLayout from "@/layouts/MainGridLayout.astro";
 
 const projects = [
 	{
+		name: "Astro",
+		description: "构建本站的网页框架。",
+		url: "https://astro.build/",
+		icon: "simple-icons:astro",
+	},
+	{
+		name: "Fuwari",
+		description: "本站使用的 Astro 博客主题。",
+		url: "https://github.com/saicaca/fuwari",
+		icon: "material-symbols:palette-outline-rounded",
+	},
+	{
 		name: "MapLibre GL JS",
 		description: "绘制活动页的地图和轨迹。",
 		url: "https://maplibre.org/maplibre-gl-js/docs/",
@@ -43,7 +55,6 @@ const projects = [
 		</div>
 		<section class="source-projects card-base" aria-labelledby="source-projects-title">
 			<h2 id="source-projects-title">站点使用的开源项目</h2>
-			<p class="source-credits">Powered by <a href="https://astro.build/" target="_blank" rel="noopener noreferrer">Astro</a> &amp; <a href="https://github.com/saicaca/fuwari" target="_blank" rel="noopener noreferrer">Fuwari</a></p>
 			<ul>
 				{projects.map(({ name, description, url, icon }) => (
 					<li>
@@ -63,9 +74,6 @@ const projects = [
 	.source-repository { display: flex; }
 	.source-repository :global(svg) { flex: none; width: 1em; height: 1em; }
 	h2 { @include sharedCard.heading; }
-	.source-credits { margin: .35rem 0 0; color: var(--activity-muted); line-height: 1.5; font-size: .875rem; }
-	.source-credits a { color: var(--deep-text); font-weight: 700; text-decoration: underline; text-underline-offset: .22em; text-decoration-color: var(--primary); }
 	ul { @include sharedCard.list; margin-top: .65rem; }
-	.source-repository a:focus-visible,
-	.source-credits a:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+	.source-repository a:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 </style>

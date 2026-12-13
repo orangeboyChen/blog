@@ -191,7 +191,7 @@ test("Mobile swipes scroll the project columns continuously and year anchors sti
 		{ reduced: true, height: 850 },
 	));
 
-test("Open Source puts the GitHub button first and the framework credits in the projects card", () =>
+test("Open Source shows Astro and Fuwari as the first two project rows below the GitHub card", () =>
 	withPage(
 		390,
 		async (page) => {
@@ -211,16 +211,19 @@ test("Open Source puts the GitHub button first and the framework credits in the 
 			const repository = main.locator(".card-base").first();
 			assert.equal(await repository.innerText(), "GitHub");
 			assert.equal(await repository.getByRole("link").count(), 1);
-			await projects.getByText("Powered by", { exact: false }).waitFor();
+			const rows = projects.getByRole("listitem");
+			assert.equal(await rows.count(), 6);
 			assert.equal(
-				await projects
-					.getByRole("link", { name: "Astro", exact: true })
+				await rows
+					.nth(0)
+					.getByRole("link", { name: /^Astro/ })
 					.getAttribute("href"),
 				"https://astro.build/",
 			);
 			assert.equal(
-				await projects
-					.getByRole("link", { name: "Fuwari", exact: true })
+				await rows
+					.nth(1)
+					.getByRole("link", { name: /^Fuwari/ })
 					.getAttribute("href"),
 				"https://github.com/saicaca/fuwari",
 			);
