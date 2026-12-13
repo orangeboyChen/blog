@@ -520,6 +520,12 @@ for (const width of [320, 390, 820, 1440]) {
 		() =>
 			withPage(width, async (page) => {
 				await open(page, "/articles/");
+				// Leave enough frames to sample both ends of the interpolation on shared runners.
+				const animation = await page.context().newCDPSession(page);
+				await animation.send("Animation.enable");
+				await animation.send("Animation.setPlaybackRate", {
+					playbackRate: 0.35,
+				});
 				for (const destination of ["/activities/", "/articles/"]) {
 					await page.getByRole("button", { name: "打开博客菜单" }).click();
 					const link = page.locator(`#site-nav-panel a[href="${destination}"]`);
@@ -616,7 +622,7 @@ for (const width of [320, 390, 820, 1440]) {
 					}
 				}
 			}),
-		20_000,
+		30_000,
 	);
 }
 
