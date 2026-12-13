@@ -20,12 +20,14 @@ Use Astro to render the initial view and content lists. Use the existing Svelte 
 | UI pattern | Shared implementation |
 | --- | --- |
 | Top bar, site menu, search, and theme control | Reuse `SiteMenu`, `LightDarkSwitch`, and the shared navigation links in `components/navigation/`. |
-| Article list and archive, About and Friends, activity type switcher | Use `styles/_nav-segment.scss` for segmented control styling, including selected and interaction states. |
+| Article list and archive, About, Friends and Open Source, activity type switcher | Use `styles/_nav-segment.scss` for segmented control styling, including selected and interaction states. |
+| Section cards and headings | Use `.card-base` with the `shell` and `heading` mixins from `styles/_activity-card.scss`. Use the same heading size for peer cards. |
+| Standalone actions and icon controls | Use `.btn-regular` for filled actions and `.btn-plain` for low-emphasis icon buttons on cards. Use the existing 2.5rem square size and rounded corners for icon buttons. |
 | Homepage update cards and the activity list | Use the mixins in `styles/_activity-card.scss` and the `.activity-card-*` classes in `styles/main.scss` for list rows, metadata, hover colors, and actions. |
 | Article dates, categories, and tags | Use `features/articles/components/PostMeta.astro`. The homepage uses the compact variant. The article list and detail page use the standard layout. |
 | Thumbnails, covers, and article content | Use `components/media/` to resolve local assets, public paths, and external images. Use `components/markdown/` for rendered Markdown and the table of contents. |
 
-Reuse the same component for the same interaction. If both Astro and Svelte need the same visual treatment, share a CSS class or Sass mixin. Set internal padding on the card and spacing between cards on the parent layout. Put bottom and right padding inside the scrollable content.
+Reuse the same component for the same interaction. If both Astro and Svelte need the same visual treatment, share a CSS class or Sass mixin. Set internal padding on the card and spacing between cards on the parent layout. Put bottom and right padding inside the scrollable content. Keep the About project timeline on one horizontal track, with years side by side and the existing GitHub cards stacked vertically under each year.
 
 ## Themes, Icons, and Motion
 

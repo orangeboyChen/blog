@@ -41,7 +41,7 @@ const interests = [
 			</Markdown>
 
 			<div class="profile-interests">
-				<h2>我会什么</h2>
+				<h2 class="text-sm font-semibold">我会什么</h2>
 				<ul>
 					{interests.map(({ label, icon }) => (
 						<li><Icon name={icon} aria-hidden="true" />{label}</li>
@@ -60,16 +60,15 @@ const interests = [
 	</div>
 </MainGridLayout>
 
-<style>
+<style lang="scss">
+	@use "../styles/activity-card" as sharedCard;
 	.about-layout {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		gap: 1rem;
 	}
 	.about-card {
-		border: 1px solid var(--line-divider);
-		border-radius: var(--radius-large);
-		padding: clamp(1.05rem, 2.7vw, 1.95rem);
+		@include sharedCard.shell;
 	}
 	.profile-identity {
 		display: flex;
@@ -84,11 +83,7 @@ const interests = [
 		background: var(--activity-soft);
 	}
 	h1 {
-		margin: 0;
-		font-size: clamp(1.48rem, 2.4vw, 1.75rem);
-		font-weight: 730;
-		line-height: 1.13;
-		letter-spacing: -.04em;
+		@include sharedCard.heading;
 		overflow-wrap: anywhere;
 	}
 	.profile-identity p {
@@ -109,11 +104,12 @@ const interests = [
 		padding-top: .85rem;
 		border-top: 1px solid var(--line-divider);
 	}
-	.profile-interests h2, .contact-card :global(h2) {
+	.profile-interests h2 {
 		margin: 0 0 .5rem;
-		font-size: 1rem;
-		font-weight: 700;
-		line-height: 1.35;
+	}
+	.contact-card :global(h2) {
+		@include sharedCard.heading;
+		margin-bottom: .5rem;
 	}
 	.profile-interests ul, .contact-card :global(ul) { display: flex; flex-wrap: wrap; gap: .35rem 1.1rem; list-style: none; margin: 0; padding: 0; font-size: .9rem; }
 	.profile-interests li { display: inline-flex; align-items: center; gap: .4rem; }

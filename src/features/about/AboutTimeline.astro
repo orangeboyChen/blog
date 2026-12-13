@@ -13,37 +13,30 @@ const getTagIcon = (tag: string) =>
 	tag.startsWith("icon:") ? tag.slice("icon:".length) : undefined;
 ---
 
-<project-timeline class="about-timeline card-base" aria-labelledby="project-timeline-heading">
+<project-timeline class="about-timeline card-base">
 	<header class="timeline-header">
 		<h2 id="project-timeline-heading">项目时间线</h2>
 		<div class="year-controls" data-year-controls hidden>
-			<button type="button" aria-label="浏览较近年份" data-scroll-years="left">
-				<Icon name="material-symbols:chevron-left-rounded" aria-hidden="true" />
+			<button type="button" class="btn-plain h-10 w-10 rounded-lg disabled:pointer-events-none disabled:opacity-40" aria-label="向左滚动时间线" aria-controls="project-years" data-scroll-years="left">
+				<Icon name="material-symbols:chevron-left-rounded" size={24} aria-hidden="true" />
 			</button>
-			<button type="button" aria-label="浏览更早年份" data-scroll-years="right">
-				<Icon name="material-symbols:chevron-right-rounded" aria-hidden="true" />
+			<button type="button" class="btn-plain h-10 w-10 rounded-lg disabled:pointer-events-none disabled:opacity-40" aria-label="向右滚动时间线" aria-controls="project-years" data-scroll-years="right">
+				<Icon name="material-symbols:chevron-right-rounded" size={24} aria-hidden="true" />
 			</button>
 		</div>
 	</header>
-	<nav class="year-rail" aria-label="项目年份" data-year-rail>
-		<div class="year-track">
-			{years.map(({ year, suffix }, index) => (
-				<a class="year-tab" id={`timeline-tab-${year}`} href={`#year-${year}`} draggable="false" data-year-tab data-no-swup data-default-year={index === 0 || undefined}>
-					<span class="year-dot" aria-hidden="true"></span>
-					<span class="year-label">{year}{suffix && <small> {suffix}</small>}</span>
-				</a>
-			))}
-		</div>
-	</nav>
 
-	<div class="year-panels">
-		<div class="year-viewport" data-year-viewport>
+	<div id="project-years" class="year-viewport" data-year-viewport role="region" aria-labelledby="project-timeline-heading" tabindex="0">
+		<ol class="year-track">
 			{years.map(({ year, suffix, sections }) => (
-				<section class="year-panel" id={`year-${year}`} data-year-panel aria-label={`${year}${suffix || " 年"}项目`}>
+				<li class="year-column" id={`year-${year}`}>
+					<h3 class="year-heading text-base font-semibold tabular-nums">
+						{year}{suffix && <small class="ml-1 text-xs font-normal">{suffix}</small>}
+					</h3>
 					{sections.map((section) => (
 						<section class="timeline-section">
 							<div class="timeline-section-heading">
-								<h3>{section.title}</h3>
+								<h4 class="text-sm font-semibold">{section.title}</h4>
 								{section.tech && section.tech.length > 0 && <span class="project-tech section-tech" aria-label={`技术栈：${section.tech.join("、")}`}>
 									{section.tech.map((item) => getTagIcon(item)
 										? <span class="project-tech-icon" title={getTagIcon(item)} aria-label="技术图标"><Icon name={getTagIcon(item)!} aria-hidden="true" /></span>
@@ -75,9 +68,9 @@ const getTagIcon = (tag: string) =>
 							)}
 						</section>
 					))}
-				</section>
+				</li>
 			))}
-		</div>
+		</ol>
 	</div>
 </project-timeline>
 
@@ -85,118 +78,136 @@ const getTagIcon = (tag: string) =>
 	import "./project-timeline";
 </script>
 
-<style>
+<style lang="scss">
+	@use "../../styles/activity-card" as sharedCard;
+
 	.about-timeline {
+		@include sharedCard.shell;
 		display: block;
 		min-width: 0;
-		border: 1px solid var(--line-divider);
-		border-radius: var(--radius-large);
-		padding: clamp(1.05rem, 2.7vw, 1.95rem);
+		padding: 0;
 	}
-	.timeline-header { display: flex; justify-content: space-between; align-items: center; gap: .75rem; min-height: 2.3rem; }
-	.timeline-header h2 { margin: 0; font-size: clamp(1.25rem, 2.4vw, 1.6rem); font-weight: 720; letter-spacing: -.025em; }
-	.year-controls { display: flex; flex: none; gap: .3rem; }
-	.year-controls[hidden] { display: none; }
-	.year-controls button { display: grid; place-items: center; width: 2.3rem; height: 2.3rem; padding: 0; border-radius: .6rem; background: var(--activity-soft); color: var(--deep-text); cursor: pointer; }
-	.year-controls button:hover:enabled { background: var(--nav-hover); }
-	.year-controls button:disabled { color: var(--activity-muted); opacity: .55; cursor: default; }
-	.year-controls button :global(svg) { width: 1.2rem; height: 1.2rem; }
 
-	.year-rail {
-		margin-top: .8rem;
-		padding-bottom: .45rem;
+	.timeline-header {
+		@include sharedCard.shell;
+		display: flex;
+		min-height: 3.5rem;
+		align-items: center;
+		justify-content: space-between;
+		gap: .75rem;
+		padding-block: .5rem;
+	}
+
+	.timeline-header h2 {
+		@include sharedCard.heading;
+	}
+
+	.year-controls {
+		display: flex;
+		flex: none;
+		gap: .25rem;
+	}
+
+	.year-controls[hidden] {
+		display: none;
+	}
+
+	.year-viewport {
 		overflow-x: auto;
 		overscroll-behavior-x: contain;
 		scrollbar-width: thin;
 		scrollbar-color: var(--activity-scrollbar) transparent;
 	}
-	project-timeline[data-enhanced] .year-rail {
-		touch-action: pan-y;
+
+	project-timeline[data-drag-ready] .year-viewport {
 		cursor: grab;
 	}
-	.year-rail.is-dragging, .year-rail.is-dragging .year-tab { cursor: grabbing; }
-	.year-track { position: relative; display: flex; width: max-content; min-width: 100%; user-select: none; }
-	.year-track::before {
+
+	.year-viewport.is-dragging,
+	.year-viewport.is-dragging .project-card {
+		cursor: grabbing;
+		user-select: none;
+	}
+
+	.year-track {
+		--year-gap: 1rem;
+		display: grid;
+		grid-auto-flow: column;
+		grid-auto-columns: clamp(16rem, 45vw, 20rem);
+		align-items: start;
+		gap: var(--year-gap);
+		width: max-content;
+		margin: 0;
+		padding: .35rem 1.1rem 1rem;
+		list-style: none;
+	}
+
+	.year-column {
+		min-width: 0;
+		scroll-margin-inline-start: 1.1rem;
+		scroll-margin-top: 6rem;
+	}
+
+	.year-heading {
+		position: relative;
+		display: flex;
+		align-items: baseline;
+		margin: 0 0 1rem;
+		padding-bottom: .65rem;
+		color: var(--deep-text);
+	}
+
+	.year-heading::before {
 		position: absolute;
-		inset: .8rem 3.5rem auto;
+		z-index: 1;
+		inset: auto auto -.24rem 0;
+		width: .5rem;
+		height: .5rem;
+		border-radius: 50%;
+		background: var(--primary);
+		content: "";
+	}
+
+	.year-heading::after {
+		position: absolute;
+		inset: auto calc(-1 * var(--year-gap)) 0 0;
 		height: 1px;
 		background: var(--line-divider);
 		content: "";
-		pointer-events: none;
 	}
-	.year-tab {
-		position: relative;
-		display: grid;
-		place-items: center;
-		flex: 1 0 7rem;
-		gap: .35rem;
-		padding: .51rem .35rem .35rem;
-		border-radius: .6rem;
-		color: var(--activity-muted);
-		white-space: nowrap;
-		-webkit-user-drag: none;
-	}
-	.year-tab:hover { color: var(--deep-text); }
-	.year-dot { width: .58rem; height: .58rem; border: 1px solid var(--activity-muted); border-radius: 50%; background: var(--card-bg); }
-	.year-label { display: flex; align-items: baseline; gap: .25em; padding: .23rem .6rem; border-radius: .5rem; font: 650 .9rem/1.3 "JetBrains Mono Variable", ui-monospace, monospace; }
-	.year-label small { font: inherit; font-size: .68em; }
-	.year-tab[aria-selected="true"] .year-dot,
-	project-timeline:not([data-enhanced]):not(:has(.year-panel:target)) .year-tab[data-default-year] .year-dot { background: var(--primary); border-color: var(--primary); }
-	.year-tab[aria-selected="true"] .year-label,
-	project-timeline:not([data-enhanced]):not(:has(.year-panel:target)) .year-tab[data-default-year] .year-label { background: color-mix(in srgb, var(--primary) 16%, transparent); color: var(--deep-text); }
 
-	.year-panels { margin-top: .8rem; padding-top: 1.12rem; border-top: 1px solid var(--line-divider); }
-	project-timeline:not([data-enhanced]):not(:has(.year-panel:target)) .year-panel:not(:first-child),
-	project-timeline:not([data-enhanced]):has(.year-panel:target) .year-panel:not(:target) { display: none; }
-	project-timeline[data-enhanced] .year-viewport {
-		display: grid;
-		grid-auto-flow: column;
-		grid-auto-columns: 100%;
-		align-items: start;
-		overflow: auto hidden;
-		overscroll-behavior-x: contain;
-		scrollbar-width: none;
-		scroll-snap-type: x mandatory;
-		cursor: grab;
+	.year-column:last-child .year-heading::after {
+		inset-inline-end: 0;
 	}
-	project-timeline[data-enhanced] .year-panel {
-		scroll-snap-align: start;
-		scroll-snap-stop: always;
-	}
-	project-timeline[data-enhanced] .year-viewport.is-dragging { scroll-snap-type: none; cursor: grabbing; user-select: none; }
-	.year-viewport.is-dragging .project-card { cursor: grabbing; }
-	.year-panel { min-width: 0; padding: 6px; scroll-margin-top: 6rem; }
-	.year-tab:focus-visible, .year-controls button:focus-visible, .year-panel:focus-visible {
-		outline: 2px solid var(--primary);
-		outline-offset: -2px;
+
+	.year-heading small, .timeline-section > p {
+		color: var(--activity-muted);
 	}
 
 	.timeline-section + .timeline-section {
-		margin-top: 2.5em;
-		padding-top: 2.5em;
+		margin-top: 1.25rem;
+		padding-top: 1.25rem;
 		border-top: 1px solid var(--line-divider);
-	}
-
-	.timeline-section h3 {
-		margin: 0;
-		color: var(--deep-text);
-		font-size: 1.25em;
-		font-weight: 700;
 	}
 
 	.timeline-section-heading {
 		display: flex;
 		align-items: center;
 		flex-wrap: wrap;
-		gap: 0.65em;
+		gap: .65em;
+		color: var(--deep-text);
 	}
 
 	.timeline-section > p {
-		margin: 0.4em 0 1em;
-		color: var(--deep-text);
-		font-size: 1em;
-		line-height: 1.7;
-		opacity: 0.72;
+		margin: .3rem 0 .75rem;
+		font-size: .875rem;
+		line-height: 1.5;
+	}
+
+	.year-viewport:focus-visible,
+	.year-controls button:focus-visible {
+		outline: 2px solid var(--primary);
+		outline-offset: -2px;
 	}
 
 	.project-grid {
@@ -215,6 +226,7 @@ const getTagIcon = (tag: string) =>
 		background: var(--license-block-bg);
 		color: var(--deep-text);
 		text-decoration: none;
+		overflow-wrap: anywhere;
 		transition: background-color 150ms ease, transform 150ms ease;
 	}
 
@@ -314,11 +326,6 @@ const getTagIcon = (tag: string) =>
 
 	.project-tech-icon :global(svg) {
 		font-size: 1.25em;
-	}
-
-	@media (max-width: 760px) {
-		.year-tab { flex-basis: 5.2rem; }
-		.year-track::before { inset-inline: 2.6rem; }
 	}
 
 	@media (max-width: 38rem) {

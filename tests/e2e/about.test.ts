@@ -1,38 +1,12 @@
 import { afterAll, beforeAll, test } from "bun:test";
 import assert from "node:assert/strict";
-import type { Page } from "playwright";
 import { browserSuite } from "./browser";
 
 const { start, close, open, withPage, url } = browserSuite();
 beforeAll(start);
 afterAll(close);
 
-async function expectYear(page: Page, year: string, repository: string) {
-	const tab = page.getByRole("tab", { name: year, exact: true });
-	const panel = page.getByRole("tabpanel", { name: year, exact: true });
-	await panel
-		.locator(".project-card")
-		.filter({ hasText: repository })
-		.first()
-		.waitFor();
-	await page.waitForFunction((id) => {
-		const item = document.getElementById(id);
-		const viewport = item?.parentElement;
-		return (
-			item &&
-			viewport &&
-			Math.abs(
-				item.getBoundingClientRect().left -
-					viewport.getBoundingClientRect().left,
-			) < 2
-		);
-	}, `year-${year}`);
-	assert.equal(await tab.getAttribute("aria-selected"), "true");
-	assert.equal(await page.getByRole("tabpanel").count(), 1);
-	return panel;
-}
-
-test("About uses one column and preserves the original GitHub project cards when dragging between years", () =>
+test("About stacks its section cards and keeps multiple project years on the same horizontal track", () =>
 	withPage(
 		1440,
 		async (page) => {
@@ -43,6 +17,7 @@ test("About uses one column and preserves the original GitHub project cards when
 			});
 			const contact = page.getByRole("region", { name: "联系方式" });
 			const timeline = page.locator("project-timeline");
+			const viewport = page.getByRole("region", { name: "项目时间线" });
 			await profile.getByText("全栈开发", { exact: true }).waitFor();
 			assert(
 				await profile
@@ -65,9 +40,32 @@ test("About uses one column and preserves the original GitHub project cards when
 			assert(
 				profileBounds.y < contactBounds.y && contactBounds.y < timelineBounds.y,
 			);
+			const titleSizes = await page
+				.locator("#profile-name, .contact-card h2, #project-timeline-heading")
+				.evaluateAll((titles) =>
+					titles.map((title) => getComputedStyle(title).fontSize),
+				);
+			assert.equal(titleSizes.length, 3);
+			assert.equal(
+				new Set(titleSizes).size,
+				1,
+				"peer cards use the same heading size",
+			);
 
-			const panel = await expectYear(page, "2026", "CodeBuddy2API");
-			const cards = panel.locator(".project-card");
+			const current = viewport.locator("#year-2026");
+			const older = viewport.locator("#year-2025");
+			const currentBounds = await current.boundingBox();
+			const olderBounds = await older.boundingBox();
+			assert(currentBounds && olderBounds);
+			assert.equal(currentBounds.y, olderBounds.y);
+			assert(currentBounds.x + currentBounds.width < olderBounds.x);
+			assert(
+				olderBounds.x + olderBounds.width <
+					timelineBounds.x + timelineBounds.width,
+			);
+			assert.equal(await viewport.locator(".project-card").count(), 45);
+
+			const cards = current.locator(".project-card");
 			const first = cards.first();
 			assert.equal(
 				await first.getAttribute("href"),
@@ -80,7 +78,13 @@ test("About uses one column and preserves the original GitHub project cards when
 			const secondBounds = await cards.nth(1).boundingBox();
 			assert(firstBounds && secondBounds);
 			assert.equal(firstBounds.x, secondBounds.x);
-			assert(firstBounds.y < secondBounds.y);
+			assert(firstBounds.y + firstBounds.height < secondBounds.y);
+			const ham = older.locator(".project-card").first();
+			assert.equal(
+				await ham.getAttribute("href"),
+				"https://github.com/whu-ham/ham-web",
+			);
+			assert.equal(await ham.locator(".project-owner").innerText(), "whu-ham");
 
 			await first.scrollIntoViewIfNeeded();
 			const bounds = await first.boundingBox();
@@ -90,49 +94,64 @@ test("About uses one column and preserves the original GitHub project cards when
 			await page.mouse.move(x, y);
 			await page.mouse.down();
 			await page.mouse.move(x - 125, y, { steps: 10 });
-			const displacement = await panel.evaluate(
-				(element) => element.parentElement?.scrollLeft ?? 0,
-			);
-			assert(displacement > 100, "drag moves the cards before release");
 			await page.mouse.up();
-			const older = await expectYear(page, "2025", "Ham Web");
-			const ham = older.locator(".project-card").first();
-			assert.equal(
-				await ham.getAttribute("href"),
-				"https://github.com/whu-ham/ham-web",
+			const displacement = await viewport.evaluate(
+				(element) => element.scrollLeft,
 			);
-			assert.equal(await ham.locator(".project-owner").innerText(), "whu-ham");
+			assert(
+				Math.abs(displacement - 125) < 3,
+				"the track stays where the drag stops",
+			);
 			assert.equal(
 				page.context().pages().length,
 				1,
 				"dragging a GitHub card does not open its link",
 			);
+			assert.equal(new URL(page.url()).hash, "");
 
-			await page.getByRole("tab", { name: "2025", exact: true }).focus();
-			await page.keyboard.press("ArrowLeft");
-			await expectYear(page, "2026", "CodeBuddy2API");
+			const forward = page.getByRole("button", { name: "向右滚动时间线" });
+			const back = page.getByRole("button", { name: "向左滚动时间线" });
+			assert.match(
+				(await forward.getAttribute("class")) ?? "",
+				/\bbtn-plain\b/,
+			);
+			await forward.click();
+			assert(await viewport.evaluate((element) => element.scrollLeft > 500));
+			await back.click();
+			assert(
+				Math.abs(
+					(await viewport.evaluate((element) => element.scrollLeft)) -
+						displacement,
+				) < 3,
+			);
 		},
-		{ height: 850 },
+		{ reduced: true, height: 850 },
 	));
 
-test("A native mobile swipe changes the year and its cards, with reload preserving the selection", () =>
+test("Mobile swipes scroll the project columns continuously and year anchors still work", () =>
 	withPage(
 		390,
 		async (page) => {
 			await open(page, "/about/");
-			const panel = await expectYear(page, "2026", "CodeBuddy2API");
-			const first = panel.locator(".project-card").first();
+			const viewport = page.getByRole("region", { name: "项目时间线" });
+			assert.equal(
+				await viewport.evaluate(
+					(element) => getComputedStyle(element).scrollSnapType,
+				),
+				"none",
+			);
+			const first = viewport.locator("#year-2026 .project-card").first();
 			await first.scrollIntoViewIfNeeded();
 			const bounds = await first.boundingBox();
 			assert(bounds);
-			const x = bounds.x + bounds.width - 20;
+			const x = bounds.x + bounds.width - 15;
 			const y = bounds.y + bounds.height / 2;
 			const session = await page.context().newCDPSession(page);
 			await session.send("Input.dispatchTouchEvent", {
 				type: "touchStart",
 				touchPoints: [{ x, y }],
 			});
-			for (const distance of [20, 50, 90, 135, 180, 225]) {
+			for (const distance of [20, 50, 90, 135, 175]) {
 				await session.send("Input.dispatchTouchEvent", {
 					type: "touchMove",
 					touchPoints: [{ x: x - distance, y }],
@@ -142,13 +161,30 @@ test("A native mobile swipe changes the year and its cards, with reload preservi
 				type: "touchEnd",
 				touchPoints: [],
 			});
-			await expectYear(page, "2025", "Ham Web");
-			assert.equal(new URL(page.url()).hash, "#year-2025");
+			await page.waitForFunction(
+				() => (document.getElementById("project-years")?.scrollLeft ?? 0) > 100,
+			);
+			assert.equal(new URL(page.url()).hash, "");
 
-			await page.reload();
-			await expectYear(page, "2025", "Ham Web");
 			await open(page, "/about/?preview=timeline#year-2022");
-			await expectYear(page, "2022", "厨方 iOS");
+			await page.waitForFunction(() => {
+				const track = document
+					.getElementById("project-years")
+					?.getBoundingClientRect();
+				const year = document
+					.getElementById("year-2022")
+					?.getBoundingClientRect();
+				return (
+					track &&
+					year &&
+					year.left >= track.left &&
+					year.right <= track.right + 2
+				);
+			});
+			await viewport
+				.locator("#year-2022 .project-card")
+				.filter({ hasText: "厨方 iOS" })
+				.waitFor();
 		},
 		{ reduced: true, height: 850 },
 	));
@@ -195,7 +231,7 @@ test("Open Source credits link to Astro, Fuwari and the source of the blog", () 
 			);
 			await nav.getByRole("link", { name: "我", exact: true }).click();
 			await page.waitForURL(url("/about/"));
-			await page.getByRole("tablist", { name: "项目年份" }).waitFor();
+			await page.getByRole("region", { name: "项目时间线" }).waitFor();
 		},
 		{ reduced: true },
 	));
