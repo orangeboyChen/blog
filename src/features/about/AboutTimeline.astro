@@ -16,17 +16,9 @@ const getTagIcon = (tag: string) =>
 <project-timeline class="about-timeline card-base">
 	<header class="timeline-header">
 		<h2 id="project-timeline-heading">项目时间线</h2>
-		<div class="year-controls" data-year-controls hidden>
-			<button type="button" class="btn-plain h-10 w-10 rounded-lg disabled:pointer-events-none disabled:opacity-40" aria-label="向左滚动时间线" aria-controls="project-years" data-scroll-years="left">
-				<Icon name="material-symbols:chevron-left-rounded" size={24} aria-hidden="true" />
-			</button>
-			<button type="button" class="btn-plain h-10 w-10 rounded-lg disabled:pointer-events-none disabled:opacity-40" aria-label="向右滚动时间线" aria-controls="project-years" data-scroll-years="right">
-				<Icon name="material-symbols:chevron-right-rounded" size={24} aria-hidden="true" />
-			</button>
-		</div>
 	</header>
 
-	<div id="project-years" class="year-viewport" data-year-viewport role="region" aria-labelledby="project-timeline-heading" tabindex="0">
+	<div id="project-years" class="year-viewport" data-year-viewport data-overlayscrollbars-initialize role="region" aria-labelledby="project-timeline-heading" tabindex="0">
 		<ol class="year-track">
 			{years.map(({ year, suffix, sections }) => (
 				<li class="year-column" id={`year-${year}`}>
@@ -83,6 +75,7 @@ const getTagIcon = (tag: string) =>
 
 	.about-timeline {
 		@include sharedCard.shell;
+		position: relative;
 		display: block;
 		min-width: 0;
 		padding: 0;
@@ -90,33 +83,17 @@ const getTagIcon = (tag: string) =>
 
 	.timeline-header {
 		@include sharedCard.shell;
-		display: flex;
-		min-height: 3.5rem;
-		align-items: center;
-		justify-content: space-between;
-		gap: .75rem;
-		padding-block: .5rem;
+		padding-block-end: .65rem;
 	}
 
 	.timeline-header h2 {
 		@include sharedCard.heading;
 	}
 
-	.year-controls {
-		display: flex;
-		flex: none;
-		gap: .25rem;
-	}
-
-	.year-controls[hidden] {
-		display: none;
-	}
-
 	.year-viewport {
 		overflow-x: auto;
+		overflow-y: hidden;
 		overscroll-behavior-x: contain;
-		scrollbar-width: thin;
-		scrollbar-color: var(--activity-scrollbar) transparent;
 	}
 
 	project-timeline[data-drag-ready] .year-viewport {
@@ -204,8 +181,7 @@ const getTagIcon = (tag: string) =>
 		line-height: 1.5;
 	}
 
-	.year-viewport:focus-visible,
-	.year-controls button:focus-visible {
+	.year-viewport:focus-visible {
 		outline: 2px solid var(--primary);
 		outline-offset: -2px;
 	}

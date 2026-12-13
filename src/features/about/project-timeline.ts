@@ -1,42 +1,30 @@
+import { OverlayScrollbars } from "overlayscrollbars";
+
 class ProjectTimeline extends HTMLElement {
 	#events?: AbortController;
-	#resize?: ResizeObserver;
+	#scrollbars?: OverlayScrollbars;
 
 	connectedCallback() {
 		const viewport = this.querySelector<HTMLElement>("[data-year-viewport]");
-		const controls = this.querySelector<HTMLElement>("[data-year-controls]");
-		const previous = this.querySelector<HTMLButtonElement>(
-			'[data-scroll-years="left"]',
-		);
-		const next = this.querySelector<HTMLButtonElement>(
-			'[data-scroll-years="right"]',
-		);
-		if (!viewport || !controls || !previous || !next) return;
+		if (!viewport) return;
 
 		this.#events = new AbortController();
 		const { signal } = this.#events;
-		const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
-		const updateControls = () => {
-			const maxScroll = viewport.scrollWidth - viewport.clientWidth;
-			controls.hidden = maxScroll <= 1;
-			previous.disabled = viewport.scrollLeft <= 1;
-			next.disabled = viewport.scrollLeft >= maxScroll - 1;
-		};
-		const scroll = (direction: number) => {
-			viewport.scrollBy({
-				left: direction * viewport.clientWidth * 0.75,
-				behavior: reducedMotion.matches ? "instant" : "smooth",
-			});
-		};
-		previous.addEventListener("click", () => scroll(-1), { signal });
-		next.addEventListener("click", () => scroll(1), { signal });
-		viewport.addEventListener("scroll", updateControls, {
-			signal,
-			passive: true,
-		});
-		this.#resize = new ResizeObserver(updateControls);
-		this.#resize.observe(viewport);
-		updateControls();
+		this.#scrollbars = OverlayScrollbars(
+			{
+				target: viewport,
+				elements: { viewport },
+				scrollbars: { slot: this },
+			},
+			{
+				overflow: { x: "scroll", y: "hidden" },
+				scrollbars: {
+					theme: "scrollbar-base scrollbar-auto",
+					autoHide: "scroll",
+					autoHideDelay: 500,
+				},
+			},
+		);
 
 		let drag: { id: number; x: number; left: number } | undefined;
 		let dragged = false;
@@ -48,7 +36,7 @@ class ProjectTimeline extends HTMLElement {
 				if (
 					event.pointerType !== "mouse" ||
 					event.button !== 0 ||
-					controls.hidden
+					viewport.scrollWidth <= viewport.clientWidth
 				)
 					return;
 				drag = {
@@ -105,7 +93,7 @@ class ProjectTimeline extends HTMLElement {
 
 	disconnectedCallback() {
 		this.#events?.abort();
-		this.#resize?.disconnect();
+		this.#scrollbars?.destroy();
 	}
 }
 

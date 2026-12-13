@@ -31,10 +31,7 @@ const interests = [
 		<section class="about-card card-base profile-card" aria-labelledby="profile-name">
 			<div class="profile-identity">
 				{profileConfig.avatar && <ImageWrapper src={profileConfig.avatar} alt={`${profileConfig.name} 的头像`} class="profile-avatar" />}
-				<div>
-					<h1 id="profile-name">{profileConfig.name}</h1>
-					<p>全栈开发</p>
-				</div>
+				<h1 id="profile-name">{profileConfig.name}</h1>
 			</div>
 			<Markdown class="profile-description">
 				<Content />
@@ -85,11 +82,6 @@ const interests = [
 	h1 {
 		@include sharedCard.heading;
 		overflow-wrap: anywhere;
-	}
-	.profile-identity p {
-		margin: .35rem 0 0;
-		color: var(--activity-muted);
-		font-size: .88rem;
 	}
 	.profile-card :global(.profile-description) {
 		margin-top: .9rem;

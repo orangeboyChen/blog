@@ -18,7 +18,13 @@ test("About stacks its section cards and keeps multiple project years on the sam
 			const contact = page.getByRole("region", { name: "联系方式" });
 			const timeline = page.locator("project-timeline");
 			const viewport = page.getByRole("region", { name: "项目时间线" });
-			await profile.getByText("全栈开发", { exact: true }).waitFor();
+			await profile
+				.getByRole("heading", { name: "orangeboy", exact: true })
+				.waitFor();
+			assert.equal(
+				await profile.getByText("全栈开发", { exact: true }).count(),
+				0,
+			);
 			assert(
 				await profile
 					.getByRole("img", { name: "orangeboy 的头像" })
@@ -86,6 +92,10 @@ test("About stacks its section cards and keeps multiple project years on the sam
 			);
 			assert.equal(await ham.locator(".project-owner").innerText(), "whu-ham");
 
+			const scrollbar = timeline.locator(".os-scrollbar-horizontal");
+			await scrollbar
+				.and(timeline.locator(".os-scrollbar-auto-hide-hidden"))
+				.waitFor({ state: "attached" });
 			await first.scrollIntoViewIfNeeded();
 			const bounds = await first.boundingBox();
 			assert(bounds);
@@ -94,6 +104,9 @@ test("About stacks its section cards and keeps multiple project years on the sam
 			await page.mouse.move(x, y);
 			await page.mouse.down();
 			await page.mouse.move(x - 125, y, { steps: 10 });
+			await scrollbar
+				.and(timeline.locator(":not(.os-scrollbar-auto-hide-hidden)"))
+				.waitFor({ state: "attached" });
 			await page.mouse.up();
 			const displacement = await viewport.evaluate(
 				(element) => element.scrollLeft,
@@ -109,21 +122,10 @@ test("About stacks its section cards and keeps multiple project years on the sam
 			);
 			assert.equal(new URL(page.url()).hash, "");
 
-			const forward = page.getByRole("button", { name: "向右滚动时间线" });
-			const back = page.getByRole("button", { name: "向左滚动时间线" });
-			assert.match(
-				(await forward.getAttribute("class")) ?? "",
-				/\bbtn-plain\b/,
-			);
-			await forward.click();
-			assert(await viewport.evaluate((element) => element.scrollLeft > 500));
-			await back.click();
-			assert(
-				Math.abs(
-					(await viewport.evaluate((element) => element.scrollLeft)) -
-						displacement,
-				) < 3,
-			);
+			assert.equal(await timeline.getByRole("button").count(), 0);
+			await scrollbar
+				.and(timeline.locator(".os-scrollbar-auto-hide-hidden"))
+				.waitFor({ state: "attached" });
 		},
 		{ reduced: true, height: 850 },
 	));
