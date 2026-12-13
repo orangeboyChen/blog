@@ -7,19 +7,14 @@ interface Props {
 	title: string;
 	description: string;
 	image?: string;
-	icon?: string;
 	tags?: string[];
 }
 
-const { href, title, description, image, icon, tags } = Astro.props;
+const { href, title, description, image, tags } = Astro.props;
 ---
 
 <a class="activity-card-row external-link" href={href} target="_blank" rel="noopener noreferrer">
-	{image ? (
-		<ImageWrapper class="activity-card-thumbnail" src={image} alt="" />
-	) : icon && (
-		<span class="activity-card-thumbnail"><Icon name={icon} aria-hidden="true" /></span>
-	)}
+	{image && <ImageWrapper class="activity-card-thumbnail" src={image} alt="" />}
 	<span class="activity-card-copy external-link-copy">
 		<strong class="activity-card-title">{title}</strong>
 		<span class="external-link-description">{description}</span>
@@ -35,7 +30,6 @@ const { href, title, description, image, icon, tags } = Astro.props;
 <style>
 	.external-link { --thumbnail-size: 2.35rem; min-height: 3.5rem; }
 	.external-link :global(.activity-card-thumbnail) { background: var(--activity-soft); }
-	.activity-card-thumbnail :global(svg) { width: 1.2rem; height: 1.2rem; }
 	.external-link-copy { flex: 1; overflow-wrap: anywhere; }
 	.activity-card-title { white-space: normal; }
 	.external-link-description { color: var(--activity-muted); font-size: .8rem; }

@@ -191,7 +191,7 @@ test("Mobile swipes scroll the project columns continuously and year anchors sti
 		{ reduced: true, height: 850 },
 	));
 
-test("Open Source shows Astro and Fuwari as the first two project rows below the GitHub card", () =>
+test("Open Source shows one responsive project card with six upstream logos", () =>
 	withPage(
 		390,
 		async (page) => {
@@ -208,11 +208,40 @@ test("Open Source shows Astro and Fuwari as the first two project rows below the
 				.getByRole("heading", { name: "开源项目", exact: true })
 				.waitFor();
 			const projects = main.getByRole("region", { name: "站点使用的开源项目" });
-			const repository = main.locator(".card-base").first();
-			assert.equal(await repository.innerText(), "GitHub");
-			assert.equal(await repository.getByRole("link").count(), 1);
+			assert.equal(await main.locator(".card-base").count(), 1);
+			assert.equal(
+				await main.getByRole("link", { name: "GitHub", exact: true }).count(),
+				0,
+			);
 			const rows = projects.getByRole("listitem");
 			assert.equal(await rows.count(), 6);
+			const columns = () =>
+				projects
+					.getByRole("list")
+					.evaluate(
+						(list) =>
+							getComputedStyle(list).gridTemplateColumns.split(" ").length,
+					);
+			assert.equal(await columns(), 1);
+			const logos = rows.locator("img");
+			assert.deepEqual(
+				await logos.evaluateAll((images) =>
+					images.map((image) => image.getAttribute("src")),
+				),
+				[
+					"/project-logos/astro.svg",
+					"/project-logos/fuwari.png",
+					"/project-logos/maplibre.png",
+					"/project-logos/expressive-code.svg",
+					"/project-logos/pagefind.png",
+					"/project-logos/photoswipe.png",
+				],
+			);
+			await logos.evaluateAll((images) =>
+				Promise.all(
+					images.map((image) => (image as HTMLImageElement).decode()),
+				),
+			);
 			assert.equal(
 				await rows
 					.nth(0)
@@ -228,17 +257,13 @@ test("Open Source shows Astro and Fuwari as the first two project rows below the
 				"https://github.com/saicaca/fuwari",
 			);
 			assert.equal(
-				await repository
-					.getByRole("link", { name: "GitHub", exact: true })
-					.getAttribute("href"),
-				"https://github.com/orangeboyChen/blog",
-			);
-			assert.equal(
 				await projects
 					.getByRole("link", { name: /MapLibre GL JS/ })
 					.getAttribute("href"),
 				"https://maplibre.org/maplibre-gl-js/docs/",
 			);
+			await page.setViewportSize({ width: 1440, height: 850 });
+			assert.equal(await columns(), 3);
 			await nav.getByRole("link", { name: "我", exact: true }).click();
 			await page.waitForURL(url("/about/"));
 			await page.getByRole("region", { name: "项目时间线" }).waitFor();
