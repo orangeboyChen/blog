@@ -33,7 +33,7 @@ bun run build
 bun run test:e2e
 ```
 
-The Build and Check workflow runs Chromium and WebKit with a synthetic activity feed. Use that feed for the full activity suite because it includes both single-activity and multi-activity heatmap dates and enough years for the horizontal scroll test. The browser tests stub basemap tiles and external images. WebKit uses an emulated iPhone viewport for layout checks.
+The Browser E2E workflow builds the site with a synthetic activity feed and runs Chromium and WebKit independently of the Build and Check workflow. Use that feed for the full activity suite because it includes both single-activity and multi-activity heatmap dates and enough years for the horizontal scroll test. The browser tests stub basemap tiles and external images. WebKit uses an emulated iPhone viewport for layout checks.
 
 | Suite | Regression coverage |
 | --- | --- |
