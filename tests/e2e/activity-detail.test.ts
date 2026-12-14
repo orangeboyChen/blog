@@ -1,0 +1,205 @@
+import { afterAll, beforeAll, test } from "bun:test";
+import assert from "node:assert/strict";
+import type { Page } from "playwright";
+import { browserSuite } from "./browser";
+
+const { start, close, open, withPage, url } = browserSuite();
+beforeAll(start);
+afterAll(close);
+const mapPainted = (page: Page) =>
+	page
+		.locator(".activity-map[data-map-painted]")
+		.waitFor({ state: "attached" });
+const kind = (page: Page, name: string) =>
+	page
+		.getByRole("group", { name: "筛选活动类型" })
+		.getByRole("button", { name, exact: true });
+
+for (const width of [390, 1440]) {
+	test(
+		`An activity deep link opens its category without first showing All at ${width}px`,
+		() =>
+			withPage(
+				width,
+				async (page) => {
+					await open(page, "/");
+					const first = page
+						.locator(".recent-activities .activity-card-row")
+						.first();
+					const link = await first.getAttribute("href");
+					assert(link);
+					const id = new URL(link, page.url()).searchParams.get("activity");
+					assert(id);
+					await page.addInitScript(() => {
+						const sample = () => {
+							const active = document.querySelector(
+								'.activity-switch button[aria-pressed="true"]',
+							);
+							if (active && getComputedStyle(active).visibility === "visible") {
+								const root = document.documentElement;
+								const text = active.textContent?.trim() ?? "";
+								const shown = (root.dataset.visibleActivityTabs ?? "")
+									.split("|")
+									.filter(Boolean);
+								if (shown.at(-1) !== text)
+									root.dataset.visibleActivityTabs = [...shown, text].join("|");
+							}
+							requestAnimationFrame(sample);
+						};
+						requestAnimationFrame(sample);
+					});
+					const routeUrl = url(
+						`/data/activity-routes/${encodeURIComponent(id)}.json`,
+					);
+					const routeResponses: { status: number; pathname: string }[] = [];
+					page.on("response", (response) => {
+						const pathname = new URL(response.url()).pathname;
+						if (pathname.startsWith("/data/activity-routes/"))
+							routeResponses.push({ status: response.status(), pathname });
+					});
+					await open(page, link);
+					await mapPainted(page);
+					await page
+						.locator(
+							width < 600
+								? ".activity-endpoint-marker.finish"
+								: ".selected-route-popup",
+						)
+						.waitFor({ state: "attached" });
+					assert(
+						routeResponses.some(
+							({ status, pathname }) =>
+								status === 200 && pathname === new URL(routeUrl).pathname,
+						),
+						JSON.stringify(routeResponses),
+					);
+					await page.waitForFunction(() =>
+						Boolean(document.documentElement.dataset.visibleActivityTabs),
+					);
+					const visibleTabs = await page
+						.locator("html")
+						.getAttribute("data-visible-activity-tabs");
+					assert.match(visibleTabs ?? "", /^(跑步|徒步|步行)$/);
+					if (width < 600) {
+						await page.getByRole("region", { name: "活动详情" }).waitFor();
+						await page.getByRole("button", { name: "返回活动" }).click();
+						await page
+							.getByRole("region", { name: "活动详情" })
+							.waitFor({ state: "hidden" });
+						assert.equal(
+							new URL(page.url()).searchParams.get("activity"),
+							null,
+						);
+					}
+					assert.equal(
+						(await page.request.get(url("/data/activities.json"))).status(),
+						404,
+					);
+				},
+				{ reduced: true, slow: true },
+			),
+		18_000,
+	);
+}
+
+test("An unknown activity link falls back to the All tab", () =>
+	withPage(
+		390,
+		async (page) => {
+			await open(page, "/activities/?activity=missing-e2e-activity");
+			assert.equal(
+				await kind(page, "全部").getAttribute("aria-pressed"),
+				"true",
+			);
+			assert.equal(
+				await page.getByRole("region", { name: "活动详情" }).count(),
+				0,
+			);
+		},
+		{ reduced: true },
+	));
+
+test(
+	"Desktop heatmap opens a single GPS activity directly",
+	() =>
+		withPage(
+			1440,
+			async (page) => {
+				await open(page, "/activities/");
+				await mapPainted(page);
+				await kind(page, "跑步").click();
+				const day = page.getByRole("button", { name: /，1 次活动$/ }).first();
+				const label = await day.getAttribute("aria-label");
+				assert(label);
+				await day.click();
+				await page.waitForFunction(() =>
+					Boolean(new URLSearchParams(location.search).get("activity")),
+				);
+				await page.locator(".selected-route-popup").waitFor();
+				assert.equal(
+					await page.locator(".activity-items .activity-item").count(),
+					1,
+				);
+				assert.equal(
+					await page
+						.locator('.activity-items .activity-item[aria-pressed="true"]')
+						.count(),
+					1,
+				);
+			},
+			{ reduced: true },
+		),
+	16_000,
+);
+
+test("Desktop heatmap keeps the list for days with several activities", () =>
+	withPage(
+		1440,
+		async (page) => {
+			await open(page, "/activities/");
+			await kind(page, "跑步").click();
+			const day = page
+				.getByRole("button", { name: /，(?:[2-9]|[1-9]\d+) 次活动$/ })
+				.first();
+			const count = Number(
+				(await day.getAttribute("aria-label"))?.match(/，(\d+) 次/)?.[1],
+			);
+			assert(count >= 2);
+			await day.click();
+			assert.equal(new URL(page.url()).searchParams.get("activity"), null);
+			assert.equal(
+				await page.locator(".activity-items .activity-item").count(),
+				count,
+			);
+			assert.equal(
+				await page
+					.locator('.activity-items .activity-item[aria-pressed="true"]')
+					.count(),
+				0,
+			);
+		},
+		{ reduced: true },
+	));
+
+test("Desktop heatmap opens a single activity without GPS and returns to its list", () =>
+	withPage(
+		1440,
+		async (page) => {
+			await open(page, "/activities/");
+			await kind(page, "其他运动").click();
+			await page
+				.getByRole("button", { name: /，1 次活动$/ })
+				.first()
+				.click();
+			const detail = page.getByRole("region", { name: "活动详情" });
+			await detail.waitFor();
+			assert.equal(new URL(page.url()).searchParams.get("activity"), null);
+			await detail.getByRole("button", { name: "返回活动" }).click();
+			await detail.waitFor({ state: "hidden" });
+			assert.equal(
+				await page.locator(".activity-items .activity-item:visible").count(),
+				1,
+			);
+		},
+		{ reduced: true },
+	));

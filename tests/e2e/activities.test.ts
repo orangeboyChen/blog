@@ -1,0 +1,279 @@
+import { afterAll, beforeAll, test } from "bun:test";
+import assert from "node:assert/strict";
+import type { Page } from "playwright";
+import { browserSuite } from "./browser";
+
+const { start, close, open, withPage, url } = browserSuite();
+beforeAll(start);
+afterAll(close);
+const mapPainted = (page: Page) =>
+	page
+		.locator(".activity-map[data-map-painted]")
+		.waitFor({ state: "attached" });
+const kind = (page: Page, name: string) =>
+	page
+		.getByRole("group", { name: "筛选活动类型" })
+		.getByRole("button", { name, exact: true });
+
+async function showMobileList(page: Page) {
+	await page
+		.getByRole("group", { name: "切换轨迹面板" })
+		.getByRole("button", { name: "活动", exact: true })
+		.click();
+}
+
+test("The desktop activity view stays in the viewport without document scrolling", () =>
+	withPage(
+		1440,
+		async (page) => {
+			await open(page, "/activities/");
+			const layout = await page.evaluate(() => {
+				const map = document
+					.querySelector(".activity-map")
+					?.getBoundingClientRect();
+				const panel = document
+					.querySelector(".activity-panel")
+					?.getBoundingClientRect();
+				window.scrollTo(0, 250);
+				return {
+					y: window.scrollY,
+					documentHeight: document.documentElement.scrollHeight,
+					height: innerHeight,
+					mapBottom: map?.bottom ?? 0,
+					panelBottom: panel?.bottom ?? 0,
+				};
+			});
+			assert.equal(layout.y, 0);
+			assert.equal(layout.documentHeight, layout.height);
+			assert.equal(layout.mapBottom, layout.height);
+			assert(
+				layout.panelBottom <= layout.height &&
+					layout.panelBottom >= layout.height - 40,
+			);
+		},
+		{ reduced: true },
+	));
+
+for (const width of [390, 1440]) {
+	test(
+		`Map attribution starts collapsed and preserves both providers’ links at ${width}px`,
+		() =>
+			withPage(
+				width,
+				async (page) => {
+					await open(page, "/activities/");
+					await mapPainted(page);
+					const credits = page.locator(".maplibregl-ctrl-attrib-inner");
+					const toggle = page.locator("summary.maplibregl-ctrl-attrib-button");
+					assert.equal(await credits.isVisible(), false);
+					await toggle.click();
+					const osm = credits.getByRole("link", {
+						name: "OpenStreetMap",
+						exact: true,
+					});
+					const carto = credits.getByRole("link", {
+						name: "CARTO",
+						exact: true,
+					});
+					await osm.waitFor();
+					assert.equal(
+						await osm.getAttribute("href"),
+						"https://www.openstreetmap.org/copyright",
+					);
+					assert.equal(
+						await carto.getAttribute("href"),
+						"https://carto.com/about-carto/",
+					);
+					await toggle.click();
+					await credits.waitFor({ state: "hidden" });
+				},
+				{ reduced: true, mapAttribution: true },
+			),
+		14_000,
+	);
+}
+
+test(
+	"Mobile zoom controls are above the short sheet and move out of the expanded sheet",
+	() =>
+		withPage(
+			390,
+			async (page) => {
+				await open(page, "/activities/");
+				await mapPainted(page);
+				const zoomIn = page.locator(".maplibregl-ctrl-zoom-in");
+				const zoomOut = page.locator(".maplibregl-ctrl-zoom-out");
+				const info = await page
+					.locator(".maplibregl-ctrl-attrib-button")
+					.boundingBox();
+				const zoom = await zoomOut.boundingBox();
+				const sheet = await page.locator(".activity-panel").boundingBox();
+				assert(info && zoom && sheet);
+				assert(zoom.y + zoom.height <= info.y + 1);
+				assert(info.y + info.height < sheet.y);
+				assert(Math.abs(zoom.x + zoom.width - info.x - info.width) < 3);
+				await showMobileList(page);
+				await page.getByRole("button", { name: "拖动展开面板" }).click();
+				await zoomIn.waitFor({ state: "hidden" });
+				await page.getByRole("button", { name: "拖动缩短面板" }).click();
+				await zoomIn.waitFor();
+			},
+			{ reduced: true, mapAttribution: true },
+		),
+	14_000,
+);
+
+for (const width of [390, 1440]) {
+	test(`The scrollable activity list retains its trailing padding at ${width}px`, () =>
+		withPage(
+			width,
+			async (page) => {
+				await open(page, "/activities/");
+				if (width < 600) await showMobileList(page);
+				const scroller = page.locator(
+					width < 600 ? ".activity-card" : ".activity-items",
+				);
+				const geometry = await scroller.evaluate((element) => {
+					const last = element.querySelector(".activity-item:last-child");
+					if (!last)
+						throw new Error("The activity fixture must contain list rows.");
+					element.scrollTop = element.scrollHeight;
+					return {
+						scroll: element.scrollTop,
+						gap:
+							element.getBoundingClientRect().bottom -
+							last.getBoundingClientRect().bottom,
+						padding: Number.parseFloat(getComputedStyle(element).paddingBottom),
+						border: Number.parseFloat(
+							getComputedStyle(element).borderBottomWidth,
+						),
+					};
+				});
+				assert(geometry.padding >= 10);
+				if (geometry.scroll > 0)
+					assert(
+						Math.abs(geometry.gap - geometry.padding - geometry.border) < 2,
+						JSON.stringify(geometry),
+					);
+				if (width < 600) {
+					assert(geometry.scroll > 0);
+					assert.equal(
+						await page
+							.locator(".activity-items")
+							.evaluate((node) => getComputedStyle(node).overflowY),
+						"visible",
+					);
+				}
+			},
+			{ reduced: true },
+		));
+}
+
+test("Heatmap years can scroll to the card’s right inset", () =>
+	withPage(
+		390,
+		async (page) => {
+			await open(page, "/activities/");
+			await showMobileList(page);
+			const yearScroll = page.locator(".year-scroll");
+			const years = await yearScroll.evaluate((scroller) => {
+				const card = scroller.closest(".activity-card");
+				const finalYear = scroller.lastElementChild;
+				if (!card || !finalYear)
+					throw new Error("The activity fixture must contain heatmap years.");
+				scroller.scrollLeft = scroller.scrollWidth;
+				const cardPadding = Number.parseFloat(
+					getComputedStyle(card).paddingRight,
+				);
+				return {
+					count: scroller.childElementCount,
+					scroll: scroller.scrollLeft,
+					cardPadding,
+					scrollPadding: Number.parseFloat(
+						getComputedStyle(scroller).paddingRight,
+					),
+					actualRight: finalYear.getBoundingClientRect().right,
+					targetRight: card.getBoundingClientRect().right - cardPadding,
+				};
+			});
+			assert(years.cardPadding > 0);
+			assert.equal(years.scrollPadding, years.cardPadding);
+			if (years.count > 8) assert(years.scroll > 0);
+			if (years.scroll > 0)
+				assert(
+					Math.abs(years.actualRight - years.targetRight) < 2,
+					JSON.stringify(years),
+				);
+		},
+		{ reduced: true },
+	));
+
+test("The mobile sheet omits headings that would duplicate Goal, Mileage and Data tabs", () =>
+	withPage(
+		390,
+		async (page) => {
+			await open(page, "/activities/");
+			const sheet = page.getByRole("complementary", { name: "轨迹详情" });
+			await sheet.getByRole("heading", { name: /^\d{4}年$/ }).waitFor();
+			assert.equal(
+				await sheet.getByRole("heading", { name: "目标", exact: true }).count(),
+				0,
+			);
+			await kind(page, "跑步").click();
+			await sheet.getByRole("region", { name: "跑量" }).waitFor();
+			assert.equal(
+				await sheet.getByRole("heading", { name: "跑量", exact: true }).count(),
+				0,
+			);
+			await sheet.getByRole("button", { name: "数据", exact: true }).click();
+			await sheet.getByRole("region", { name: "跑步数据" }).waitFor();
+			assert.equal(
+				await sheet.getByRole("heading", { name: "数据", exact: true }).count(),
+				0,
+			);
+		},
+		{ reduced: true },
+	));
+
+test(
+	"Leaving activities for About does not wait for a slow basemap",
+	() =>
+		withPage(1440, async (page) => {
+			const requested = Promise.withResolvers<void>();
+			const finish = Promise.withResolvers<void>();
+			await page.route(
+				(target) =>
+					target.origin !== new URL(url("/")).origin &&
+					(target.pathname.startsWith("/styles/") ||
+						target.pathname.endsWith("/style.json")),
+				async (route) => {
+					requested.resolve();
+					await finish.promise;
+					await route.abort().catch(() => undefined);
+				},
+			);
+			try {
+				await open(page, "/activities/");
+				await Promise.race([
+					requested.promise,
+					Bun.sleep(4000).then(() => {
+						throw new Error("The map did not start loading its style.");
+					}),
+				]);
+				await page.getByRole("button", { name: "打开博客菜单" }).click();
+				await page
+					.getByRole("navigation", { name: "博客页面" })
+					.getByRole("link", { name: "关于", exact: true })
+					.click();
+				await page.waitForURL(url("/about/"));
+				await page.locator(".about-nav").waitFor();
+				await page.waitForFunction(
+					() => !document.documentElement.classList.contains("is-changing"),
+				);
+				assert.equal(await page.locator(".activity-map").count(), 0);
+			} finally {
+				finish.resolve();
+			}
+		}),
+	14_000,
+);

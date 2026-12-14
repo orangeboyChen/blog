@@ -1,0 +1,83 @@
+---
+import ExternalLinkRow from "@/components/control/ExternalLinkRow.astro";
+import MainGridLayout from "@/layouts/MainGridLayout.astro";
+
+const projects = [
+	{
+		name: "Astro",
+		description: "构建本站的网页框架。",
+		url: "https://astro.build/",
+		image: "/project-logos/astro.svg",
+	},
+	{
+		name: "Fuwari",
+		description: "本站使用的 Astro 博客主题。",
+		url: "https://github.com/saicaca/fuwari",
+		image: "/project-logos/fuwari.png",
+	},
+	{
+		name: "MapLibre GL JS",
+		description: "绘制活动页的地图和轨迹。",
+		url: "https://maplibre.org/maplibre-gl-js/docs/",
+		image: "/project-logos/maplibre.png",
+	},
+	{
+		name: "Expressive Code",
+		description: "为文章代码提供高亮和行号。",
+		url: "https://expressive-code.com/",
+		image: "/project-logos/expressive-code.svg",
+	},
+	{
+		name: "Pagefind",
+		description: "为站内文章提供全文搜索。",
+		url: "https://pagefind.app/",
+		image: "/project-logos/pagefind.png",
+	},
+	{
+		name: "PhotoSwipe",
+		description: "打开文章中的图片并查看大图。",
+		url: "https://photoswipe.com/",
+		image: "/project-logos/photoswipe.png",
+	},
+];
+---
+
+<MainGridLayout title="开源项目" description="这个博客使用的开源项目与源码">
+	<h1 class="sr-only">开源项目</h1>
+	<section class="source-projects card-base" aria-labelledby="source-projects-title">
+		<h2 id="source-projects-title">站点使用的开源项目</h2>
+		<ul>
+			{projects.map(({ name, description, url, image }) => (
+				<li>
+					<ExternalLinkRow href={url} title={name} description={description} image={image} />
+				</li>
+			))}
+		</ul>
+	</section>
+</MainGridLayout>
+
+<style lang="scss">
+	@use "../../styles/activity-card" as sharedCard;
+
+	.source-projects { @include sharedCard.shell; color-scheme: light; }
+	:global(.dark) .source-projects { color-scheme: dark; }
+	.source-projects :global(.activity-card-row) {
+		--thumbnail-size: clamp(2.75rem, 5vw, 3.5rem);
+		min-height: 4.25rem;
+		height: 100%;
+	}
+	.source-projects :global(.activity-card-thumbnail img) { object-fit: contain; }
+	/* PhotoSwipe publishes a 16px favicon. Draw it at twice its size without smoothing. */
+	.source-projects :global(img[src$="/photoswipe.png"]) {
+		width: 32px;
+		height: 32px;
+		image-rendering: pixelated;
+	}
+	h2 { @include sharedCard.heading; }
+	ul {
+		@include sharedCard.list;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+		gap: .4rem .65rem;
+		margin-top: .65rem;
+	}
+</style>

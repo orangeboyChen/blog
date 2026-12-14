@@ -1,7 +1,7 @@
 ---
 title: Android启动3 -SystemServer进程
 id: android-boot-systemserver-process
-published: 2026-03-02 14:35:00
+published: 2026-03-02 14:35:00 +08:00
 description: ''
 image: ./img/android.png
 tags: [Android, Android启动]

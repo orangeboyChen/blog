@@ -46,9 +46,11 @@ export type Favicon = {
 
 export enum LinkPreset {
 	Home = 0,
-	Archive = 1,
-	About = 2,
-	Friends = 3,
+	Articles = 1,
+	Archive = 2,
+	Activities = 3,
+	About = 4,
+	Friends = 5,
 }
 
 export type NavBarLink = {
@@ -99,5 +101,6 @@ export type BlogPostData = {
 };
 
 export type ExpressiveCodeConfig = {
-	theme: string;
+	lightTheme: string;
+	darkTheme: string;
 };

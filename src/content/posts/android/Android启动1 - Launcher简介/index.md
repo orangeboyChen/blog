@@ -1,7 +1,7 @@
 ---
 title: Android启动1 - Launcher简介
 id: android-boot-launcher-introduction
-published: 2026-02-12 14:58:00
+published: 2026-02-12 14:58:00 +08:00
 description: ''
 image: ./img/android.png
 tags: [Android, Android启动]

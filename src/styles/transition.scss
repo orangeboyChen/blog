@@ -1,0 +1,247 @@
+/* Animate page content independently of the navigation. */
+:root {
+    --page-fade-duration: 360ms;
+    --wallpaper-travel-duration: 480ms;
+    --article-nav-travel: 28px;
+}
+
+.transition-swup-fade {
+    transition: opacity var(--page-fade-duration) ease;
+}
+html.is-animating .transition-swup-fade {
+    opacity: 0;
+}
+
+.site-wallpaper {
+    --banner-top: calc(var(--banner-height) - var(--banner-height-home));
+    --banner-crop: 50% calc(var(--banner-image-position) + var(--bannerOffset));
+    --banner-shade: 0;
+    overflow: hidden;
+    pointer-events: none;
+    background: center / cover no-repeat;
+    background-position: var(--banner-crop);
+
+    img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: var(--banner-crop);
+    }
+
+    &::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: black;
+        opacity: var(--banner-shade);
+    }
+}
+html.dark .site-wallpaper {
+    --banner-shade: .1;
+}
+#banner-wrapper.article-banner {
+    --banner-crop: 50% 0%;
+    --banner-shade: .3;
+    height: var(--banner-height);
+}
+html.dark #banner-wrapper.article-banner {
+    --banner-shade: .42;
+}
+
+html:has(#home-wallpaper) {
+    background-color: #333;
+}
+#home-wallpaper,
+#transition-wallpaper {
+    position: fixed;
+    inset: 0 0 auto;
+    height: 100vh;
+}
+
+#home-wallpaper {
+    z-index: 0;
+    background-position: center;
+
+    img { object-position: center; }
+    &::after { opacity: .38; }
+}
+
+#transition-wallpaper {
+    display: none;
+    background-color: #333;
+}
+#transition-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 15;
+    pointer-events: none;
+}
+.wallpaper-crossfade {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+}
+.outgoing-page-scene {
+    position: fixed;
+    z-index: 40;
+    pointer-events: none;
+    will-change: opacity;
+}
+.outgoing-page-content { z-index: 1; }
+html.home-return #main-grid {
+    opacity: 1;
+    transition: none;
+}
+
+@supports (-webkit-touch-callout: none) {
+    @view-transition {
+        navigation: auto;
+        types: home-navigation;
+    }
+
+    /* Safari uses the root color for system chrome outside the painted viewport. */
+    html:has(#home-wallpaper), #transition-wallpaper {
+        background-color: var(--page-bg);
+    }
+}
+
+@keyframes wallpaper-move {
+    from { top: 0; height: 100vh; }
+    to { top: var(--banner-top); height: var(--banner-height-home); }
+}
+@keyframes wallpaper-crop {
+    from { object-position: center center; }
+    to { object-position: var(--banner-crop); }
+}
+@keyframes wallpaper-shade {
+    from { opacity: .38; }
+    to { opacity: var(--banner-shade); }
+}
+
+html.home-exit.is-changing:has(#home-wallpaper),
+html.home-wallpaper-expand:has(#home-wallpaper) {
+    background-color: var(--page-bg);
+}
+html.home-exit.is-changing,
+html.home-wallpaper-expand:has(#home-wallpaper) {
+    #home-wallpaper { visibility: hidden; }
+
+    #transition-wallpaper {
+        display: block;
+        animation: wallpaper-move var(--wallpaper-travel-duration) ease-in-out both;
+
+        img {
+            animation: wallpaper-crop var(--wallpaper-travel-duration) ease-in-out both;
+        }
+        &::after {
+            animation: wallpaper-shade var(--wallpaper-travel-duration) ease-in-out both;
+        }
+    }
+}
+
+html.home-wallpaper-expand:has(#home-wallpaper) {
+    #transition-wallpaper,
+    #transition-wallpaper img,
+    #transition-wallpaper::after {
+        animation-direction: reverse;
+    }
+
+    &:not(.is-rendering) {
+        #transition-wallpaper,
+        #transition-wallpaper img,
+        #transition-wallpaper::after { animation-play-state: paused; }
+        #main-grid { opacity: 0; }
+    }
+
+    #main-grid { transition-delay: var(--wallpaper-travel-duration); }
+}
+html.home-exit:has(#banner-wrapper) #transition-wallpaper {
+    visibility: hidden;
+}
+
+/* The native transition captures the wallpaper, map and cards as one layer. */
+html.map-crossfade :is(#main-grid, .activity-map, .activity-panel) {
+    opacity: 1;
+    transition: none;
+}
+html:is(.map-crossfade, .article-scene-native, :active-view-transition-type(home-navigation)) {
+    .toolbar-start { view-transition-name: blog-toolbar; }
+    .theme-control { view-transition-name: blog-theme; }
+
+    &::view-transition-group(*) {
+        animation-duration: var(--page-fade-duration);
+        animation-timing-function: ease;
+    }
+}
+html:is(.map-crossfade, :active-view-transition-type(home-navigation)) #banner-credit { view-transition-name: banner-credit; }
+
+::view-transition-old(blog-toolbar),
+::view-transition-new(blog-toolbar) {
+    /* Preserve the control widths and gaps captured in each snapshot. */
+    inline-size: auto;
+    block-size: auto;
+}
+
+::view-transition-old(blog-toolbar),
+::view-transition-old(blog-theme):not(:only-child),
+::view-transition-old(banner-credit):not(:only-child) { animation: none; opacity: 0; }
+::view-transition-new(blog-toolbar),
+::view-transition-new(blog-theme):not(:only-child),
+::view-transition-new(banner-credit):not(:only-child) { animation: none; mix-blend-mode: normal; }
+
+@keyframes backdrop-appear {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+html:is(.article-scene-native, :active-view-transition-type(home-navigation)) {
+    &::view-transition-group(root),
+    &::view-transition-old(root) { animation: none; }
+
+    &::view-transition-new(root) {
+        animation: backdrop-appear var(--page-fade-duration) ease both;
+        mix-blend-mode: normal;
+    }
+}
+
+/* Fade the background and cards in the same phase on browsers without snapshots. */
+html:is(.map-enter, .map-exit):not(.map-crossfade) {
+    &,
+    :is(body.map-page, .activity-stage) {
+        background-color: var(--page-bg);
+    }
+    #banner-wrapper,
+    #main-grid,
+    .activity-map.transition-swup-fade,
+    .activity-panel.transition-swup-fade {
+        transition: none;
+    }
+}
+html:is(.map-enter, .map-exit):not(.map-crossfade).is-animating #banner-wrapper {
+    opacity: 0;
+}
+html.map-direct { transition: none; }
+html.map-direct.is-leaving :is(#main-grid, .activity-panel.transition-swup-fade),
+html.map-direct .activity-map.transition-swup-fade {
+    opacity: 1;
+    transition: none;
+}
+html.activity-link-pending :is(.activity-switch, .activity-panel) {
+    visibility: hidden;
+}
+
+html:is(.home-exit, .map-exit).is-rendering :is(#search-bar, #search-switch) {
+    animation: backdrop-appear 300ms ease both;
+}
+html.home-return:not(.article-scene-native).is-leaving :is(#search-bar, #search-switch) {
+    animation: backdrop-appear 300ms ease reverse both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :root { --page-fade-duration: 0ms; }
+
+}
+
+#swup-container {
+    outline: none;
+}

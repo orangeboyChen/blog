@@ -1,0 +1,11 @@
+---
+import MainGridLayout from "@layouts/MainGridLayout.astro";
+import ArchivePanel from "@/features/articles/components/ArchivePanel.svelte";
+import { getSortedPostsList } from "@/features/articles/content-utils";
+
+const sortedPostsList = await getSortedPostsList();
+---
+
+<MainGridLayout title="归档">
+	<ArchivePanel tags={[]} categories={[]} sortedPosts={sortedPostsList} client:only="svelte" />
+</MainGridLayout>

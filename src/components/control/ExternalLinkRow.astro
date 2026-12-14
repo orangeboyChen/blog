@@ -1,0 +1,38 @@
+---
+import { Icon } from "astro-icon/components";
+import ImageWrapper from "@/components/media/ImageWrapper.astro";
+
+interface Props {
+	href: string;
+	title: string;
+	description: string;
+	image?: string;
+	tags?: string[];
+}
+
+const { href, title, description, image, tags } = Astro.props;
+---
+
+<a class="activity-card-row external-link" href={href} target="_blank" rel="noopener noreferrer">
+	{image && <ImageWrapper class="activity-card-thumbnail" src={image} alt="" />}
+	<span class="activity-card-copy external-link-copy">
+		<strong class="activity-card-title">{title}</strong>
+		<span class="external-link-description">{description}</span>
+		{tags && tags.length > 0 && (
+			<span class="activity-card-meta">
+				{tags.map((tag) => <span class="with-divider">{tag}</span>)}
+			</span>
+		)}
+	</span>
+	<Icon class="external-link-arrow" name="material-symbols:arrow-outward-rounded" aria-hidden="true" />
+</a>
+
+<style>
+	.external-link { --thumbnail-size: 2.35rem; min-height: 3.5rem; }
+	.external-link :global(.activity-card-thumbnail) { background: var(--activity-soft); }
+	.external-link-copy { flex: 1; overflow-wrap: anywhere; }
+	.activity-card-title { white-space: normal; }
+	.external-link-description { color: var(--activity-muted); font-size: .8rem; }
+	.activity-card-meta { flex-wrap: wrap; }
+	.external-link-arrow { flex: none; width: .96rem; height: .96rem; color: var(--activity-muted); }
+</style>

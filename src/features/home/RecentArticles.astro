@@ -1,0 +1,45 @@
+---
+import ImageWrapper from "@components/media/ImageWrapper.astro";
+import { getPostUrlByEntry, url } from "@utils/url-utils";
+import { Icon } from "astro-icon/components";
+import PostMeta from "@/features/articles/components/PostMeta.astro";
+import { getSortedPosts } from "@/features/articles/content-utils";
+import { postAssetDirectory } from "@/features/articles/post-assets";
+
+const posts = (await getSortedPosts()).slice(0, 4);
+---
+
+<section class="home-posts card-base" aria-labelledby="home-posts-title">
+    <h2 id="home-posts-title">文章</h2>
+    <div class="post-list">
+        {posts.map((post) => (
+            <a class="activity-card-row" href={getPostUrlByEntry(post.data)}>
+                {post.data.image
+                    ? <ImageWrapper class="activity-card-thumbnail" src={post.data.image} basePath={postAssetDirectory(post)} alt="" />
+                    : <span class="activity-card-thumbnail post-cover-placeholder" aria-hidden="true"><Icon name="material-symbols:article-outline-rounded" width="24" height="24" /></span>
+                }
+                <span class="activity-card-copy">
+                    <strong class="activity-card-title">{post.data.title}</strong>
+                    <PostMeta
+                        compact
+                        published={post.data.published}
+                        updated={post.data.updated}
+                        tags={post.data.tags}
+                        category={post.data.category}
+                    />
+                </span>
+            </a>
+        ))}
+    </div>
+    <a class="activity-card-action" href={url("/articles/")} aria-label="更多文章">
+        更多 <Icon name="material-symbols:arrow-forward-rounded" width="16" height="16" aria-hidden="true" />
+    </a>
+</section>
+
+<style lang="scss">
+    @use "../../styles/activity-card" as sharedCard;
+    .home-posts { @include sharedCard.shell; display: flex; flex-direction: column; height: 100%; }
+    h2 { @include sharedCard.heading; }
+    .post-list { @include sharedCard.list; flex: 1; align-content: start; margin-top: 1.2rem; }
+    .post-cover-placeholder { background: var(--activity-soft); color: var(--activity-muted); }
+</style>

@@ -1,0 +1,41 @@
+---
+import ImageWrapper from "@/components/media/ImageWrapper.astro";
+import { profileConfig } from "@/config";
+
+interface Props {
+	titleId: string;
+	compact?: boolean;
+}
+
+const { titleId, compact = false } = Astro.props;
+---
+
+<div class:list={["profile-intro", { compact, "has-avatar": profileConfig.avatar }]}>
+	{profileConfig.avatar && (
+		<ImageWrapper src={profileConfig.avatar} alt={`${profileConfig.name} 的头像`} class="profile-intro-avatar" />
+	)}
+	<div class="profile-intro-copy">
+		<p class="profile-intro-lead">你好，我是</p>
+		<h1 id={titleId}>{profileConfig.name}<span aria-hidden="true">.</span></h1>
+		<slot />
+	</div>
+</div>
+
+<style>
+	.profile-intro { display: grid; align-items: center; gap: clamp(1.5rem, 4vw, 3rem); }
+	.has-avatar { grid-template-columns: minmax(9rem, 12rem) minmax(0, 1fr); }
+	.profile-intro :global(.profile-intro-avatar) { width: 100%; aspect-ratio: 1; border-radius: 1rem; }
+	.profile-intro-copy { max-width: 42rem; }
+	.profile-intro-lead { margin: 0 0 .15rem; color: var(--primary); font-size: .95rem; font-weight: 700; }
+	h1 { margin: 0 0 .65rem; line-height: 1.1; font-size: clamp(2.6rem, 6vw, 4.2rem); font-weight: 700; letter-spacing: -.06em; overflow-wrap: anywhere; }
+	h1 span { color: var(--primary); }
+
+	.compact { gap: clamp(.9rem, 3vw, 1.5rem); }
+	.compact.has-avatar { grid-template-columns: clamp(3.75rem, 12vw, 6.5rem) minmax(0, 1fr); }
+	.compact h1 { margin-bottom: 0; font-size: clamp(1.8rem, 4vw, 2.55rem); }
+
+	@media (max-width: 640px) {
+		.profile-intro:not(.compact) { grid-template-columns: minmax(0, 1fr); gap: 1.2rem; text-align: center; }
+		.profile-intro:not(.compact) :global(.profile-intro-avatar) { width: min(100%, 10rem); margin-inline: auto; }
+	}
+</style>

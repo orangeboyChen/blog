@@ -1,0 +1,106 @@
+---
+import { Icon } from "astro-icon/components";
+import { siteConfig } from "@/config";
+import { url } from "@/utils/url-utils";
+import DisplaySettings from "./DisplaySettings.svelte";
+import LightDarkSwitch from "./LightDarkSwitch.svelte";
+import Search from "./Search.svelte";
+import SectionNav from "./SectionNav.astro";
+import SiteMenu from "./SiteMenu.svelte";
+import { getSectionNavigation } from "./section-navigation";
+
+import { siteLinks } from "./site-links";
+
+const basePath = url("/").replace(/\/$/, "");
+const pagePath =
+	Astro.url.pathname.slice(basePath.length).replace(/\/$/, "") || "/";
+const isPostDetail = pagePath.startsWith("/posts/");
+const section = getSectionNavigation(Astro.url.pathname);
+const currentPath =
+	isPostDetail || section?.group === "articles"
+		? "/articles/"
+		: section?.group === "about"
+			? "/about/"
+			: (siteLinks.find((link) => link.url.replace(/\/$/, "") === pagePath)
+					?.url ?? "/");
+const currentLabel =
+	siteLinks.find((link) => link.url === currentPath)?.name ?? "主页";
+---
+
+<div id="navbar" class="navbar-shell z-50">
+    <div class="toolbar-start">
+        <SiteMenu client:load currentPath={currentPath} currentLabel={currentLabel} desktopExpanded={pagePath === "/"} />
+        {section && <SectionNav group={section.group} active={section.active} />}
+    </div>
+    <div class="navbar-controls">
+        {currentPath === "/articles/" && <Search client:load />}
+        {!siteConfig.themeColor.fixed && (
+            <button aria-label="Display Settings" class="nav-icon-button" id="display-settings-switch">
+                <Icon name="material-symbols:palette-outline" class="text-[1.25rem]" />
+            </button>
+        )}
+        <LightDarkSwitch client:load />
+        <DisplaySettings client:only="svelte" />
+    </div>
+</div>
+
+<style lang="scss">
+    .navbar-shell { display: flex; align-items: start; justify-content: space-between; gap: .75rem; padding: 1rem; padding-top: calc(1rem + env(safe-area-inset-top)); container: blog-toolbar / inline-size; }
+    .navbar-controls { display: flex; flex: none; align-items: center; gap: .5rem; min-height: 3.5rem; color: var(--nav-text); }
+    .nav-icon-button { display: grid; place-items: center; width: 3.5rem; height: 3.5rem; border: 0; border-radius: .9rem; background: var(--nav-surface); box-shadow: 0 8px 30px var(--nav-shadow); color: var(--nav-text); cursor: pointer; }
+    .nav-icon-button:hover { background: var(--nav-hover); }
+    .nav-icon-button:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+    @media (max-width: 800px) {
+        .navbar-shell { gap: .4rem; padding: calc(20px + env(safe-area-inset-top)) calc(.75rem + env(safe-area-inset-right)) 0 calc(.75rem + env(safe-area-inset-left)); }
+        .navbar-controls { gap: .4rem; }
+        .navbar-controls { min-height: 3rem; }
+        .nav-icon-button { width: 3rem; height: 3rem; border-radius: .8rem; }
+    }
+</style>
+
+<script>
+function loadButtonScript() {
+    const settingBtn = document.getElementById("display-settings-switch");
+    if (settingBtn) {
+        settingBtn.onclick = () => {
+            document.getElementById("display-setting")?.classList.toggle("float-panel-closed");
+        };
+    }
+}
+
+loadButtonScript();
+</script>
+
+{import.meta.env.PROD && <script is:inline define:vars={{scriptUrl: url('/pagefind/pagefind.js')}}>
+async function loadPagefind() {
+    try {
+        const response = await fetch(scriptUrl, { method: 'HEAD' });
+        if (!response.ok) {
+            throw new Error(`Pagefind script not found: ${response.status}`);
+        }
+
+        const pagefind = await import(scriptUrl);
+
+        await pagefind.options({
+            excerptLength: 20
+        });
+
+        window.pagefind = pagefind;
+
+        document.dispatchEvent(new CustomEvent('pagefindready'));
+    } catch (error) {
+        console.error('Failed to load Pagefind:', error);
+        window.pagefind = {
+            search: () => Promise.resolve({ results: [] }),
+            options: () => Promise.resolve(),
+        };
+        document.dispatchEvent(new CustomEvent('pagefindloaderror'));
+    }
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', loadPagefind);
+} else {
+    loadPagefind();
+}
+</script>}

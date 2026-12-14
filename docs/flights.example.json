@@ -1,0 +1,12 @@
+{
+  "flights": [
+    {
+      "id": "replace-with-your-flight-id",
+      "date": "2026-01-01",
+      "flightNumber": "XX123",
+      "airline": "航空公司",
+      "from": { "iata": "AAA", "name": "出发机场", "longitude": 0, "latitude": 0 },
+      "to": { "iata": "BBB", "name": "到达机场", "longitude": 0, "latitude": 0 }
+    }
+  ]
+}

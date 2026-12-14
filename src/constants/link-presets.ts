@@ -7,6 +7,14 @@ export const LinkPresets: { [key in LinkPreset]: NavBarLink } = {
 		name: i18n(I18nKey.home),
 		url: "/",
 	},
+	[LinkPreset.Articles]: {
+		name: i18n(I18nKey.articles),
+		url: "/articles/",
+	},
+	[LinkPreset.Activities]: {
+		name: i18n(I18nKey.activities),
+		url: "/activities/",
+	},
 	[LinkPreset.About]: {
 		name: i18n(I18nKey.about),
 		url: "/about/",

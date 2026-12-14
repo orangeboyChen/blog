@@ -8,6 +8,21 @@ export function pathsEqual(path1: string, path2: string) {
 	return normalizedPath1 === normalizedPath2;
 }
 
+export function getArticlesSection(pathname: string) {
+	if (
+		pathsEqual(pathname, url("/articles/archive/")) ||
+		pathsEqual(pathname, url("/archive/"))
+	) {
+		return "archive";
+	}
+	if (
+		pathsEqual(pathname, url("/articles/")) ||
+		pathname.startsWith(url("/articles/"))
+	) {
+		return "posts";
+	}
+}
+
 function joinUrl(...parts: string[]): string {
 	const joined = parts.join("/");
 	return joined.replace(/\/+/g, "/");
@@ -22,8 +37,10 @@ export function getPostUrlById(id: string): string {
 }
 
 export function getTagUrl(tag: string): string {
-	if (!tag) return url("/archive/");
-	return url(`/archive/?tag=${encodeURIComponent(tag.trim())}`);
+	const name = tag.trim();
+	return name
+		? url(`/articles/?tag=${encodeURIComponent(name)}`)
+		: url("/articles/");
 }
 
 export function getCategoryUrl(category: string | null): string {
@@ -32,8 +49,8 @@ export function getCategoryUrl(category: string | null): string {
 		category.trim() === "" ||
 		category.trim().toLowerCase() === i18n(I18nKey.uncategorized).toLowerCase()
 	)
-		return url("/archive/?uncategorized=true");
-	return url(`/archive/?category=${encodeURIComponent(category.trim())}`);
+		return url("/articles/?uncategorized=true");
+	return url(`/articles/?category=${encodeURIComponent(category.trim())}`);
 }
 
 export function getDir(path: string): string {

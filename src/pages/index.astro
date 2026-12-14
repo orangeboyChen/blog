@@ -1,0 +1,42 @@
+---
+import MainGridLayout from "@layouts/MainGridLayout.astro";
+import RecentActivities from "@/features/activities/components/RecentActivities.astro";
+import { isTrackKind } from "@/features/activities/data/activities";
+import {
+	activityNames,
+	activityPreview,
+	readActivities,
+} from "@/features/activities/data/activities-server";
+import HomeIntro from "@/features/home/HomeIntro.astro";
+import RecentArticles from "@/features/home/RecentArticles.astro";
+
+const activities = await readActivities();
+const recent = activities
+	.filter(({ kind, route }) => isTrackKind(kind) && route.length >= 2)
+	.slice(0, 4);
+const names = activityNames(activities, recent);
+---
+
+<MainGridLayout title="主页" description="orangeboy 的文章与行走记录" fullScreenBackground={true}>
+    <div class="home-stack">
+        <HomeIntro />
+        <div class="home-updates">
+            <RecentActivities activities={recent.map(activityPreview)} names={names} />
+            <RecentArticles />
+        </div>
+    </div>
+</MainGridLayout>
+
+<style>
+    .home-stack { display: grid; gap: 1rem; }
+    .home-updates { --thumbnail-size: 3rem; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: 1rem; }
+    .home-updates :global(.card-base), .home-updates :global(.activity-card-title) { transition-property: none; }
+    .home-updates :global(.activity-card-title) { color: var(--deep-text); }
+    .home-updates :global(.activity-card-meta) { color: var(--deep-text); }
+    .home-updates :global(.activity-card-action) {
+        --activity-card-action-bg: color-mix(in srgb, var(--activity-text) 8%, transparent);
+        --activity-card-action-hover: color-mix(in srgb, var(--activity-text) 13%, transparent);
+        margin-top: 1rem;
+    }
+    @media (max-width: 800px) { .home-updates { grid-template-columns: 1fr; } }
+</style>

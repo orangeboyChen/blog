@@ -1,0 +1,66 @@
+---
+import "@fontsource-variable/jetbrains-mono";
+import "@fontsource-variable/jetbrains-mono/wght-italic.css";
+
+interface Props {
+	class: string;
+}
+const className = Astro.props.class;
+---
+<div data-pagefind-body class={`prose dark:prose-invert prose-base !max-w-none custom-md ${className}`}>
+    <!--<div class="prose dark:prose-invert max-w-none custom-md">-->
+    <!--<div class="max-w-none custom-md">-->
+    <slot/>
+</div>
+
+<style>
+    .custom-md :global(pre) {
+        max-inline-size: 100%;
+        overflow-x: auto;
+        overscroll-behavior-inline: contain;
+    }
+
+    .custom-md :global(pre > code),
+    .custom-md :global(.expressive-code pre .ec-line > .code),
+    .custom-md :global(.expressive-code pre.wrap .ec-line > .code) {
+        white-space: pre;
+        overflow-wrap: normal;
+        word-break: normal;
+    }
+
+    .custom-md :global(.expressive-code pre:has(.gutter > .ln) > code) {
+        /* Keep every line's gutter within the full scrollable width. */
+        flex: none;
+        inline-size: max-content;
+        min-inline-size: 100%;
+    }
+
+    .custom-md :global(.expressive-code pre .gutter:has(> .ln)) {
+        position: sticky;
+        inset-inline-start: 0;
+        z-index: 2;
+        background-color: var(--codeblock-bg);
+    }
+</style>
+
+<script>
+document.addEventListener("click", async (event) => {
+    const button = event.target instanceof Element
+        ? event.target.closest<HTMLButtonElement>(".copy-btn")
+        : null;
+    const code = button?.closest("pre")?.querySelector("code");
+    if (!button || !code || !navigator.clipboard) return;
+
+    const text = Array.from(code.querySelectorAll(".code:not(summary *)"), (line) =>
+        line.textContent === "\n" ? "" : line.textContent,
+    ).join("\n");
+    try {
+        await navigator.clipboard.writeText(text);
+    } catch {
+        return;
+    }
+    window.clearTimeout(Number(button.dataset.timeoutId));
+    button.classList.add("success");
+    button.dataset.timeoutId = String(window.setTimeout(() => button.classList.remove("success"), 1000));
+});
+</script>

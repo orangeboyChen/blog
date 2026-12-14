@@ -1,7 +1,7 @@
 ---
 title: Android启动4 - APP进程
 id: android-boot-app-process
-published: 2026-02-12 15:01:00
+published: 2026-02-12 15:01:00 +08:00
 description: ''
 image: ''
 tags: [Android]

@@ -1,5 +1,7 @@
 enum I18nKey {
 	home = "home",
+	articles = "articles",
+	activities = "activities",
 	about = "about",
 	archive = "archive",
 	friends = "friends",

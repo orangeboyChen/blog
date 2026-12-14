@@ -1,0 +1,30 @@
+---
+import type { CollectionEntry } from "astro:content";
+import I18nKey from "@i18n/i18nKey";
+import { i18n } from "@i18n/translation";
+import type { Page } from "astro";
+import PostCard from "./PostCard.astro";
+
+interface Props {
+	page: Page<CollectionEntry<"posts">>;
+	posts: CollectionEntry<"posts">[];
+}
+
+const { page, posts } = Astro.props;
+const uncategorized = i18n(I18nKey.uncategorized);
+---
+<div class="transition flex flex-col rounded-[var(--radius-large)] bg-transparent py-1 md:py-0 md:gap-4 mb-4">
+    {posts.map((entry, index) => {
+        const currentPage = index >= page.start && index <= page.end;
+        return <div data-article-post data-current-page={currentPage ? "" : undefined}
+                    data-category={entry.data.category?.trim() || uncategorized}
+                    data-tags={JSON.stringify(entry.data.tags.map((tag) => tag.trim()))} hidden={!currentPage}>
+            <PostCard entry={entry} />
+            <div aria-hidden="true" class="post-divider transition border-t-[1px] border-dashed mx-6 border-black/10 dark:border-white/[0.15] md:hidden"></div>
+        </div>;
+    })}
+</div>
+
+<style>
+    [data-article-post]:not(:has(~ [data-article-post]:not([hidden]))) .post-divider { display: none; }
+</style>

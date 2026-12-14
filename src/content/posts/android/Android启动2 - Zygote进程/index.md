@@ -1,7 +1,7 @@
 ---
 title: Android启动2 - Zygote进程的创建
 id: android-boot-zygote-process
-published: 2026-02-12 14:59:00
+published: 2026-02-12 14:59:00 +08:00
 description: ''
 image: ./img/android.png
 tags: [Android, Android启动]

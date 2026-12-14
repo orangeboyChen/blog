@@ -6,7 +6,7 @@
 - Create a focused feature branch for every change and submit it through a pull request.
 - Keep each pull request limited to one purpose and avoid unrelated cleanup.
 - Use English Conventional Commit messages, for example: `feat: add project timeline`.
-- Before committing, run `pnpm exec biome ci ./src` and fix all lint and formatting errors.
+- Before committing, run `bunx biome ci ./src` and fix all lint and formatting errors.
 - Do not create a commit until the lint command passes.
 
 ## Astro and TypeScript
@@ -20,5 +20,5 @@
 ## Style and Validation
 
 - Follow the existing Biome formatting and import-order rules; do not hand-format around them.
-- Run `pnpm check` after changes that affect Astro components, content schemas, or TypeScript types.
-- Do not edit generated output, dependency directories, or local caches such as `dist/`, `node_modules/`, `.astro/`, and `.pnpm-store/`.
+- Run `bun run check` after changes that affect Astro components, content schemas, or TypeScript types.
+- Do not edit generated output, dependency directories, or local caches such as `dist/`, `node_modules/`, and `.astro/`.

@@ -1,6 +1,6 @@
 ---
 title: 从 mTLS 到冷钱包：私钥安全的全链路分析与硬件信任边界
-published: 2025-10-30 15:56:02
+published: 2025-10-30 15:56:02 +08:00
 tags: [mTLS, 区块链]
 id: mtls-to-cold-wallet-key-security-and-hardware-trust
 image: ./img/0a5375760d9173073f7c663d0b4fc141.jpg

@@ -1,10 +1,10 @@
 ---
-// @ts-nocheck
-import ArchivePanel from "@components/ArchivePanel.svelte";
 import I18nKey from "@i18n/i18nKey";
 import { i18n } from "@i18n/translation";
 import MainGridLayout from "@layouts/MainGridLayout.astro";
-import { getSortedPostsList } from "../utils/content-utils";
+// @ts-nocheck
+import ArchivePanel from "@/features/articles/components/ArchivePanel.svelte";
+import { getSortedPostsList } from "@/features/articles/content-utils";
 
 const sortedPostsList = await getSortedPostsList();
 ---

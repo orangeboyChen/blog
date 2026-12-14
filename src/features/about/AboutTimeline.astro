@@ -1,0 +1,326 @@
+---
+import { Icon } from "astro-icon/components";
+import { projectTimeline } from "@/content/projects";
+import { resolveProjectTimeline } from "./github-projects";
+
+const years = await resolveProjectTimeline(projectTimeline);
+const isGitHubProject = (url: string) => url.startsWith("https://github.com/");
+const getGitHubOwner = (url: string) => {
+	if (!isGitHubProject(url)) return undefined;
+	return new URL(url).pathname.split("/")[1] || undefined;
+};
+const getTagIcon = (tag: string) =>
+	tag.startsWith("icon:") ? tag.slice("icon:".length) : undefined;
+---
+
+<project-timeline class="about-timeline card-base">
+	<header class="timeline-header">
+		<h2 id="project-timeline-heading">项目时间线</h2>
+	</header>
+
+	<div id="project-years" class="year-viewport" data-year-viewport data-overlayscrollbars-initialize role="region" aria-labelledby="project-timeline-heading" tabindex="0">
+		<ol class="year-track">
+			{years.map(({ year, suffix, sections }) => (
+				<li class="year-column" id={`year-${year}`}>
+					<h3 class="year-heading text-base font-semibold tabular-nums">
+						{year}{suffix && <small class="ml-1 text-xs font-normal">{suffix}</small>}
+					</h3>
+					{sections.map((section) => (
+						<section class="timeline-section">
+							<div class="timeline-section-heading">
+								<h4 class="text-sm font-semibold">{section.title}</h4>
+								{section.tech && section.tech.length > 0 && <span class="project-tech section-tech" aria-label={`技术栈：${section.tech.join("、")}`}>
+									{section.tech.map((item) => getTagIcon(item)
+										? <span class="project-tech-icon" title={getTagIcon(item)} aria-label="技术图标"><Icon name={getTagIcon(item)!} aria-hidden="true" /></span>
+										: <span>{item}</span>)}
+								</span>}
+							</div>
+							<p class="whitespace-pre-line">{section.description}</p>
+							{section.projects.length > 0 && (
+								<div class="project-grid">
+									{section.projects.map((project) => {
+										const owner = getGitHubOwner(project.url);
+										return (
+											<a class="project-card" href={project.url} target="_blank" rel="noreferrer" draggable="false">
+												<span class="project-title">
+													{owner && owner !== "orangeboyChen" && <span class="project-owner"><Icon name="fa6-brands:github" aria-hidden="true" />{owner}</span>}
+													<span class="project-name">{project.name}</span>
+													{project.tech.length > 0 && <span class="project-tech" aria-label={`技术栈：${project.tech.join("、")}`}>
+														{project.tech.map((item) => getTagIcon(item)
+															? <span class="project-tech-icon" title={getTagIcon(item)} aria-label="技术图标"><Icon name={getTagIcon(item)!} aria-hidden="true" /></span>
+															: <span>{item}</span>)}
+													</span>}
+												</span>
+												<span class="project-description">{project.description}</span>
+												{isGitHubProject(project.url) && <Icon class="project-github" name="fa6-brands:github" aria-label="GitHub 项目" />}
+											</a>
+										);
+									})}
+								</div>
+							)}
+						</section>
+					))}
+				</li>
+			))}
+		</ol>
+	</div>
+</project-timeline>
+
+<script>
+	import "./project-timeline";
+</script>
+
+<style lang="scss">
+	@use "../../styles/activity-card" as sharedCard;
+
+	.about-timeline {
+		@include sharedCard.shell;
+		position: relative;
+		display: block;
+		min-width: 0;
+		padding: 0;
+	}
+
+	.timeline-header {
+		@include sharedCard.shell;
+		padding-block-end: .65rem;
+	}
+
+	.timeline-header h2 {
+		@include sharedCard.heading;
+	}
+
+	.year-viewport {
+		overflow-x: auto;
+		overflow-y: hidden;
+		overscroll-behavior-x: contain;
+	}
+
+	project-timeline[data-drag-ready] .year-viewport {
+		cursor: grab;
+	}
+
+	.year-viewport.is-dragging,
+	.year-viewport.is-dragging .project-card {
+		cursor: grabbing;
+		user-select: none;
+	}
+
+	.year-track {
+		--year-gap: 1rem;
+		display: grid;
+		grid-auto-flow: column;
+		grid-auto-columns: clamp(16rem, 45vw, 20rem);
+		align-items: start;
+		gap: var(--year-gap);
+		width: max-content;
+		margin: 0;
+		padding: .35rem 1.1rem 1rem;
+		list-style: none;
+	}
+
+	.year-column {
+		min-width: 0;
+		scroll-margin-inline-start: 1.1rem;
+		scroll-margin-top: 6rem;
+	}
+
+	.year-heading {
+		position: relative;
+		display: flex;
+		align-items: baseline;
+		margin: 0 0 1rem;
+		padding-bottom: .65rem;
+		color: var(--deep-text);
+	}
+
+	.year-heading::before {
+		position: absolute;
+		z-index: 1;
+		inset: auto auto -.24rem 0;
+		width: .5rem;
+		height: .5rem;
+		border-radius: 50%;
+		background: var(--primary);
+		content: "";
+	}
+
+	.year-heading::after {
+		position: absolute;
+		inset: auto calc(-1 * var(--year-gap)) 0 0;
+		height: 1px;
+		background: var(--line-divider);
+		content: "";
+	}
+
+	.year-column:last-child .year-heading::after {
+		inset-inline-end: 0;
+	}
+
+	.year-heading small, .timeline-section > p {
+		color: var(--activity-muted);
+	}
+
+	.timeline-section + .timeline-section {
+		margin-top: 1.25rem;
+		padding-top: 1.25rem;
+		border-top: 1px solid var(--line-divider);
+	}
+
+	.timeline-section-heading {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: .65em;
+		color: var(--deep-text);
+	}
+
+	.timeline-section > p {
+		margin: .3rem 0 .75rem;
+		font-size: .875rem;
+		line-height: 1.5;
+	}
+
+	.year-viewport:focus-visible {
+		outline: 2px solid var(--primary);
+		outline-offset: -2px;
+	}
+
+	.project-grid {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0.6em;
+	}
+
+	.project-card {
+		position: relative;
+		display: grid;
+		gap: 0.35em;
+		min-height: 6.2em;
+		padding: 1em 3em 1em 1.2em;
+		border-radius: var(--radius-large);
+		background: var(--license-block-bg);
+		color: var(--deep-text);
+		text-decoration: none;
+		overflow-wrap: anywhere;
+		transition: background-color 150ms ease, transform 150ms ease;
+	}
+
+	.project-card:hover {
+		background: var(--btn-regular-bg-hover);
+	}
+
+	.project-card:hover .project-title,
+	.project-card:hover .project-description {
+		color: var(--btn-content);
+		opacity: 1;
+	}
+
+	.project-card:active {
+		background: var(--btn-regular-bg-active);
+		transform: scale(0.98);
+	}
+
+	.project-card:focus-visible {
+		outline: 3px solid var(--primary);
+		outline-offset: 3px;
+	}
+
+	.project-name {
+		color: var(--deep-text);
+		font-size: 0.95em;
+		font-weight: 700;
+		line-height: 1.35;
+	}
+
+	.project-owner {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35em;
+		color: var(--deep-text);
+		font-size: 0.86em;
+		font-weight: 400;
+		opacity: 0.62;
+	}
+
+	.project-owner :global(svg) {
+		font-size: 1em;
+	}
+
+	.project-title {
+		display: inline-flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 0.65em;
+		color: var(--deep-text);
+		font-size: 1.05em;
+		line-height: 1.35;
+	}
+
+	.project-github {
+		position: absolute;
+		top: 1.1em;
+		right: 1.2em;
+		color: var(--deep-text);
+		font-size: 1.1em;
+		opacity: 0.75;
+	}
+
+	.project-description {
+		color: var(--deep-text);
+		font-size: 0.95em;
+		line-height: 1.5;
+		opacity: 0.72;
+	}
+
+	.project-tech {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.45em;
+		margin: 0;
+	}
+
+	.project-tech > span {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-height: 2.2em;
+		border-radius: 0.55em;
+		background: var(--btn-regular-bg);
+		color: var(--btn-content);
+		font-family: "JetBrains Mono", monospace;
+		font-size: 0.74em;
+		font-weight: 600;
+		line-height: 1.2;
+		padding: 0.3em 0.6em;
+	}
+
+	.project-tech > .project-tech-icon {
+		min-width: 2.2em;
+		padding: 0.3em;
+	}
+
+	.project-tech-icon :global(svg) {
+		font-size: 1.25em;
+	}
+
+	@media (max-width: 38rem) {
+		.project-tech {
+			flex-basis: 100%;
+			margin: 0 0 0 -4px;
+		}
+
+		.project-title {
+			column-gap: 0.65em;
+			row-gap: 0.45em;
+		}
+
+		.project-card {
+			gap: 0.7em;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.project-card { transition: none; }
+	}
+</style>

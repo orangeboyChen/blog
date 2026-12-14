@@ -1,11 +1,12 @@
 ---
-
 import { getEntry, render } from "astro:content";
-import AboutTimeline from "@components/AboutTimeline.astro";
-import Markdown from "@components/misc/Markdown.astro";
-import I18nKey from "../i18n/i18nKey";
-import { i18n } from "../i18n/translation";
-import MainGridLayout from "../layouts/MainGridLayout.astro";
+import { Icon } from "astro-icon/components";
+import Markdown from "@/components/markdown/Markdown.astro";
+import ProfileIntro from "@/components/profile/ProfileIntro.astro";
+import AboutTimeline from "@/features/about/AboutTimeline.astro";
+import I18nKey from "@/i18n/i18nKey";
+import { i18n } from "@/i18n/translation";
+import MainGridLayout from "@/layouts/MainGridLayout.astro";
 
 const aboutPost = await getEntry("spec", "about");
 const contactPost = await getEntry("spec", "contact");
@@ -16,17 +17,76 @@ if (!aboutPost || !contactPost) {
 
 const { Content } = await render(aboutPost);
 const { Content: ContactContent } = await render(contactPost);
+const interests = [
+	{ label: "前后端与 APP 开发", icon: "material-symbols:code-rounded" },
+	{ label: "运维自动化", icon: "material-symbols:terminal-rounded" },
+	{ label: "一点点单片机开发", icon: "material-symbols:memory" },
+	{ label: "AI + 智能家居", icon: "material-symbols:home-outline-rounded" },
+];
 ---
+
 <MainGridLayout title={i18n(I18nKey.about)} description={i18n(I18nKey.about)}>
-    <div class="flex w-full rounded-[var(--radius-large)] overflow-hidden relative min-h-32">
-        <div class="card-base z-10 px-9 py-6 relative w-full ">
-            <Markdown class="mt-2">
-                <Content />
-            </Markdown>
-            <AboutTimeline />
-            <Markdown class="mt-8">
-                <ContactContent />
-            </Markdown>
-        </div>
-    </div>
+	<div class="about-layout">
+		<section class="about-card card-base profile-card" aria-labelledby="profile-name">
+			<ProfileIntro titleId="profile-name" compact />
+			<Markdown class="profile-description">
+				<Content />
+			</Markdown>
+
+			<div class="profile-interests">
+				<h2 class="text-sm font-semibold">我会什么</h2>
+				<ul>
+					{interests.map(({ label, icon }) => (
+						<li><Icon name={icon} aria-hidden="true" />{label}</li>
+					))}
+				</ul>
+			</div>
+		</section>
+
+		<section class="about-card card-base contact-card" aria-label="联系方式">
+			<Markdown class="contact-content">
+				<ContactContent />
+			</Markdown>
+		</section>
+
+		<AboutTimeline />
+	</div>
 </MainGridLayout>
+
+<style lang="scss">
+	@use "../styles/activity-card" as sharedCard;
+	.about-layout {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 1rem;
+	}
+	.about-card {
+		@include sharedCard.shell;
+	}
+	.profile-card :global(.profile-description) {
+		margin-top: .9rem;
+		max-width: 45rem;
+		font-size: .9rem;
+	}
+	.profile-card :global(.profile-description p) { margin: 0; }
+	.profile-card :global(.profile-description p + p) { margin-top: .65rem; }
+
+	.profile-interests {
+		margin-top: 1rem;
+		padding-top: .85rem;
+		border-top: 1px solid var(--line-divider);
+	}
+	.profile-interests h2 {
+		margin: 0 0 .5rem;
+	}
+	.contact-card :global(h2) {
+		@include sharedCard.heading;
+		margin-bottom: .5rem;
+	}
+	.profile-interests ul, .contact-card :global(ul) { display: flex; flex-wrap: wrap; gap: .35rem 1.1rem; list-style: none; margin: 0; padding: 0; font-size: .9rem; }
+	.profile-interests li { display: inline-flex; align-items: center; gap: .4rem; }
+	.profile-interests li :global(svg) { flex: none; width: 1.05rem; height: 1.05rem; color: var(--activity-muted); }
+	.contact-card :global(ul li) { margin: 0; padding: 0; overflow-wrap: anywhere; }
+	.contact-card :global(h2 .anchor) { display: none; }
+
+</style>

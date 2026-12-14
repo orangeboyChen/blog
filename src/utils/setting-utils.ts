@@ -4,8 +4,18 @@ import {
 	DEFAULT_THEME,
 	LIGHT_MODE,
 } from "@constants/constants.ts";
-import { expressiveCodeConfig } from "@/config";
+import { readable } from "svelte/store";
 import type { LIGHT_DARK_MODE } from "@/types/config";
+
+export const darkTheme = readable(false, (set) => {
+	if (typeof document === "undefined") return;
+	const root = document.documentElement;
+	const sync = () => set(root.classList.contains("dark"));
+	const observer = new MutationObserver(sync);
+	observer.observe(root, { attributes: true, attributeFilter: ["class"] });
+	sync();
+	return () => observer.disconnect();
+});
 
 export function getDefaultHue(): number {
 	const fallback = "250";
@@ -28,6 +38,7 @@ export function setHue(hue: number): void {
 }
 
 export function applyThemeToDocument(theme: LIGHT_DARK_MODE) {
+	document.documentElement.dataset.themeMode = theme;
 	switch (theme) {
 		case LIGHT_MODE:
 			document.documentElement.classList.remove("dark");
@@ -44,11 +55,6 @@ export function applyThemeToDocument(theme: LIGHT_DARK_MODE) {
 			break;
 	}
 
-	// Set the theme for Expressive Code
-	document.documentElement.setAttribute(
-		"data-theme",
-		expressiveCodeConfig.theme,
-	);
 	applyMermaidDarkTheme(theme);
 }
 

@@ -1,6 +1,6 @@
 ---
 title: Go初探 (1) - 环境搭建
-published: 2020-10-23 14:55:40
+published: 2020-10-23 14:55:40 +08:00
 tags: [Go]
 id: go-intro-1-setup
 category: 开发

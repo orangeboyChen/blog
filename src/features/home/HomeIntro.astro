@@ -1,0 +1,36 @@
+---
+import { url } from "@utils/url-utils";
+import { Icon } from "astro-icon/components";
+import ProfileIntro from "@/components/profile/ProfileIntro.astro";
+import { profileConfig } from "@/config";
+
+const githubLink = profileConfig.links.find((link) => link.name === "GitHub");
+---
+
+<section class="home-intro card-base" aria-labelledby="home-title">
+    <ProfileIntro titleId="home-title">
+        <p class="intro-description">这里收着写过的代码、走过的路，还有一些正在发生的生活。</p>
+        <div class="intro-actions">
+            {githubLink && <a class="intro-link intro-github" href={githubLink.url} target="_blank" rel="me noopener noreferrer"><Icon name={githubLink.icon} aria-hidden="true" />GitHub</a>}
+            <a class="intro-link intro-about" href={url("/about/")}>关于我</a>
+        </div>
+    </ProfileIntro>
+</section>
+
+<style>
+    .home-intro { align-self: start; min-height: 15rem; border-radius: var(--radius-large); padding: clamp(1.5rem, 3vw, 2rem); }
+    .intro-description { max-width: 31rem; line-height: 1.8; font-size: 1.04rem; color: inherit; opacity: .76; }
+    .intro-actions { display: flex; flex-wrap: wrap; gap: .7rem; margin-top: 1.25rem; }
+    .intro-link { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 2.7rem; padding: .6rem .95rem; border-radius: .7rem; font-size: .9rem; font-weight: 700; transition: background-color 160ms ease, transform 160ms ease; }
+    .intro-link:hover { transform: translateY(-2px); }
+    .intro-link :global(svg) { width: 1.1rem; height: 1.1rem; }
+    .intro-github { background: #18181b; color: #fff; }
+    .intro-github:hover { background: #303036; }
+    .intro-about { background: color-mix(in srgb, currentColor 9%, transparent); color: inherit; }
+    .intro-about:hover { background: color-mix(in srgb, currentColor 16%, transparent); }
+    .intro-link:focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; }
+    @media (max-width: 640px) {
+        .intro-description { margin-inline: auto; }
+        .intro-actions { justify-content: center; }
+    }
+</style>
