@@ -17,6 +17,8 @@ Health Auto Export 将 Workouts JSON v2 发给 homelab 的 Health Activity Relay
 
 Astro 在构建进程内复用同一份 feed，生成活动列表和本站的单条路线文件。Pages 会发布这些静态产物。原始 Health Auto Export JSON 和 TCX 文件保存在 relay 的存储里。
 
+对于只有城市名的路线，Astro 会在正式构建时从 OpenFreeMap 地图瓦片匹配公园、海湾或街区。已经有具体地名的活动直接使用已有名称，瓦片服务不可用时仍可用原城市名构建。PR 继续使用本地合成数据。
+
 博客的文章日期、活动日期和年度分组统一按北京时间（`Asia/Shanghai`，UTC+8）展示。活动时间戳保留来源的原始时刻。
 
 本地可设置 `ACTIVITY_FEED_URL` 和 `ACTIVITY_FEED_TOKEN` 后运行 `bun run build`。使用合成数据预览时，可以用 `ACTIVITY_FIXTURE_PATH=tests/e2e/activities.fixture.json bun run build`。旧的 Health Auto Export 转换工具把 JSON 输出到标准输出，例如 `HAE_INPUT_DIR=/path/to/exports bun scripts/sync-activities.ts > /tmp/activities.json`。

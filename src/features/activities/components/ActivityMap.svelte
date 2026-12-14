@@ -1355,6 +1355,33 @@ function sheetIsAtTop() {
 	return (activityPanel.querySelector(".activity-card")?.scrollTop ?? 0) <= 1;
 }
 
+function scrollYearsWithWheel(scroller: HTMLDivElement) {
+	const scroll = (event: WheelEvent) => {
+		if (
+			event.ctrlKey ||
+			event.shiftKey ||
+			Math.abs(event.deltaX) >= Math.abs(event.deltaY)
+		)
+			return;
+
+		const unit =
+			event.deltaMode === WheelEvent.DOM_DELTA_LINE
+				? 16
+				: event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+					? scroller.clientWidth
+					: 1;
+		const next = Math.min(
+			scroller.scrollWidth - scroller.clientWidth,
+			Math.max(0, scroller.scrollLeft + event.deltaY * unit),
+		);
+		if (next === scroller.scrollLeft) return;
+		event.preventDefault();
+		scroller.scrollLeft = next;
+	};
+	scroller.addEventListener("wheel", scroll, { passive: false });
+	return { destroy: () => scroller.removeEventListener("wheel", scroll) };
+}
+
 function onSheetTouchStart(event: TouchEvent) {
 	sheetTouch = null;
 	if (
@@ -1362,7 +1389,8 @@ function onSheetTouchStart(event: TouchEvent) {
 		mobileSheetTab !== "activities" ||
 		mobileSheetMode === "focused" ||
 		event.touches.length !== 1 ||
-		(event.target instanceof Element && event.target.closest(".sheet-grabber"))
+		(event.target instanceof Element &&
+			event.target.closest(".sheet-grabber, .year-scroll"))
 	)
 		return;
 	const { clientX: x, clientY: y } = event.touches[0];
@@ -1412,7 +1440,12 @@ function onSheetTouchEnd(event: TouchEvent) {
 }
 
 function onSheetWheel(event: WheelEvent) {
-	if (window.innerWidth > 800 || mobileSheetTab !== "activities") return;
+	if (
+		window.innerWidth > 800 ||
+		mobileSheetTab !== "activities" ||
+		(event.target instanceof Element && event.target.closest(".year-scroll"))
+	)
+		return;
 	if (mobileSheetMode === "short" && event.deltaY > 0) {
 		event.preventDefault();
 		mobileSheetMode = "expanded";
@@ -1514,7 +1547,7 @@ function finishSheetDrag(mode: SheetMode | null) {
 			<div class="heatmap-section">
 				<div class="heatmap-heading">
 					<h2>活动热力图</h2>
-					{#if years.length > 0}<div class="year-selector" role="group" aria-label="筛选年份"><button class:active={selectedYear === "all"} aria-pressed={selectedYear === "all"} onclick={() => selectYear("all")}>全部</button><div class="year-scroll">{#each years as year}<button class:active={selectedYear === String(year)} aria-pressed={selectedYear === String(year)} onclick={() => selectYear(String(year))}>{year}</button>{/each}</div></div>{/if}
+					{#if years.length > 0}<div class="year-selector" role="group" aria-label="筛选年份"><button class:active={selectedYear === "all"} aria-pressed={selectedYear === "all"} onclick={() => selectYear("all")}>全部</button><div class="year-scroll" use:scrollYearsWithWheel>{#each years as year}<button class:active={selectedYear === String(year)} aria-pressed={selectedYear === String(year)} onclick={() => selectYear(String(year))}>{year}</button>{/each}</div></div>{/if}
 				</div>
 				{#if heatmap}
 					<div class="heatmap-scroll" aria-label={`${heatmapYear}年活动热力图`}>
@@ -1598,7 +1631,7 @@ function finishSheetDrag(mode: SheetMode | null) {
 	.heatmap-heading h2 { margin: 0; white-space: nowrap; }
 	.year-selector { display: flex; align-items: center; gap: .2rem; max-width: 72%; min-width: 0; }
 	.year-selector button { flex: none; padding: .32rem .55rem; border: 1px solid var(--activity-border); font-size: .78rem; }
-	.year-scroll { display: flex; gap: .2rem; min-width: 0; padding-inline-end: var(--activity-card-inline-padding); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+	.year-scroll { display: flex; gap: .2rem; min-width: 0; padding-inline-end: var(--activity-card-inline-padding); overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; touch-action: pan-x; scrollbar-width: none; }
 	.year-scroll::-webkit-scrollbar { height: 0; }
 	h2 { margin: 0 0 .4rem; color: var(--activity-faint); font-size: .78rem; font-weight: 700; }
 	.heatmap-scroll { width: 100%; overflow-y: hidden; overflow-x: hidden; scrollbar-width: none; }

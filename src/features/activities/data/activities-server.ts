@@ -11,6 +11,7 @@ import {
 	parseActivityFeed,
 } from "./activities";
 import { fetchActivityFeed } from "./activity-feed";
+import { addActivityPlaces, specificRoutePlace } from "./activity-places";
 
 let activitiesSnapshot: Promise<Activity[]> | undefined;
 
@@ -30,7 +31,12 @@ async function loadActivities(): Promise<Activity[]> {
 			ACTIVITY_FEED_URL,
 			ACTIVITY_FEED_TOKEN,
 		);
-		return feed.activities;
+		return addActivityPlaces(feed.activities).catch(() => {
+			console.warn(
+				"Activity place lookup unavailable; using relay labels for this build.",
+			);
+			return feed.activities;
+		});
 	}
 	if (ACTIVITY_FIXTURE_PATH) {
 		const fixture = await readFile(ACTIVITY_FIXTURE_PATH, "utf8");
@@ -48,17 +54,16 @@ export function activityNames(
 	activities: Activity[],
 	items = activities,
 ): Record<string, string> {
-	const namedRoutes = activities.flatMap((activity) =>
-		isTrackKind(activity.kind) &&
-		activity.route.length >= 2 &&
-		activity.place?.trim()
-			? [{ route: activity.route, place: activity.place.trim() }]
-			: [],
-	);
+	const namedRoutes = activities.flatMap((activity) => {
+		const place = specificRoutePlace(activity);
+		return place && isTrackKind(activity.kind) && activity.route.length >= 2
+			? [{ route: activity.route, place }]
+			: [];
+	});
 	return Object.fromEntries(
 		items.map((activity) => {
 			const place =
-				activity.place?.trim() ||
+				specificRoutePlace(activity) ??
 				matchKnownRoutePlace(activity.route, namedRoutes);
 			const name =
 				place ??
