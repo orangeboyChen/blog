@@ -44,5 +44,7 @@ jobs:
         run: bun install --frozen-lockfile
       - name: Install Chromium for Mermaid rendering
         run: bunx playwright install --with-deps chromium
+      - name: Test activity feed sync with synthetic data
+        run: bun test scripts/sync-activity-feed.test.ts
       - name: Run Astro Build
         run: bun run build

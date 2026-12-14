@@ -45,8 +45,6 @@ export type ActivityFeed = {
 	activities: Activity[];
 };
 
-const MIN_ACTIVITY_DISTANCE_KM = 2;
-
 function isActivity(value: unknown): value is Activity {
 	if (!value || typeof value !== "object") return false;
 	const item = value as Partial<Activity>;
@@ -70,9 +68,10 @@ function isActivity(value: unknown): value is Activity {
 		Number.isFinite(Date.parse(item.date)) &&
 		typeof item.distanceKm === "number" &&
 		Number.isFinite(item.distanceKm) &&
-		item.distanceKm >=
-			(isTrackKind(item.kind as ActivityKind) ? MIN_ACTIVITY_DISTANCE_KM : 0) &&
+		item.distanceKm >= 0 &&
 		typeof item.durationMinutes === "number" &&
+		Number.isFinite(item.durationMinutes) &&
+		item.durationMinutes >= 0 &&
 		(item.temperatureCelsius === undefined ||
 			Number.isFinite(item.temperatureCelsius)) &&
 		(item.humidityPercent === undefined ||

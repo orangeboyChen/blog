@@ -14,6 +14,7 @@ permissions:
 
 jobs:
   build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -26,6 +27,11 @@ jobs:
         run: bun install --frozen-lockfile
       - name: Install Chromium for Mermaid rendering
         run: bunx playwright install --with-deps chromium
+      - name: Sync activity feed
+        env:
+          ACTIVITY_FEED_URL: ${{ secrets.ACTIVITY_FEED_URL }}
+          ACTIVITY_FEED_TOKEN: ${{ secrets.ACTIVITY_FEED_TOKEN }}
+        run: bun run sync:activity-feed
       - name: Build site
         run: bun run build
       - name: Upload Pages artifact
