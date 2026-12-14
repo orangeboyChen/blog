@@ -169,6 +169,69 @@ for (const width of [390, 1440]) {
 		));
 }
 
+test("A desktop mouse wheel reaches older activity years", () =>
+	withPage(
+		1440,
+		async (page) => {
+			await open(page, "/activities/");
+			await mapPainted(page);
+			const years = page.locator(".year-scroll");
+			await years.hover();
+			await page.mouse.wheel(0, 1600);
+			await page.waitForFunction(
+				() => (document.querySelector(".year-scroll")?.scrollLeft ?? 0) > 0,
+			);
+			const oldest = years.getByRole("button", { name: "2016", exact: true });
+			await oldest.click();
+			assert.equal(await oldest.getAttribute("aria-pressed"), "true");
+		},
+		{ reduced: true },
+	));
+
+test("A horizontal touch gesture scrolls the years without expanding the mobile sheet", () =>
+	withPage(
+		390,
+		async (page) => {
+			await open(page, "/activities/");
+			await mapPainted(page);
+			await showMobileList(page);
+			const years = page.locator(".year-scroll");
+			await years.scrollIntoViewIfNeeded();
+			const bounds = await years.boundingBox();
+			assert(bounds);
+			const client = await page.context().newCDPSession(page);
+			const startX = bounds.x + bounds.width - 12;
+			const y = bounds.y + bounds.height / 2;
+			const touch = (x: number) => ({ x, y });
+			try {
+				await client.send("Input.dispatchTouchEvent", {
+					type: "touchStart",
+					touchPoints: [touch(startX)],
+				});
+				for (let step = 1; step <= 5; step++) {
+					await client.send("Input.dispatchTouchEvent", {
+						type: "touchMove",
+						touchPoints: [touch(startX - (step * (bounds.width - 24)) / 5)],
+					});
+				}
+				await client.send("Input.dispatchTouchEvent", {
+					type: "touchEnd",
+					touchPoints: [],
+				});
+				await page.waitForFunction(
+					() => (document.querySelector(".year-scroll")?.scrollLeft ?? 0) > 0,
+				);
+				assert.equal(
+					await page.locator(".activity-panel.sheet-expanded").count(),
+					0,
+				);
+			} finally {
+				await client.detach();
+			}
+		},
+		{ reduced: true },
+	));
+
 test("Heatmap years can scroll to the card’s right inset", () =>
 	withPage(
 		390,

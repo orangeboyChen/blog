@@ -21,6 +21,7 @@ export type RouteActivity = {
 	kind: string;
 	route: RoutePoint[];
 	city?: { name: string };
+	place?: string | null;
 };
 
 const TILE_ZOOM = 14;
@@ -394,42 +395,64 @@ export function bestPlace(
 	return null;
 }
 
+export function specificRoutePlace(
+	activity: Pick<RouteActivity, "city" | "place">,
+): string | null {
+	const place = activity.place?.trim();
+	return place && place !== activity.city?.name.trim() ? place : null;
+}
+
 export async function addActivityPlaces<T extends RouteActivity>(
 	activities: T[],
 	fetcher: typeof fetch = fetch,
 ): Promise<T[]> {
-	const tileKeys = tilesForActivities(activities);
+	const unnamed = activities.filter(
+		(activity) => !specificRoutePlace(activity),
+	);
+	const tileKeys = tilesForActivities(unnamed);
 	if (tileKeys.length === 0) return activities;
-	const response = await fetcher("https://tiles.openfreemap.org/planet");
+
+	const response = await fetcher("https://tiles.openfreemap.org/planet", {
+		signal: AbortSignal.timeout(5_000),
+	});
 	if (!response.ok)
 		throw new Error(`Map tile metadata returned HTTP ${response.status}`);
 	const tileJson = await response.json();
 	const tileTemplate = tileJson.tiles?.[0];
 	if (typeof tileTemplate !== "string") throw new Error("Missing map tile URL");
+
+	const budget = AbortSignal.timeout(45_000);
 	const places = new Map<string, Place>();
 	let next = 0;
 	await Promise.all(
 		Array.from({ length: Math.min(6, tileKeys.length) }, async () => {
-			while (next < tileKeys.length) {
+			while (next < tileKeys.length && !budget.aborted) {
 				const key = tileKeys[next++];
 				const [x, y] = key.split("/").map(Number);
 				const tileUrl = tileTemplate
 					.replace("{z}", String(TILE_ZOOM))
 					.replace("{x}", String(x))
 					.replace("{y}", String(y));
-				const tileResponse = await fetcher(tileUrl);
-				if (!tileResponse.ok) continue;
-				const bytes = new Uint8Array(await tileResponse.arrayBuffer());
-				for (const place of placesInTile(bytes, x, y)) {
-					const id = `${place.name}:${place.kind}:${JSON.stringify(place.geometry.coordinates)}`;
-					places.set(id, place);
+				try {
+					const tileResponse = await fetcher(tileUrl, {
+						signal: AbortSignal.any([budget, AbortSignal.timeout(5_000)]),
+					});
+					if (!tileResponse.ok) continue;
+					const bytes = new Uint8Array(await tileResponse.arrayBuffer());
+					for (const place of placesInTile(bytes, x, y)) {
+						const id = `${place.name}:${place.kind}:${JSON.stringify(place.geometry.coordinates)}`;
+						places.set(id, place);
+					}
+				} catch {
+					// A missing tile can still leave enough nearby points of interest.
 				}
 			}
 		}),
 	);
 	const candidates = [...places.values()];
-	return activities.map((activity) => ({
-		...activity,
-		place: bestPlace(activity, candidates) ?? activity.city?.name ?? null,
-	}));
+	return activities.map((activity) => {
+		if (specificRoutePlace(activity)) return activity;
+		const place = bestPlace(activity, candidates);
+		return place ? { ...activity, place } : activity;
+	});
 }

@@ -7,8 +7,8 @@ import type {
 	ActivityCity,
 	ActivityKind,
 } from "../src/features/activities/data/activities.ts";
+import { addActivityPlaces } from "../src/features/activities/data/activity-places.ts";
 import { SITE_TIME_ZONE } from "../src/utils/date-utils";
-import { addActivityPlaces } from "./activity-places.ts";
 
 type Quantity = { qty: number; units: string };
 type Workout = {
