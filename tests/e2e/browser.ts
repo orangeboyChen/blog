@@ -33,7 +33,7 @@ export function browserSuite(engine: BrowserType = chromium) {
 				const file = Bun.file(
 					`dist${pathname.endsWith("/") ? `${pathname}index.html` : pathname}`,
 				);
-				if (pathname === "/data/activities.json" || !(await file.exists())) {
+				if (!(await file.exists())) {
 					return new Response(null, { status: 404 });
 				}
 				return new Response(file);

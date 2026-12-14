@@ -10,15 +10,38 @@ import {
 	isTrackKind,
 	parseActivityFeed,
 } from "./activities";
+import { fetchActivityFeed } from "./activity-feed";
 
-export async function readActivities(): Promise<Activity[]> {
-	try {
-		const feed = await readFile("public/data/activities.json", "utf8");
-		return parseActivityFeed(JSON.parse(feed)).activities;
-	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
-		throw error;
+let activitiesSnapshot: Promise<Activity[]> | undefined;
+
+async function loadActivities(): Promise<Activity[]> {
+	const {
+		ACTIVITY_FEED_URL,
+		ACTIVITY_FEED_TOKEN,
+		ACTIVITY_FEED_REQUIRED,
+		ACTIVITY_FIXTURE_PATH,
+	} = process.env;
+	if (
+		ACTIVITY_FEED_REQUIRED === "true" ||
+		ACTIVITY_FEED_URL ||
+		ACTIVITY_FEED_TOKEN
+	) {
+		const feed = await fetchActivityFeed(
+			ACTIVITY_FEED_URL,
+			ACTIVITY_FEED_TOKEN,
+		);
+		return feed.activities;
 	}
+	if (ACTIVITY_FIXTURE_PATH) {
+		const fixture = await readFile(ACTIVITY_FIXTURE_PATH, "utf8");
+		return parseActivityFeed(JSON.parse(fixture)).activities;
+	}
+	return [];
+}
+
+export function readActivities(): Promise<Activity[]> {
+	activitiesSnapshot ??= loadActivities();
+	return activitiesSnapshot;
 }
 
 export function activityNames(

@@ -1,6 +1,6 @@
 ---
 title: 测光：感受光之美
-published: 2020-06-28 14:37:04
+published: 2020-06-28 14:37:04 +08:00
 tags: []
 id: metering-the-beauty-of-light
 category: 摄影

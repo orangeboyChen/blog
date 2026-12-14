@@ -13,7 +13,6 @@
     "test:e2e": "bun scripts/test-e2e.ts",
     "new-post": "bun scripts/new-post.ts",
     "sync:activities": "bun scripts/sync-activities.ts",
-    "sync:activity-feed": "bun scripts/sync-activity-feed.ts",
     "format": "biome format --write ./src",
     "lint": "biome check --write ./src"
   },

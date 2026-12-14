@@ -5,7 +5,7 @@ on:
     branches: [main]
   workflow_dispatch:
   schedule:
-    - cron: "17 16 * * *" # 00:17 Asia/Shanghai, after Bing's daily image refresh
+    - cron: "0 16 * * *" # 00:00 Asia/Shanghai (UTC+8)
 
 permissions:
   contents: read
@@ -27,12 +27,11 @@ jobs:
         run: bun install --frozen-lockfile
       - name: Install Chromium for Mermaid rendering
         run: bunx playwright install --with-deps chromium
-      - name: Sync activity feed
+      - name: Build site
         env:
+          ACTIVITY_FEED_REQUIRED: 'true'
           ACTIVITY_FEED_URL: ${{ secrets.ACTIVITY_FEED_URL }}
           ACTIVITY_FEED_TOKEN: ${{ secrets.ACTIVITY_FEED_TOKEN }}
-        run: bun run sync:activity-feed
-      - name: Build site
         run: bun run build
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3

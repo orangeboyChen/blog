@@ -1,6 +1,6 @@
 ---
 title: 从零开始入门的摄影小白
-published: 2020-06-24 02:24:21
+published: 2020-06-24 02:24:21 +08:00
 tags: []
 id: photography-beginners-guide
 category: 摄影

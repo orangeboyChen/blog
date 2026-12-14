@@ -1,6 +1,6 @@
 ---
 title: Go初探 (5) – 结构体与接口
-published: 2020-11-13 14:43:55
+published: 2020-11-13 14:43:55 +08:00
 tags: [Go]
 id: go-intro-5-structs-and-interfaces
 category: 开发

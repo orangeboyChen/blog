@@ -1,6 +1,6 @@
 ---
 title: 摄影中的曝光三要素
-published: 2020-06-24 12:31:04
+published: 2020-06-24 12:31:04 +08:00
 tags: []
 id: exposure-triangle-in-photography
 category: 摄影

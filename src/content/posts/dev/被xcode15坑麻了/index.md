@@ -1,6 +1,6 @@
 ---
 title: 被Xcode15坑麻了
-published: 2023-09-28 01:38:51
+published: 2023-09-28 01:38:51 +08:00
 tags: [iOS]
 id: xcode15-pitfalls
 image: ./img/WX20230928-014116@2x.png

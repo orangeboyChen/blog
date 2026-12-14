@@ -4,12 +4,12 @@ import { h } from "hastscript";
 /**
  * Creates an Email Card component.
  *
- * @param {Object} properties - The properties of the component.
- * @param {string} properties.address - Email address.
- * @param {string} [properties.name] - Display name.
- * @param {string} [properties.avatar] - Avatar image URL.
- * @param {import('mdast').RootContent[]} children - The children elements of the component.
- * @returns {import('mdast').Parent} The created Email Card component.
+ * @param properties - The properties of the component.
+ * @param properties.address - Email address.
+ * @param [properties.name] - Display name.
+ * @param [properties.avatar] - Avatar image URL.
+ * @param children - The children elements of the component.
+ * @returns The created Email Card component.
  */
 export function EmailCardComponent(
 	properties: { address?: string; name?: string; avatar?: string },

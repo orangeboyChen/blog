@@ -1,6 +1,5 @@
-import { mkdir, rename, rm, writeFile } from "node:fs/promises";
-import path from "node:path";
-import { parseActivityFeed } from "../src/features/activities/data/activities.ts";
+import { setTimeout as delay } from "node:timers/promises";
+import { parseActivityFeed } from "./activities";
 
 async function validateFeed(response: Response) {
 	const data: unknown = await response.json().catch(() => null);
@@ -65,32 +64,6 @@ export async function fetchActivityFeed(
 					: "Could not reach the activity relay.",
 			);
 		}
-		await Bun.sleep(attempt * 1_000);
+		await delay(attempt * 1_000);
 	}
-}
-
-async function main() {
-	const feed = await fetchActivityFeed(
-		process.env.ACTIVITY_FEED_URL,
-		process.env.ACTIVITY_FEED_TOKEN,
-	);
-	const output = path.resolve("public/data/activities.json");
-	const temporary = `${output}.${crypto.randomUUID()}.tmp`;
-	await mkdir(path.dirname(output), { recursive: true });
-	try {
-		await writeFile(temporary, `${JSON.stringify(feed)}\n`);
-		await rename(temporary, output);
-	} finally {
-		await rm(temporary, { force: true });
-	}
-	console.log(
-		`Prepared ${feed.activities.length} activities for the site build.`,
-	);
-}
-
-if (import.meta.main) {
-	main().catch((error: Error) => {
-		console.error(error.message);
-		process.exitCode = 1;
-	});
 }

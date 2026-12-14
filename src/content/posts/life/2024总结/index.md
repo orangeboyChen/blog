@@ -1,6 +1,6 @@
 ---
 title: 2024年度总结
-published: 2024-12-31 03:02:09
+published: 2024-12-31 03:02:09 +08:00
 tags: [年度总结]
 id: 2024-year-in-review
 category: 生活

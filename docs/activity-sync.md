@@ -11,13 +11,15 @@ Health Auto Export 将 Workouts JSON v2 发给 homelab 的 Health Activity Relay
 | `ACTIVITY_FEED_URL` | Relay 的完整 HTTPS 读取地址，路径以 `/activities.json` 结尾。 |
 | `ACTIVITY_FEED_TOKEN` | Relay Secret 中的 `READ_TOKEN`。 |
 
-`main` 有新提交、手动运行 **Deploy to GitHub Pages**，或每天北京时间 00:17 定时运行时，部署会在 Astro 构建前同步 feed。同步会重试临时网络错误。认证失败、响应格式不正确或重试耗尽时，本次部署停止，线上保留上一次成功发布的版本。PR 的同步测试和浏览器测试使用合成数据。
+`main` 有新提交、手动运行 **Deploy to GitHub Pages**，或每天北京时间 00:00（UTC 16:00）定时运行时，Astro 会在静态构建中用 Secrets 直接读取 relay feed。同步会重试临时网络错误。认证失败、响应格式不正确或重试耗尽时，本次构建停止，线上保留上一次成功发布的版本。PR 的同步测试和浏览器测试使用合成数据。
 
-## 路线数据
+## 路线数据与时区
 
-同步生成的 `public/data/activities.json` 由 Git 忽略。GitHub Pages 会公开发布这份标准化的活动 JSON，其中包含用于地图显示的 GPS 路线。原始 Health Auto Export JSON 和 TCX 文件保存在 relay 的存储里。
+Astro 在构建进程内复用同一份 feed，生成活动列表和本站的单条路线文件。Pages 会发布这些静态产物。原始 Health Auto Export JSON 和 TCX 文件保存在 relay 的存储里。
 
-本地可以用 `ACTIVITY_FEED_URL` 和 `ACTIVITY_FEED_TOKEN` 运行 `bun run sync:activity-feed`。也可以将 `HAE_INPUT_DIR` 指向 Health Auto Export JSON 文件夹，运行 `bun run sync:activities` 从本地导出生成预览。
+博客的文章日期、活动日期和年度分组统一按北京时间（`Asia/Shanghai`，UTC+8）展示。活动时间戳保留来源的原始时刻。
+
+本地可设置 `ACTIVITY_FEED_URL` 和 `ACTIVITY_FEED_TOKEN` 后运行 `bun run build`。使用合成数据预览时，可以用 `ACTIVITY_FIXTURE_PATH=tests/e2e/activities.fixture.json bun run build`。旧的 Health Auto Export 转换工具把 JSON 输出到标准输出，例如 `HAE_INPUT_DIR=/path/to/exports bun scripts/sync-activities.ts > /tmp/activities.json`。
 
 地图会按当前类别和年份显示所有路线，并汇总每座城市的活动次数。城市位置由导出记录中的可选 `city` 字段提供；本地 JSON 导入也会用 [activity-cities.json](../scripts/activity-cities.json) 中的经纬度范围匹配有 GPS 路线的活动。范围是近似值，可以按实际活动地点调整或补充。没有路线且没有城市字段的活动仍会计入活动统计，但不会显示城市标记。
 

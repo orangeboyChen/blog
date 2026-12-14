@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fetchActivityFeed } from "./sync-activity-feed.ts";
+import { fetchActivityFeed } from "../src/features/activities/data/activity-feed.ts";
 
 const url = "https://relay.example.test/activities.json";
 const token = "example-read-token";

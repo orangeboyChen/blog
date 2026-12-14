@@ -2,14 +2,15 @@
 
 import type { RootContent } from "hast";
 import { h } from "hastscript";
+import { SITE_TIME_ZONE } from "../utils/date-utils";
 
 /**
  * Creates a GitHub Card component.
  *
- * @param {Object} properties - The properties of the component.
- * @param {string} properties.repo - The GitHub repository in the format "owner/repo".
- * @param {import('mdast').RootContent[]} children - The children elements of the component.
- * @returns {import('mdast').Parent} The created GitHub Card component.
+ * @param properties - The properties of the component.
+ * @param properties.repo - The GitHub repository in the format "owner/repo".
+ * @param children - The children elements of the component.
+ * @returns The created GitHub Card component.
  */
 export function GithubCardComponent(
 	properties: { repo?: string },
@@ -102,11 +103,11 @@ export function GithubCardComponent(
 /**
  * Creates a GitHub Pull Request card component.
  *
- * @param {Object} properties - The properties of the component.
- * @param {string} properties.repo - The GitHub repository in the format "owner/repo".
- * @param {string|number} properties.number - The pull request number.
- * @param {import('mdast').RootContent[]} children - The children elements of the component.
- * @returns {import('mdast').Parent} The created GitHub PR card component.
+ * @param properties - The properties of the component.
+ * @param properties.repo - The GitHub repository in the format "owner/repo".
+ * @param properties.number - The pull request number.
+ * @param children - The children elements of the component.
+ * @returns The created GitHub PR card component.
  */
 export function GithubPrCardComponent(
 	properties: { repo?: string; number?: string | number },
@@ -178,7 +179,7 @@ export function GithubPrCardComponent(
           document.getElementById('${cardUuid}-title').innerText = data.title || "Pull request";
           document.getElementById('${cardUuid}-author').innerText = data.user?.login ? ("@" + data.user.login) : "author";
           const updated = data.updated_at ? new Date(data.updated_at) : null;
-          document.getElementById('${cardUuid}-updated').innerText = updated ? updated.toLocaleDateString() : "updated";
+          document.getElementById('${cardUuid}-updated').innerText = updated ? updated.toLocaleDateString(undefined, { timeZone: "${SITE_TIME_ZONE}" }) : "updated";
           document.getElementById('${cardUuid}-state').innerText = stateLabel;
           const cardEl = document.getElementById('${cardUuid}-card');
           if (cardEl) cardEl.setAttribute("data-state", state);

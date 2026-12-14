@@ -2,6 +2,7 @@
 
 import { profileConfig } from "@/config";
 import type { BingWallpaper } from "@/utils/bing-wallpaper";
+import { formatDateToYYYYMMDD } from "@/utils/date-utils";
 import { url } from "@/utils/url-utils";
 
 interface Props {
@@ -10,7 +11,7 @@ interface Props {
 }
 
 const { onImage = false, imageCredit } = Astro.props;
-const currentYear = new Date().getFullYear();
+const currentYear = formatDateToYYYYMMDD(new Date()).slice(0, 4);
 ---
 
 <footer class:list={["site-footer", { "on-image": onImage }]}>

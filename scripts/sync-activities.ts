@@ -1,5 +1,5 @@
 import { createSign } from "node:crypto";
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type {
@@ -7,6 +7,7 @@ import type {
 	ActivityCity,
 	ActivityKind,
 } from "../src/features/activities/data/activities.ts";
+import { SITE_TIME_ZONE } from "../src/utils/date-utils";
 import { addActivityPlaces } from "./activity-places.ts";
 
 type Quantity = { qty: number; units: string };
@@ -83,7 +84,6 @@ const OTHER_NAMES = new Map<string, ActivityKind>([
 const DISTANCE_UNITS = { m: 0.001, km: 1, mi: 1.609344 };
 const MIN_ACTIVITY_DISTANCE_KM = 2;
 const ELEVATION_UNITS = { m: 1, ft: 0.3048 };
-const outputPath = path.resolve("public/data/activities.json");
 const cityRegionsPath = fileURLToPath(
 	new URL("./activity-cities.json", import.meta.url),
 );
@@ -330,7 +330,7 @@ export function parseWorkouts(
 				year: "numeric",
 				month: "long",
 				day: "numeric",
-				timeZone: "Asia/Shanghai",
+				timeZone: SITE_TIME_ZONE,
 			}).format(new Date(date))}`;
 			const next: Activity = {
 				id: workout.id,
@@ -479,12 +479,10 @@ async function main() {
 	) as CityRegion[];
 	const workouts = parseWorkouts(documents, cityRegions);
 	const activities = await addActivityPlaces(workouts);
-	await mkdir(path.dirname(outputPath), { recursive: true });
-	await writeFile(
-		outputPath,
+	process.stdout.write(
 		`${JSON.stringify({ updatedAt: new Date().toISOString(), activities })}\n`,
 	);
-	console.log(
+	console.error(
 		`Prepared ${activities.length} activities from ${documents.length} Health Auto Export files.`,
 	);
 }
