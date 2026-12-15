@@ -1,11 +1,11 @@
 <script lang="ts">
 import NavbarIcon from "@/components/navigation/NavbarIcon.svelte";
-import appleHealthIcon from "../assets/apple-health.jpg?url";
 import { type Activity, activitySourceLabel } from "../data/activities";
 import {
 	formatActivityMotion,
 	formatHikingAscent,
 } from "../data/activity-format";
+import { activitySourceIcons } from "../data/activity-source-icons";
 import ActivityWeather from "./ActivityWeather.svelte";
 
 export let activity: Activity;
@@ -16,6 +16,7 @@ export let onBack: () => void;
 
 $: ascent = formatHikingAscent(activity);
 $: sourceLabel = activitySourceLabel(activity);
+$: sourceIcon = activity.source && activitySourceIcons[activity.source];
 </script>
 
 <section class="mobile-activity-detail" aria-label="活动详情">
@@ -34,7 +35,7 @@ $: sourceLabel = activitySourceLabel(activity);
 		<ActivityWeather {activity} />
 		{#if sourceLabel}
 			<span class="detail-source">
-				{#if activity.source === "health"}<img src={appleHealthIcon} width="14" height="14" alt="" />{/if}
+				{#if sourceIcon}<img src={sourceIcon} width="14" height="14" alt="" />{/if}
 				<span>{sourceLabel}</span>
 			</span>
 		{/if}

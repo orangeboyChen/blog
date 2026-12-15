@@ -65,7 +65,7 @@ test("shows Apple Health or a Zepp device when supplied by the relay", async () 
 		undefined,
 		undefined,
 		undefined,
-		"Amazfit运动手表2",
+		"Amazfit 运动手表 2",
 		undefined,
 	]);
 	assert.deepEqual(result.activities.slice(3, 5).map(activityDisplayLabel), [
