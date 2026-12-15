@@ -11,6 +11,7 @@ import SiteMenu from "@/components/navigation/SiteMenu.svelte";
 import { siteConfig } from "@/config";
 import { pendingMapRendering } from "@/utils/navigation-animation";
 import { url } from "@/utils/url-utils";
+import appleHealthIcon from "../assets/apple-health.jpg?url";
 import {
 	type Activity,
 	type ActivityKind,
@@ -937,13 +938,7 @@ function showSelectionPopup(activity: Activity) {
 	const title = document.createElement("strong");
 	title.textContent = names[activity.id] ?? activity.title;
 	const details = document.createElement("span");
-	details.textContent = [
-		`${activity.distanceKm.toFixed(1)} km`,
-		`${activity.durationMinutes} 分钟`,
-		activitySourceLabel(activity),
-	]
-		.filter(Boolean)
-		.join(" · ");
+	details.textContent = `${activity.distanceKm.toFixed(1)} km · ${activity.durationMinutes} 分钟`;
 	content.append(title, details);
 	if (
 		activity.temperatureCelsius !== undefined ||
@@ -965,6 +960,21 @@ function showSelectionPopup(activity: Activity) {
 			weather.append(aqi);
 		}
 		content.append(weather);
+	}
+	const sourceLabel = activitySourceLabel(activity);
+	if (sourceLabel) {
+		const source = document.createElement("span");
+		source.className = "popup-activity-source";
+		if (activity.source === "health") {
+			const icon = document.createElement("img");
+			icon.src = appleHealthIcon;
+			icon.alt = "";
+			icon.width = 14;
+			icon.height = 14;
+			source.append(icon);
+		}
+		source.append(document.createTextNode(sourceLabel));
+		content.append(source);
 	}
 	const point = overview
 		? routeCenter(activity.route)
@@ -1819,6 +1829,8 @@ function finishSheetDrag(mode: SheetMode | null) {
 	:global(.dark .activity-popup.maplibregl-popup-anchor-right .maplibregl-popup-tip) { border-left-color: var(--activity-surface-solid); }
 	:global(.selected-route-popup) { display: grid; gap: .2rem; font-size: .8rem; }
 	:global(.selected-route-popup span) { color: var(--activity-muted); font-size: .72rem; }
+	:global(.selected-route-popup .popup-activity-source) { justify-self: end; display: inline-flex; align-items: center; gap: .25rem; margin-top: .2rem; text-align: right; }
+	:global(.popup-activity-source img) { flex: none; border-radius: .2rem; }
 	:global(.selected-route-popup .popup-weather) { display: flex; align-items: center; gap: .7rem; }
 	:global(.selected-route-popup .popup-weather-piece) { display: inline-flex; align-items: center; gap: .18rem; white-space: nowrap; }
 	:global(.selected-route-popup .popup-weather-piece svg) { flex: none; color: var(--activity-faint); }

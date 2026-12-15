@@ -1,5 +1,6 @@
 <script lang="ts">
 import Icon from "@iconify/svelte";
+import appleHealthIcon from "../assets/apple-health.jpg?url";
 import { type Activity, activitySourceLabel } from "../data/activities";
 import { formatActivityMotion } from "../data/activity-format";
 
@@ -19,7 +20,7 @@ $: hasWeather =
 <section class="mobile-activity-detail" aria-label="活动详情">
 	<div class="detail-content">
 	<div class="detail-heading">
-		<span>{dateLabel}{#if sourceLabel} · {sourceLabel}{/if}</span>
+		<span>{dateLabel}</span>
 		<svelte:element this={standalone ? "h1" : "h2"}>{title}</svelte:element>
 	</div>
 	<div class="detail-stats">
@@ -35,7 +36,15 @@ $: hasWeather =
 		</div>
 	{/if}
 	</div>
-	<button class="activity-card-action" onclick={onBack}><Icon icon="material-symbols:arrow-back-rounded" width="18" height="18" />返回活动</button>
+	<div class="detail-footer">
+		<button class="activity-card-action" onclick={onBack}><Icon icon="material-symbols:arrow-back-rounded" width="18" height="18" />返回活动</button>
+		{#if sourceLabel}
+			<span class="detail-source">
+				{#if activity.source === "health"}<img src={appleHealthIcon} width="14" height="14" alt="" />{/if}
+				<span>{sourceLabel}</span>
+			</span>
+		{/if}
+	</div>
 </section>
 
 <style lang="scss">
@@ -45,6 +54,9 @@ $: hasWeather =
 	.detail-content::-webkit-scrollbar-thumb { border-radius: 1rem; background: var(--activity-scrollbar); }
 	.detail-heading { display: grid; flex: none; gap: .16rem; }
 	.detail-heading > span { color: var(--activity-faint); font-size: .7rem; }
+	.detail-footer { display: flex; flex: none; align-items: center; justify-content: space-between; gap: .55rem; }
+	.detail-source { display: inline-flex; align-items: center; max-width: 55%; gap: .25rem; color: var(--activity-faint); font-size: .7rem; text-align: right; overflow-wrap: anywhere; }
+	.detail-source img { flex: none; border-radius: .2rem; }
 	h1, h2 { margin: 0; overflow: hidden; color: var(--activity-text); font-size: 1rem; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
 	.detail-stats { display: grid; flex: none; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; padding: .55rem .65rem; border-radius: .7rem; background: var(--activity-soft); }
 	.detail-stats div { display: grid; gap: .1rem; }
