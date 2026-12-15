@@ -197,56 +197,62 @@ test("A desktop mouse wheel reaches older activity years", () =>
 					.querySelector(".year-scroll-progress.os-scrollbar-horizontal")
 					?.classList.contains("os-scrollbar-auto-hide-hidden"),
 			);
-			const oldest = years.getByRole("button", { name: "2016", exact: true });
+			const oldest = years.getByRole("button", { name: "2012", exact: true });
 			await oldest.click();
 			assert.equal(await oldest.getAttribute("aria-pressed"), "true");
 		},
 		{ reduced: true },
 	));
 
-test("A horizontal touch gesture scrolls the years without expanding the mobile sheet", () =>
-	withPage(
-		390,
-		async (page) => {
-			await open(page, "/activities/");
-			await mapPainted(page);
-			await showMobileList(page);
-			const years = page.locator(".year-scroll");
-			await years.scrollIntoViewIfNeeded();
-			const bounds = await years.boundingBox();
-			assert(bounds);
-			const client = await page.context().newCDPSession(page);
-			const startX = bounds.x + bounds.width - 12;
-			const y = bounds.y + bounds.height / 2;
-			const touch = (x: number) => ({ x, y });
-			try {
-				await client.send("Input.dispatchTouchEvent", {
-					type: "touchStart",
-					touchPoints: [touch(startX)],
-				});
-				for (let step = 1; step <= 5; step++) {
+for (const [label, selector] of [
+	["years", ".year-scroll"],
+	["heatmap", ".heatmap-scroll"],
+]) {
+	test(`A horizontal touch gesture scrolls the ${label} without expanding the mobile sheet`, () =>
+		withPage(
+			390,
+			async (page) => {
+				await open(page, "/activities/");
+				await mapPainted(page);
+				await showMobileList(page);
+				const scroller = page.locator(selector);
+				await scroller.scrollIntoViewIfNeeded();
+				const bounds = await scroller.boundingBox();
+				assert(bounds);
+				const client = await page.context().newCDPSession(page);
+				const startX = bounds.x + bounds.width - 12;
+				const y = bounds.y + bounds.height / 2;
+				const touch = (x: number) => ({ x, y });
+				try {
 					await client.send("Input.dispatchTouchEvent", {
-						type: "touchMove",
-						touchPoints: [touch(startX - (step * (bounds.width - 24)) / 5)],
+						type: "touchStart",
+						touchPoints: [touch(startX)],
 					});
+					for (let step = 1; step <= 5; step++) {
+						await client.send("Input.dispatchTouchEvent", {
+							type: "touchMove",
+							touchPoints: [touch(startX - (step * (bounds.width - 24)) / 5)],
+						});
+					}
+					await client.send("Input.dispatchTouchEvent", {
+						type: "touchEnd",
+						touchPoints: [],
+					});
+					await page.waitForFunction(
+						(target) => (document.querySelector(target)?.scrollLeft ?? 0) > 0,
+						selector,
+					);
+					assert.equal(
+						await page.locator(".activity-panel.sheet-expanded").count(),
+						0,
+					);
+				} finally {
+					await client.detach();
 				}
-				await client.send("Input.dispatchTouchEvent", {
-					type: "touchEnd",
-					touchPoints: [],
-				});
-				await page.waitForFunction(
-					() => (document.querySelector(".year-scroll")?.scrollLeft ?? 0) > 0,
-				);
-				assert.equal(
-					await page.locator(".activity-panel.sheet-expanded").count(),
-					0,
-				);
-			} finally {
-				await client.detach();
-			}
-		},
-		{ reduced: true },
-	));
+			},
+			{ reduced: true },
+		));
+}
 
 test("Mobile horizontal scrollers reach their final item with an internal inset", () =>
 	withPage(
@@ -282,6 +288,41 @@ test("Mobile horizontal scrollers reach their final item with an internal inset"
 					`${selector}: ${JSON.stringify(geometry)}`,
 				);
 			}
+		},
+		{ reduced: true },
+	));
+
+test("A 54-week leap year keeps the final heatmap column within its padding", () =>
+	withPage(
+		390,
+		async (page) => {
+			await open(page, "/activities/");
+			await showMobileList(page);
+			await page
+				.locator(".year-scroll")
+				.getByRole("button", { name: "2012" })
+				.click();
+			const heatmap = page.getByRole("region", { name: "2012年活动热力图" });
+			const geometry = await heatmap.evaluate((scroller) => {
+				const grid = scroller.querySelector(".heatmap-days");
+				const day = grid?.lastElementChild;
+				if (!grid || !day) throw new Error("Missing heatmap");
+				scroller.scrollLeft = scroller.scrollWidth;
+				return {
+					columns: getComputedStyle(grid).gridTemplateColumns.split(" ").length,
+					padding:
+						Number.parseFloat(getComputedStyle(scroller).paddingRight) +
+						Number.parseFloat(getComputedStyle(grid).paddingRight),
+					gap:
+						scroller.getBoundingClientRect().right -
+						day.getBoundingClientRect().right,
+				};
+			});
+			assert.equal(geometry.columns, 54);
+			assert(
+				Math.abs(geometry.gap - geometry.padding) < 2,
+				JSON.stringify(geometry),
+			);
 		},
 		{ reduced: true },
 	));

@@ -1433,7 +1433,7 @@ function onSheetTouchStart(event: TouchEvent) {
 		mobileSheetMode === "focused" ||
 		event.touches.length !== 1 ||
 		(event.target instanceof Element &&
-			event.target.closest(".sheet-grabber, .year-selector, .heatmap-scroll"))
+			event.target.closest(".sheet-grabber, .year-selector"))
 	)
 		return;
 	const { clientX: x, clientY: y } = event.touches[0];
@@ -1485,6 +1485,7 @@ function onSheetTouchEnd(event: TouchEvent) {
 function onSheetWheel(event: WheelEvent) {
 	if (
 		window.innerWidth > 800 ||
+		Math.abs(event.deltaX) >= Math.abs(event.deltaY) ||
 		mobileSheetTab !== "activities" ||
 		(event.target instanceof Element && event.target.closest(".year-selector"))
 	)
@@ -1592,7 +1593,7 @@ function finishSheetDrag(mode: SheetMode | null) {
 				</div>
 				{#if heatmap}
 					<div class="heatmap-scroll" role="region" tabindex="0" aria-label={`${heatmapYear}年活动热力图`}>
-						<div class="heatmap-calendar">
+						<div class="heatmap-calendar" style:--heatmap-week-count={heatmap.weekCount}>
 							<div class="heatmap-months" aria-hidden="true">
 								{#each heatmap.months as month}<span style={`left: ${(month.week / heatmap.weekCount) * 100}%`}>{month.label}</span>{/each}
 							</div>
@@ -1683,11 +1684,16 @@ function finishSheetDrag(mode: SheetMode | null) {
 	h2 { margin: 0 0 .4rem; color: var(--activity-faint); font-size: .78rem; font-weight: 700; }
 	.heatmap-scroll { width: 100%; padding-inline: var(--activity-card-inline-padding); overflow-y: hidden; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
 	.heatmap-scroll::-webkit-scrollbar { height: 0; }
-	.heatmap-calendar { min-width: 590px; }
+	.heatmap-calendar {
+		--heatmap-cell: 10px;
+		--heatmap-gap: 1px;
+		--heatmap-grid-padding: 4px;
+		min-width: calc(var(--heatmap-week-count) * (var(--heatmap-cell) + var(--heatmap-gap)) - var(--heatmap-gap) + 2 * var(--heatmap-grid-padding));
+	}
 	.heatmap-months { position: relative; height: 1rem; color: var(--activity-faint); font-size: .62rem; }
 	.heatmap-months span { position: absolute; top: 0; white-space: nowrap; }
-	.heatmap-days { display: grid; box-sizing: border-box; isolation: isolate; grid-template-rows: repeat(7, 10px); grid-auto-flow: column; grid-auto-columns: minmax(10px, 1fr); gap: 1px; padding: 4px; }
-	.heatmap-day { width: 100%; height: 10px; border-radius: 2px; background: var(--activity-empty); transition: opacity 260ms ease, transform 260ms ease; }
+	.heatmap-days { display: grid; box-sizing: border-box; isolation: isolate; grid-template-rows: repeat(7, var(--heatmap-cell)); grid-auto-flow: column; grid-auto-columns: minmax(var(--heatmap-cell), 1fr); gap: var(--heatmap-gap); padding: var(--heatmap-grid-padding); }
+	.heatmap-day { width: 100%; height: var(--heatmap-cell); border-radius: 2px; background: var(--activity-empty); transition: opacity 260ms ease, transform 260ms ease; }
 	.heatmap-day.empty { background: transparent; }
 	.heatmap-day.level-1 { background: var(--heat-1, #f0d2b4); }
 	.heatmap-day.level-2 { background: var(--heat-2, #edb27e); }
@@ -1768,8 +1774,6 @@ function finishSheetDrag(mode: SheetMode | null) {
 		.heatmap-summary strong { font-size: .72rem; }
 		.heatmap-summary small { font-size: .63rem; }
 		.activity-section { flex: none; min-height: auto; margin-top: .7rem; }
-		.heatmap-days { grid-template-rows: repeat(7, 10px); grid-auto-columns: minmax(10px, 1fr); gap: 1px; }
-		.heatmap-day { height: 10px; }
 		.activity-items { grid-template-columns: 1fr; max-height: none; margin-inline: -.35rem; padding-block-end: 0; overflow: visible; }
 		.activity-items.desktop-hidden { display: grid; }
 		.desktop-activity-detail { display: none; }
