@@ -131,6 +131,7 @@ const overviewRouteDetails = new Map<
 let overviewRouteZoom = 0;
 let kilometerMarkers: maplibregl.Marker[] = [];
 let endpointMarkers: maplibregl.Marker[] = [];
+let progressMarker: maplibregl.Marker | undefined;
 function activityAtLocation() {
 	const legacyID = new URLSearchParams(location.search).get("activity");
 	return activities.find(({ id }) =>
@@ -631,6 +632,8 @@ function mountMap(darkMap: boolean) {
 	instance.on("zoom", () => {
 		if (!mapReady) return;
 		const showRoutes = instance.getZoom() >= ROUTE_DETAIL_ZOOM;
+		if (progressMarker)
+			progressMarker.getElement().style.display = showRoutes ? "" : "none";
 		for (const marker of kilometerMarkers) {
 			marker.getElement().style.display = showRoutes ? "" : "none";
 		}
@@ -869,19 +872,6 @@ function mountMap(darkMap: boolean) {
 				"circle-opacity": 0.001,
 			},
 		});
-		map?.addLayer({
-			id: "selected-marker-dot",
-			type: "circle",
-			source: "selected-route",
-			minzoom: ROUTE_DETAIL_ZOOM,
-			filter: ["==", ["geometry-type"], "Point"],
-			paint: {
-				"circle-radius": 7,
-				"circle-color": "#fff",
-				"circle-stroke-color": "#c96643",
-				"circle-stroke-width": 3,
-			},
-		});
 		map?.addSource("cities", {
 			type: "geojson",
 			data: { type: "FeatureCollection", features: [] },
@@ -1089,19 +1079,29 @@ function renderRoutes(
 		fitToActivities(items, cityVisits, visitedRegions);
 }
 
-function stopAnimation() {
-	routeRequest?.abort();
-	routeRequest = undefined;
-	detailedActivity = undefined;
+function stopRoutePlayback() {
 	if (animationFrame !== undefined) cancelAnimationFrame(animationFrame);
 	animationFrame = undefined;
 	finishSelectedAnimation = undefined;
-	selectionAnimationComplete = false;
-	hideSelectionPopup();
+	progressMarker?.remove();
+	progressMarker = undefined;
+}
+
+function clearRouteMarkers() {
+	stopRoutePlayback();
 	for (const marker of kilometerMarkers) marker.remove();
 	kilometerMarkers = [];
 	for (const marker of endpointMarkers) marker.remove();
 	endpointMarkers = [];
+}
+
+function stopAnimation() {
+	routeRequest?.abort();
+	routeRequest = undefined;
+	detailedActivity = undefined;
+	selectionAnimationComplete = false;
+	hideSelectionPopup();
+	clearRouteMarkers();
 	for (const id of ["selected-route", "selected-route-overview"]) {
 		const source = map?.getSource(id) as GeoJSONSource | undefined;
 		source?.setData({ type: "FeatureCollection", features: [] });
@@ -1346,9 +1346,37 @@ function showKilometerMarker(
 	);
 }
 
+function routeProgressStroke(
+	instance: MapLibreMap,
+	route: Activity["route"],
+	currentPoint: [number, number],
+	segmentIndex: number,
+): string {
+	// Draw only the last 24 screen pixels above the kilometer markers.
+	const origin = instance.project(currentPoint);
+	const points = ["0,0"];
+	let previous = origin;
+	let remaining = 24;
+	for (let index = segmentIndex - 1; index >= 0 && remaining > 0; index--) {
+		const point = instance.project(route[index]);
+		const distance = previous.dist(point);
+		const fraction = distance > remaining ? remaining / distance : 1;
+		const x = previous.x + (point.x - previous.x) * fraction - origin.x;
+		const y = previous.y + (point.y - previous.y) * fraction - origin.y;
+		points.push(`${x},${y}`);
+		remaining -= distance;
+		previous = point;
+	}
+	return points.join(" ");
+}
+
 function animateActivity(activity: Activity) {
-	const line = map?.getSource("selected-route") as GeoJSONSource | undefined;
-	if (!line || activity.route.length < 2) return;
+	const instance = map;
+	const line = instance?.getSource("selected-route") as
+		| GeoJSONSource
+		| undefined;
+	if (!instance || !line || activity.route.length < 2) return;
+	clearRouteMarkers();
 	const route = activity.route;
 	const loopRoute = isLoopRoute(route, activity.distanceKm);
 	const duration = activity.distanceKm * 650;
@@ -1387,6 +1415,31 @@ function animateActivity(activity: Activity) {
 		];
 	};
 	showEndpointMarker(route[0], "起", loopRoute ? [-12, 0] : [0, 0]);
+	const reduceMotion = window.matchMedia(
+		"(prefers-reduced-motion: reduce)",
+	).matches;
+	let stroke: SVGPolylineElement | undefined;
+	if (!reduceMotion) {
+		// Kilometer labels are DOM markers, so the playback head needs the same layer.
+		const element = document.createElement("div");
+		element.className = `activity-progress-marker ${activity.kind}`;
+		element.setAttribute("aria-hidden", "true");
+		element.style.display =
+			instance.getZoom() >= ROUTE_DETAIL_ZOOM ? "" : "none";
+		const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+		svg.setAttribute("width", "1");
+		svg.setAttribute("height", "1");
+		stroke = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+		svg.append(stroke);
+		element.append(svg);
+		progressMarker = new maplibregl.Marker({
+			element,
+			anchor: "center",
+			subpixelPositioning: true,
+		})
+			.setLngLat(route[0])
+			.addTo(instance);
+	}
 	let startedAt: number | undefined;
 	const draw = (progress: number) => {
 		const targetDistance = totalDistance * progress;
@@ -1407,13 +1460,15 @@ function animateActivity(activity: Activity) {
 						coordinates: [...route.slice(0, segmentIndex), currentPoint],
 					},
 				},
-				{
-					type: "Feature",
-					properties: {},
-					geometry: { type: "Point", coordinates: currentPoint },
-				},
 			],
 		});
+		if (progressMarker && stroke) {
+			progressMarker.setLngLat(currentPoint);
+			stroke.setAttribute(
+				"points",
+				routeProgressStroke(instance, route, currentPoint, segmentIndex),
+			);
+		}
 		while (nextKilometer <= Math.floor(activity.distanceKm * progress)) {
 			showKilometerMarker(
 				nextKilometer,
@@ -1433,15 +1488,13 @@ function animateActivity(activity: Activity) {
 	};
 	draw(0);
 	const finish = () => {
-		if (animationFrame !== undefined) cancelAnimationFrame(animationFrame);
-		animationFrame = undefined;
-		finishSelectedAnimation = undefined;
+		stopRoutePlayback();
 		draw(1);
 		selectionAnimationComplete = true;
 		showSelectionPopup(activity);
 	};
 	finishSelectedAnimation = finish;
-	if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+	if (reduceMotion) {
 		finish();
 		return;
 	}
@@ -2168,10 +2221,14 @@ function finishSheetDrag(mode: SheetMode | null) {
 	:global(.selected-route-popup .popup-weather) { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .7rem; }
 	:global(.selected-route-popup .popup-weather-piece) { display: inline-flex; align-items: center; gap: .18rem; white-space: nowrap; }
 	:global(.selected-route-popup .popup-weather-piece svg) { flex: none; color: var(--activity-faint); }
-	:global(.activity-km-marker) { --km-color: #c96643; display: grid; place-items: center; width: 1.4rem; height: 1.4rem; border: 2px solid #fff; border-radius: 50%; background: var(--km-color); box-shadow: 0 2px 7px #26303640; color: #fff; font-size: .68rem; font-weight: 800; line-height: 1; pointer-events: none; }
-	:global(.activity-km-marker.hike) { --km-color: #385a8d; }
-	:global(.activity-km-marker.ride) { --km-color: #388f77; }
-	:global(.activity-km-marker.walk) { --km-color: #8069c2; }
+	:global(.activity-km-marker), :global(.activity-progress-marker) { --route-marker-color: #c96643; pointer-events: none; }
+	:global(.activity-km-marker.hike), :global(.activity-progress-marker.hike) { --route-marker-color: #385a8d; }
+	:global(.activity-km-marker.ride), :global(.activity-progress-marker.ride) { --route-marker-color: #388f77; }
+	:global(.activity-km-marker.walk), :global(.activity-progress-marker.walk) { --route-marker-color: #8069c2; }
+	:global(.activity-km-marker) { display: grid; place-items: center; width: 1.4rem; height: 1.4rem; border: 2px solid #fff; border-radius: 50%; background: var(--route-marker-color); box-shadow: 0 2px 7px #26303640; color: #fff; font-size: .68rem; font-weight: 800; line-height: 1; }
+	:global(.activity-progress-marker) { z-index: 1; width: 20px; height: 20px; }
+	:global(.activity-progress-marker svg) { position: absolute; top: 50%; left: 50%; overflow: visible; fill: none; stroke: var(--route-marker-color); stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; }
+	:global(.activity-progress-marker::after) { position: absolute; inset: 0; border: 3px solid var(--route-marker-color); border-radius: 50%; background: #fff; content: ""; }
 	:global(.activity-endpoint-marker) { display: grid; place-items: center; width: 1.6rem; height: 1.6rem; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 2px 8px #26303650; color: #fff; font-size: .75rem; font-weight: 800; line-height: 1; pointer-events: none; }
 	:global(.activity-endpoint-marker.start) { background: #388f77; }
 	:global(.activity-endpoint-marker.finish) { background: #c96643; }

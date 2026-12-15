@@ -163,6 +163,64 @@ for (const width of [390, 1440]) {
 		));
 }
 
+test("Playback crosses earlier kilometer markers on the foreground layer", () =>
+	withPage(1440, async (page) => {
+		await page.route(url("/data/activity-routes/e2e-run.json"), (route) =>
+			route.fulfill({
+				json: [
+					[0.01, 0.01],
+					[0.03, 0.01],
+					[0.01, 0.01],
+					[0.03, 0.02],
+				],
+			}),
+		);
+		await open(page, "/activities/type/run/");
+		await mapPainted(page);
+		await page.locator('[data-activity-id="e2e-run"]').click();
+
+		await page.waitForFunction(() => {
+			const head = document.querySelector<HTMLElement>(
+				".activity-progress-marker",
+			);
+			const first = document.querySelector<HTMLElement>(
+				'[aria-label="第 1 公里"]',
+			);
+			const second = document.querySelector('[aria-label="第 2 公里"]');
+			const stroke = head?.querySelector("polyline");
+			if (
+				!head ||
+				!first ||
+				!second ||
+				!stroke?.getAttribute("points")?.includes(" ")
+			)
+				return false;
+
+			const marker = first.getBoundingClientRect();
+			const cursor = head.getBoundingClientRect();
+			const x = marker.x + marker.width / 2;
+			const y = marker.y + marker.height / 2;
+			if (
+				Math.abs(x - cursor.x - cursor.width / 2) >= 5 ||
+				Math.abs(y - cursor.y - cursor.height / 2) >= 5
+			)
+				return false;
+
+			// Temporarily participate in hit testing to verify the paint order.
+			head.style.pointerEvents = "auto";
+			first.style.pointerEvents = "auto";
+			const top = document.elementFromPoint(x, y);
+			head.style.removeProperty("pointer-events");
+			first.style.removeProperty("pointer-events");
+			return top === head;
+		});
+
+		await page.locator(".activity-endpoint-marker.finish").waitFor();
+		assert.equal(await page.locator(".activity-progress-marker").count(), 0);
+		assert.equal(await page.locator(".activity-km-marker").count(), 5);
+		assert(await page.locator('[aria-label="第 1 公里"]').isVisible());
+	}));
+
 test("A link to a workout without GPS preserves the All category", () =>
 	withPage(
 		390,
