@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test";
-import { simplifyRoute } from "../src/features/activities/map/activity-route";
+import {
+	detailRouteAtZoom,
+	simplifyRoute,
+} from "../src/features/activities/map/activity-route";
 import {
 	highlightVisitedRegions,
 	type MapPoint,
@@ -48,4 +51,19 @@ test("a region count retains the exact points it represents", () => {
 	]).features;
 	expect(region.properties.cityCount).toBe(2);
 	expect(region.properties.cityPoints).toEqual([first, second]);
+});
+
+test("route refinement keeps more measured points as the map zoom increases", () => {
+	const route: MapPoint[] = [
+		[114, 22],
+		[114.0001, 22.000009],
+		[114.0002, 22.0000018],
+		[114.0003, 22],
+	];
+	const overview = detailRouteAtZoom(route, 14);
+	const closer = detailRouteAtZoom(route, 17);
+	expect(overview).toHaveLength(2);
+	expect(closer.length).toBeGreaterThan(overview.length);
+	expect(closer.length).toBeLessThan(route.length);
+	expect(detailRouteAtZoom(route, 19)).toEqual(route);
 });

@@ -45,7 +45,12 @@ import {
 	activityShareDetails,
 } from "../data/activity-sharing";
 import { activityWeather } from "../data/activity-weather";
-import { isLoopRoute } from "../map/activity-route";
+import {
+	detailRouteAtZoom,
+	FULL_ROUTE_ZOOM,
+	isLoopRoute,
+	ROUTE_REFINEMENT_ZOOM,
+} from "../map/activity-route";
 import { type CityVisit, collectCities, routeCenter } from "../map/city-visits";
 import { DARK_MAP_STYLE, LIGHT_MAP_STYLE } from "../map/map-styles";
 import {
@@ -116,6 +121,14 @@ let finishSelectedAnimation: (() => void) | undefined;
 let selectionPopup: maplibregl.Popup | undefined;
 let selectionPopupIsOverview = false;
 let selectionAnimationComplete = false;
+const overviewRouteDetails = new Map<
+	string,
+	{
+		route: Activity["route"];
+		display?: { zoom: number; points: Activity["route"] };
+	}
+>();
+let overviewRouteZoom = 0;
 let kilometerMarkers: maplibregl.Marker[] = [];
 let endpointMarkers: maplibregl.Marker[] = [];
 function activityAtLocation() {
@@ -424,6 +437,9 @@ function mountMap(darkMap: boolean) {
 		passive: true,
 	});
 	maplibregl.setWorkerUrl(workerUrl);
+	const overviewRequests = new Map<string, AbortController>();
+	const failedOverviewRoutes = new Set<string>();
+	let overviewRoutesChanged = false;
 	const instance = new maplibregl.Map({
 		container: mapContainer,
 		style: darkMap ? DARK_MAP_STYLE : LIGHT_MAP_STYLE,
@@ -455,6 +471,66 @@ function mountMap(darkMap: boolean) {
 		new maplibregl.NavigationControl({ showCompass: false }),
 		"bottom-right",
 	);
+	instance.on("moveend", () => failedOverviewRoutes.clear());
+	instance.on("idle", () => {
+		if (!mapReady || selectedActivityId) return;
+		const currentZoom = instance.getZoom();
+		const zoom =
+			currentZoom < ROUTE_REFINEMENT_ZOOM
+				? 0
+				: Math.min(FULL_ROUTE_ZOOM, Math.floor(currentZoom * 2) / 2);
+		if (zoom !== overviewRouteZoom || overviewRoutesChanged) {
+			overviewRouteZoom = zoom;
+			overviewRoutesChanged = false;
+			if (overviewRouteDetails.size) renderOverviewRoutes(filtered);
+		}
+		if (zoom < ROUTE_REFINEMENT_ZOOM) return;
+		const visible = instance.queryRenderedFeatures({
+			layers: ["activity-route-hits"],
+		});
+		for (const feature of visible) {
+			if (overviewRequests.size >= 4) break;
+			const id: unknown = feature.properties?.id;
+			if (
+				typeof id !== "string" ||
+				overviewRouteDetails.has(id) ||
+				overviewRequests.has(id) ||
+				failedOverviewRoutes.has(id)
+			)
+				continue;
+			const request = new AbortController();
+			overviewRequests.set(id, request);
+			void fetch(url(`/data/activity-routes/${activityRouteKey(id)}.json`), {
+				signal: request.signal,
+			})
+				.then(async (response) => {
+					if (!response.ok) throw new Error("Route details unavailable");
+					const route: Activity["route"] = await response.json();
+					if (
+						!Array.isArray(route) ||
+						route.length < 2 ||
+						!route.every(
+							(point) =>
+								Array.isArray(point) &&
+								point.length === 2 &&
+								point.every(Number.isFinite),
+						)
+					)
+						throw new Error("Invalid route geometry");
+					if (request.signal.aborted) return;
+					overviewRouteDetails.set(id, { route });
+					overviewRoutesChanged = true;
+				})
+				.catch(() => {
+					if (!request.signal.aborted) failedOverviewRoutes.add(id);
+				})
+				.finally(() => {
+					overviewRequests.delete(id);
+					if (map === instance && !request.signal.aborted)
+						instance.triggerRepaint();
+				});
+		}
+	});
 	map.once("load", () => {
 		mapContainer.dataset.mapPainted = "";
 		document.dispatchEvent(new Event("activity-map-painted"));
@@ -658,6 +734,7 @@ function mountMap(darkMap: boolean) {
 		});
 		map?.addSource("activities", {
 			type: "geojson",
+			maxzoom: 22,
 			data: { type: "FeatureCollection", features: [] },
 		});
 		map?.addLayer({
@@ -866,12 +943,43 @@ function mountMap(darkMap: boolean) {
 		if (sheetSettleFrame !== undefined) cancelAnimationFrame(sheetSettleFrame);
 		if (sheetFinishFrame !== undefined) cancelAnimationFrame(sheetFinishFrame);
 		stopAnimation();
+		for (const request of overviewRequests.values()) request.abort();
 		mapContainer.removeEventListener("wheel", finishAnimationOnMapInput);
 		mapContainer.removeEventListener("touchmove", finishAnimationOnMapInput);
 		instance.remove();
 		map = undefined;
 		mapReady = false;
 	};
+}
+
+function overviewRoutePoints(activity: Activity): Activity["route"] {
+	if (overviewRouteZoom < ROUTE_REFINEMENT_ZOOM) return activity.route;
+	const detail = overviewRouteDetails.get(activity.id);
+	if (!detail) return activity.route;
+	if (detail.display?.zoom !== overviewRouteZoom)
+		detail.display = {
+			zoom: overviewRouteZoom,
+			points: detailRouteAtZoom(detail.route, overviewRouteZoom),
+		};
+	return detail.display.points;
+}
+
+function renderOverviewRoutes(items: Activity[]) {
+	const source = map?.getSource("activities") as GeoJSONSource | undefined;
+	if (!source) return;
+	source.setData({
+		type: "FeatureCollection",
+		features: items
+			.filter(({ route }) => route.length > 1)
+			.map((activity) => ({
+				type: "Feature",
+				properties: { id: activity.id, kind: activity.kind },
+				geometry: {
+					type: "LineString",
+					coordinates: overviewRoutePoints(activity),
+				},
+			})),
+	});
 }
 
 function renderRoutes(
@@ -894,21 +1002,7 @@ function renderRoutes(
 		selectedActivityId = null;
 		stopAnimation();
 	}
-	const routes = selected
-		? []
-		: items.filter((activity) => activity.route.length > 1);
-	source.setData({
-		type: "FeatureCollection",
-		features: routes.map((activity) => ({
-			type: "Feature" as const,
-			properties: {
-				id: activity.id,
-				kind: activity.kind,
-				title: activity.title,
-			},
-			geometry: { type: "LineString" as const, coordinates: activity.route },
-		})),
-	});
+	renderOverviewRoutes(selected ? [] : items);
 	const cityLocations: MapPoint[] = cityVisits.map((city) => [
 		city.longitude,
 		city.latitude,

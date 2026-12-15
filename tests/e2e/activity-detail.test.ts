@@ -635,3 +635,71 @@ test("Each activity has static link metadata and an independent share image outs
 		},
 		{ reduced: true },
 	));
+
+test("Overview routes gain measured points on zoom in and simplify again on zoom out", () =>
+	withPage(
+		1440,
+		async (page) => {
+			await page.addInitScript(() => {
+				Worker.prototype.postMessage = new Proxy(Worker.prototype.postMessage, {
+					apply(target, worker, args) {
+						const body = args[0]?.data;
+						if (body?.source === "activities") {
+							const ride = body.data?.features?.find(
+								(feature: { properties: { id: string } }) =>
+									feature.properties.id === "e2e-ride",
+							);
+							if (ride)
+								document.documentElement.dataset.ridePointCount = String(
+									ride.geometry.coordinates.length,
+								);
+						}
+						return Reflect.apply(target, worker, args);
+					},
+				});
+			});
+			let requests = 0;
+			await page.route(url("/data/activity-routes/e2e-ride.json"), (route) => {
+				requests++;
+				return route.fulfill({
+					json: [
+						[0.71, 0.71],
+						[0.7199, 0.7199],
+						[0.72, 0.72002],
+						[0.7201, 0.7201],
+						[0.73, 0.73],
+					],
+				});
+			});
+			const pointCount = (count: number) =>
+				page.waitForFunction(
+					(count) => document.documentElement.dataset.ridePointCount === count,
+					String(count),
+				);
+			await open(page, "/activities/");
+			await mapPainted(page);
+			await pointCount(2);
+			assert.equal(requests, 0);
+			const loaded = page.waitForResponse(
+				(response) =>
+					response.url() === url("/data/activity-routes/e2e-ride.json") &&
+					response.ok(),
+			);
+			await open(page, "/activities/type/ride/");
+			await loaded;
+
+			const zoomIn = page.locator(".maplibregl-ctrl-zoom-in");
+			const zoomOut = page.locator(".maplibregl-ctrl-zoom-out");
+			for (let step = 0; step < 7; step++) await zoomIn.click();
+			await pointCount(5);
+			assert.equal(requests, 1);
+			assert.equal(await page.locator(".selected-route-popup").count(), 0);
+
+			for (let step = 0; step < 9; step++) await zoomOut.click();
+			await pointCount(2);
+			for (let step = 0; step < 9; step++) await zoomIn.click();
+			await pointCount(5);
+			assert.equal(requests, 1);
+		},
+		{ reduced: true },
+	));
