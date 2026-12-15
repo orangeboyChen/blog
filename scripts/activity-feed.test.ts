@@ -51,6 +51,8 @@ test("shows Apple Health or a Zepp device when supplied by the relay", async () 
 				{ ...workout, source: "zepp" },
 				{ ...workout, kind: "workout", title: "Workout", source: "zepp" },
 				{ ...workout, kind: "workout", title: "Tennis", source: "zepp" },
+				{ ...workout, source: "xiaomi", deviceName: "Example band" },
+				{ ...workout, source: "xiaomi" },
 				workout,
 			],
 		});
@@ -61,6 +63,8 @@ test("shows Apple Health or a Zepp device when supplied by the relay", async () 
 		undefined,
 		undefined,
 		undefined,
+		"Example band",
+		"小米运动健康",
 		undefined,
 	]);
 	assert.deepEqual(result.activities.slice(3, 5).map(activityDisplayLabel), [

@@ -31,7 +31,7 @@ export type Activity = {
 	kind: ActivityKind;
 	title: string;
 	date: string;
-	source?: "health" | "zepp" | "tcx";
+	source?: "health" | "zepp" | "xiaomi" | "tcx";
 	deviceName?: string;
 	distanceKm: number;
 	durationMinutes: number;
@@ -72,6 +72,7 @@ function isActivity(value: unknown): value is Activity {
 		(item.source === undefined ||
 			item.source === "health" ||
 			item.source === "zepp" ||
+			item.source === "xiaomi" ||
 			item.source === "tcx") &&
 		(item.deviceName === undefined || typeof item.deviceName === "string") &&
 		typeof item.date === "string" &&
@@ -152,6 +153,8 @@ export function activityLabel(kind: ActivityKind): string {
 
 export function activitySourceLabel(activity: Activity): string | undefined {
 	if (activity.source === "health") return "Apple健康";
+	if (activity.source === "xiaomi")
+		return activity.deviceName?.trim() || "小米运动健康";
 	if (activity.source === "zepp")
 		return activity.deviceName?.trim() || undefined;
 }
