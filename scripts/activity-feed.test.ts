@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { activitySourceLabel } from "../src/features/activities/data/activities.ts";
+import {
+	activityDisplayLabel,
+	activitySourceLabel,
+} from "../src/features/activities/data/activities.ts";
 import { fetchActivityFeed } from "../src/features/activities/data/activity-feed.ts";
 
 const url = "https://relay.example.test/activities.json";
@@ -46,6 +49,8 @@ test("shows Apple Health or a Zepp device when supplied by the relay", async () 
 				{ ...workout, source: "health" },
 				{ ...workout, source: "zepp", deviceName: "Example watch" },
 				{ ...workout, source: "zepp" },
+				{ ...workout, kind: "workout", title: "Workout", source: "zepp" },
+				{ ...workout, kind: "workout", title: "Tennis", source: "zepp" },
 				workout,
 			],
 		});
@@ -55,7 +60,32 @@ test("shows Apple Health or a Zepp device when supplied by the relay", async () 
 		"Example watch",
 		undefined,
 		undefined,
+		undefined,
+		undefined,
 	]);
+	assert.deepEqual(result.activities.slice(3, 5).map(activityDisplayLabel), [
+		"锻炼",
+		"网球",
+	]);
+});
+
+test("accepts general workouts without distance or GPS", async () => {
+	const data = {
+		updatedAt: feed.updatedAt,
+		activities: [
+			{
+				id: "workout",
+				kind: "workout",
+				title: "Zepp Life workout (type 16)",
+				date: "2026-12-14T15:43:00Z",
+				distanceKm: 0,
+				durationMinutes: 8,
+				route: [],
+			},
+		],
+	};
+	const request: typeof fetch = async () => Response.json(data);
+	assert.deepEqual(await fetchActivityFeed(url, token, request), data);
 });
 
 test("does not fetch with missing secrets or an insecure URL", async () => {

@@ -10,6 +10,7 @@ export type ActivityKind =
 	| "volleyball"
 	| "swim"
 	| "strength"
+	| "workout"
 	| "yoga"
 	| "elliptical"
 	| "stair";
@@ -62,6 +63,7 @@ function isActivity(value: unknown): value is Activity {
 			"volleyball",
 			"swim",
 			"strength",
+			"workout",
 			"yoga",
 			"elliptical",
 			"stair",
@@ -140,6 +142,7 @@ export function activityLabel(kind: ActivityKind): string {
 		volleyball: "排球",
 		swim: "游泳",
 		strength: "传统力量训练",
+		workout: "自由训练",
 		yoga: "瑜伽",
 		elliptical: "椭圆机",
 		stair: "爬楼机",
