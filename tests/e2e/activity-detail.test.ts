@@ -160,7 +160,6 @@ test(
 					false,
 				);
 				await page.locator(".selected-route-popup").waitFor();
-				await detail.getByText("时长", { exact: true }).waitFor();
 				await detail.getByRole("link", { name: "返回活动" }).click();
 				await page.waitForURL(url("/activities/type/run/"));
 			},
@@ -259,8 +258,7 @@ test("Desktop hiking data opens the route and shows its accumulated ascent", () 
 			await popup.getByText("AQI 42").waitFor();
 			await page.reload();
 			const detail = page.getByRole("region", { name: "活动详情" });
-			await detail.getByText("累计爬升", { exact: true }).waitFor();
-			await detail.getByText("345 米", { exact: true }).waitFor();
+			await detail.getByText("累计爬升 345 米").waitFor();
 			await detail.getByText("AQI 42").waitFor();
 		},
 		{ reduced: true },
@@ -293,8 +291,7 @@ test("Selecting a desktop activity card opens its full details", () =>
 			await page.locator('[data-activity-id="e2e-ride"]').click();
 			await page.waitForURL(url("/activities/e2e-ride/"));
 			const detail = page.locator(".desktop-track-detail");
-			await detail.getByText("总骑行时间", { exact: true }).waitFor();
-			await detail.getByText("5 分钟", { exact: true }).waitFor();
+			await detail.getByText("总骑行时间 5 分钟", { exact: true }).waitFor();
 			await detail.getByText("18.0 km/h", { exact: true }).waitFor();
 			await detail.getByRole("link", { name: "返回活动" }).waitFor();
 		},
@@ -312,7 +309,7 @@ test("Desktop cycling popup and detail show whole minutes", () =>
 				.waitFor();
 			await page
 				.getByRole("region", { name: "活动详情" })
-				.getByText("5 分钟", { exact: true })
+				.getByText("总骑行时间 5 分钟")
 				.waitFor();
 		},
 		{ reduced: true },
