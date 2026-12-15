@@ -408,6 +408,25 @@ test("A category is rendered as selected before browser scripts run", () =>
 		assert.equal(initial.category?.trim(), "跑步");
 	}));
 
+test("Browser Back restores the activity category and page title", () =>
+	withPage(
+		390,
+		async (page) => {
+			await open(page, "/activities/");
+			await kind(page, "跑步").click();
+			await page.waitForURL(url("/activities/type/run/"));
+			await kind(page, "徒步").click();
+			await page.waitForURL(url("/activities/type/hike/"));
+			await page.goBack();
+			await page.waitForURL(url("/activities/type/run/"));
+			await kind(page, "跑步")
+				.and(page.locator('[aria-pressed="true"]'))
+				.waitFor();
+			assert.match(await page.title(), /^跑步活动 · /);
+		},
+		{ reduced: true },
+	));
+
 test("The mobile sheet omits headings that would duplicate Goal, Mileage and Data tabs", () =>
 	withPage(
 		390,

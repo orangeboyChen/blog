@@ -173,11 +173,10 @@ function syncActivityUrl(id: string | null, replace = false) {
 		next.pathname = path;
 		next.searchParams.delete("activity");
 		next.searchParams.delete("kind");
-		window.history[replace ? "replaceState" : "pushState"](
-			window.history.state,
-			"",
-			`${next.pathname}${next.search}${next.hash}`,
-		);
+		const href = `${next.pathname}${next.search}${next.hash}`;
+		// Swup reads the target URL from the history entry on popstate.
+		const state = { ...window.history.state, url: href };
+		window.history[replace ? "replaceState" : "pushState"](state, "", href);
 	}
 	updateActivityTitle(activities.find((activity) => activity.id === id));
 }
@@ -1237,7 +1236,12 @@ function setRegionalOverview(expanded: boolean) {
 			expanded ? 0 : CITY_DETAIL_ZOOM,
 			ROUTE_DETAIL_ZOOM,
 		);
-	for (const layer of ["region-count-circles", "region-count-labels"])
+	for (const layer of [
+		"region-count-circles",
+		"region-count-labels",
+		"region-single-city-dots",
+		"region-single-city-hits",
+	])
 		map.setLayoutProperty(layer, "visibility", expanded ? "none" : "visible");
 }
 
