@@ -89,6 +89,11 @@ for (const width of [390, 1440]) {
 						await page.waitForURL((target) =>
 							/^\/activities\/type\/[^/]+\/$/.test(target.pathname),
 						);
+						await page
+							.locator('.mobile-sheet-top button[aria-pressed="true"]')
+							.filter({ hasText: /^活动$/ })
+							.waitFor();
+						await page.locator(".activity-card").waitFor();
 					}
 					assert.equal(
 						(await page.request.get(url("/data/activities.json"))).status(),
@@ -100,6 +105,90 @@ for (const width of [390, 1440]) {
 		18_000,
 	);
 }
+
+for (const width of [390, 1440]) {
+	test(`All stays selected when opening a run, reloading, and using history at ${width}px`, () =>
+		withPage(
+			width,
+			async (page) => {
+				await open(page, "/activities/");
+				await mapPainted(page);
+				if (width < 600)
+					await page
+						.getByRole("group", { name: "切换轨迹面板" })
+						.getByRole("button", { name: "活动", exact: true })
+						.click();
+				const run = page.locator('[data-activity-id="e2e-run"]');
+				const allActive = kind(page, "全部").and(
+					page.locator('[aria-pressed="true"]'),
+				);
+				await run.click();
+				const detailPath = "/activities/e2e-run/?category=all";
+				await page.waitForURL(url(detailPath));
+				await page.reload();
+				await allActive.waitFor();
+				const detail =
+					width < 600
+						? page.getByRole("region", { name: "活动详情" })
+						: page.locator(".selected-route-popup");
+				await detail.waitFor();
+
+				await page.goBack();
+				await page.waitForURL(url("/activities/"));
+				await allActive.waitFor();
+				await detail.waitFor({ state: "hidden" });
+
+				await page.goForward();
+				await page.waitForURL(url(detailPath));
+				await allActive.waitFor();
+				await detail.waitFor();
+				if (width < 600) {
+					await detail.getByRole("button", { name: "返回活动" }).click();
+					const returnURL = url("/activities/?tab=activities");
+					await page.waitForURL(returnURL);
+					await allActive.waitFor();
+					await page
+						.getByRole("group", { name: "筛选年份" })
+						.getByRole("button", { name: "2026", exact: true })
+						.click();
+					assert.equal(page.url(), returnURL);
+					await page.reload();
+					await page
+						.getByRole("group", { name: "切换轨迹面板" })
+						.getByRole("button", { name: "活动", exact: true, pressed: true })
+						.waitFor();
+				}
+			},
+			{ reduced: true },
+		));
+}
+
+test("A link to a workout without GPS preserves the All category", () =>
+	withPage(
+		390,
+		async (page) => {
+			await open(page, "/activities/");
+			await page
+				.getByRole("group", { name: "切换轨迹面板" })
+				.getByRole("button", { name: "活动", exact: true })
+				.click();
+			await page.getByRole("button", { name: /2026-01-06，/ }).click();
+			const workout = page.locator(".activity-items a").first();
+			assert.equal(
+				await workout.getAttribute("href"),
+				"/activities/e2e-swim-2026/?category=all",
+			);
+			await workout.click();
+			await page.waitForURL(url("/activities/e2e-swim-2026/?category=all"));
+			await page.reload();
+			assert.equal(
+				await kind(page, "全部").getAttribute("aria-pressed"),
+				"true",
+			);
+			await page.getByRole("region", { name: "活动详情" }).waitFor();
+		},
+		{ reduced: true },
+	));
 
 test("An unknown activity link falls back to the All tab", () =>
 	withPage(
@@ -213,25 +302,53 @@ test("Desktop heatmap keeps the list for days with several activities", () =>
 		{ reduced: true },
 	));
 
-test("Desktop heatmap opens a single activity without GPS and returns to its list", () =>
+test("A desktop heatmap selection keeps a single GPS-free activity in the list", () =>
 	withPage(
 		1440,
 		async (page) => {
 			await open(page, "/activities/");
-			await kind(page, "其他运动").click();
-			await page
-				.getByRole("button", { name: /，1 次活动$/ })
-				.first()
-				.click();
-			const detail = page.getByRole("region", { name: "活动详情" });
-			await detail.waitFor();
-			assert.match(new URL(page.url()).pathname, /^\/activities\/e2e-swim/);
-			await detail.getByRole("button", { name: "返回活动" }).click();
-			await detail.waitFor({ state: "hidden" });
+			await page.getByRole("button", { name: /2026-01-06，1 次活动$/ }).click();
+			await page.waitForURL(url("/activities/e2e-swim-2026/?category=all"));
+
+			const popup = page.locator(".workout-popup");
+			await popup.getByText("游泳", { exact: true }).waitFor();
 			assert.equal(
-				await page.locator(".activity-items .activity-item:visible").count(),
+				await popup.getByText("30 分钟", { exact: true }).count(),
 				1,
 			);
+			const rows = page.locator(".activity-items .activity-item:visible");
+			assert.equal(await rows.count(), 1);
+			const swim = rows.and(page.locator('[data-activity-id="e2e-swim-2026"]'));
+			assert.equal(await swim.getAttribute("aria-current"), "page");
+			const panel = await page.locator(".activity-panel").boundingBox();
+			const detail = await popup.boundingBox();
+			assert(panel && detail && detail.x >= panel.x + panel.width);
+			assert.equal(
+				await page.getByRole("button", { name: "返回活动" }).count(),
+				0,
+			);
+			assert.equal(await page.locator(".activity-endpoint-marker").count(), 0);
+
+			await mapPainted(page);
+			await page.mouse.click(1050, 480);
+			await popup.waitFor({ state: "hidden" });
+			assert.equal(await swim.getAttribute("aria-current"), "page");
+			assert.equal(page.url(), url("/activities/e2e-swim-2026/?category=all"));
+			await page.mouse.click(1050, 480);
+			await popup.waitFor();
+
+			await page.reload();
+			await popup.waitFor();
+			await swim.waitFor();
+			assert.equal(await swim.getAttribute("aria-current"), "page");
+			assert.equal(
+				await kind(page, "全部").getAttribute("aria-pressed"),
+				"true",
+			);
+
+			await swim.click();
+			await page.waitForURL(url("/activities/"));
+			await popup.waitFor({ state: "hidden" });
 		},
 		{ reduced: true },
 	));
@@ -255,6 +372,105 @@ test("The mobile activity return arrow is present in the initial HTML", () =>
 			await response.text(),
 		);
 		assert.deepEqual(arrows, ["button"]);
+	}));
+
+test("Hiking records keep their all-time values while the activity year changes", () =>
+	withPage(
+		1440,
+		async (page) => {
+			await open(page, "/activities/type/hike/");
+			const records = page.getByRole("region", { name: "徒步数据" });
+			const distance = records.getByRole("button", {
+				name: /最远距离.*6\.0 公里/,
+			});
+			await distance.waitFor();
+			await page
+				.getByRole("group", { name: "筛选年份" })
+				.getByRole("button", { name: "2025", exact: true })
+				.click();
+			await distance.waitFor();
+			await records
+				.getByRole("button", { name: /最多累计爬升.*345 米/ })
+				.waitFor();
+			assert.equal(
+				await page
+					.locator(".activity-item[data-activity-id='e2e-hike']")
+					.count(),
+				0,
+			);
+
+			await distance.click();
+			await page.waitForURL(url("/activities/e2e-hike/"));
+			await page
+				.locator(".selected-route-popup")
+				.getByText("6.0 km · 80 分钟")
+				.waitFor();
+			assert.equal(
+				await page
+					.getByRole("group", { name: "筛选年份" })
+					.getByRole("button", { name: "全部", exact: true })
+					.getAttribute("aria-pressed"),
+				"true",
+			);
+		},
+		{ reduced: true },
+	));
+
+test("Mobile cycling data shows the longest ride", () =>
+	withPage(
+		390,
+		async (page) => {
+			await open(page, "/activities/type/ride/");
+			await page
+				.getByRole("group", { name: "筛选年份" })
+				.getByRole("button", { name: "2025", exact: true })
+				.click();
+			await page.getByRole("button", { name: "数据", exact: true }).click();
+			const records = page.getByRole("region", { name: "骑行数据" });
+			await records.getByText("最长骑行距离").waitFor();
+			await records
+				.getByRole("button", { name: /最长骑行.*1\.5 公里/ })
+				.click();
+			await page.waitForURL(url("/activities/e2e-ride/"));
+			await page.getByRole("region", { name: "活动详情" }).waitFor();
+		},
+		{ reduced: true },
+	));
+
+for (const width of [390, 1440]) {
+	test(`All and scrollable year buttons share the same vertical position at ${width}px`, () =>
+		withPage(width, async (page) => {
+			await open(page, "/activities/type/other/");
+			const years = page.getByRole("group", { name: "筛选年份" });
+			const all = await years
+				.getByRole("button", { name: "全部", exact: true })
+				.boundingBox();
+			const year = await years
+				.getByRole("button", { name: "2026", exact: true })
+				.boundingBox();
+			assert(all && year);
+			assert(Math.abs(all.y - year.y) < 0.5);
+			assert(Math.abs(all.height - year.height) < 0.5);
+			assert(year.x > all.x + all.width);
+		}));
+}
+
+test("Running goals are 30 km per week and 120 km per month", () =>
+	withPage(1440, async (page) => {
+		await open(page, "/activities/type/run/");
+		const goals = page.getByRole("region", { name: "跑量" });
+		assert.equal(
+			await goals
+				.getByRole("progressbar", { name: "本周跑量目标" })
+				.getAttribute("aria-valuemax"),
+			"30",
+		);
+		assert.equal(
+			await goals
+				.getByRole("progressbar", { name: "本月跑量目标" })
+				.getAttribute("aria-valuemax"),
+			"120",
+		);
 	}));
 
 test("Desktop hiking data opens the route and shows its accumulated ascent", () =>
@@ -297,6 +513,61 @@ test("Mobile hiking data and detail show accumulated ascent", () =>
 			await detail.getByText("345 米", { exact: true }).waitFor();
 			await detail.getByText("AQI 42").waitFor();
 			assert.equal(await detail.locator(".activity-weather svg").count(), 2);
+		},
+		{ reduced: true },
+	));
+
+test("Clicking a selected map finishes route playback, then toggles the AQI popup", () =>
+	withPage(1440, async (page) => {
+		const routeResponse = Promise.withResolvers<void>();
+		await page.route("**/data/activity-routes/e2e-hike.json", async (route) => {
+			await routeResponse.promise;
+			await route.continue();
+		});
+		await open(page, "/activities/e2e-hike/");
+		await mapPainted(page);
+		routeResponse.resolve();
+		const end = page.locator(".activity-endpoint-marker.finish");
+		const popup = page.locator(".selected-route-popup");
+		await page
+			.locator(".activity-endpoint-marker.start")
+			.waitFor({ state: "attached" });
+		assert.equal(await end.count(), 0);
+		assert.equal(await popup.count(), 0);
+
+		await page.mouse.click(1050, 480);
+		await end.waitFor({ state: "attached", timeout: 1000 });
+		const aqi = popup.getByText("AQI 42", { exact: true });
+		await aqi.waitFor({ state: "visible", timeout: 1000 });
+		assert.equal(await aqi.locator("svg").count(), 0);
+
+		await page.mouse.click(1050, 480);
+		await popup.waitFor({ state: "hidden" });
+		assert.equal(await end.count(), 1);
+		assert.match(page.url(), /\/activities\/e2e-hike\/$/);
+
+		await page.mouse.click(1050, 480);
+		await aqi.waitFor({ state: "visible", timeout: 1000 });
+	}));
+
+test("Tapping the map keeps the mobile activity selected at the same zoom", () =>
+	withPage(
+		390,
+		async (page) => {
+			await open(page, "/activities/type/hike/");
+			await mapPainted(page);
+			await page.locator('[data-activity-id="e2e-hike"]').click();
+			const detail = page.getByRole("region", { name: "活动详情" });
+			await detail.waitFor();
+			const end = page.locator(".activity-endpoint-marker.finish");
+			await end.waitFor();
+			const marker = await end.getAttribute("style");
+
+			await page.touchscreen.tap(300, 150);
+			await detail.waitFor();
+			await end.waitFor();
+			assert.equal(page.url(), url("/activities/e2e-hike/"));
+			assert.equal(await end.getAttribute("style"), marker);
 		},
 		{ reduced: true },
 	));
@@ -367,6 +638,74 @@ test("Each activity has static link metadata and an independent share image outs
 			).text();
 			assert(sitemap.includes("https://blog.nowcent.cn/activities/"));
 			assert(!sitemap.includes("/activities/e2e-ride/"));
+		},
+		{ reduced: true },
+	));
+
+test("Overview routes gain measured points on zoom in and simplify again on zoom out", () =>
+	withPage(
+		1440,
+		async (page) => {
+			await page.addInitScript(() => {
+				Worker.prototype.postMessage = new Proxy(Worker.prototype.postMessage, {
+					apply(target, worker, args) {
+						const body = args[0]?.data;
+						if (body?.source === "activities") {
+							const ride = body.data?.features?.find(
+								(feature: { properties: { id: string } }) =>
+									feature.properties.id === "e2e-ride",
+							);
+							if (ride)
+								document.documentElement.dataset.ridePointCount = String(
+									ride.geometry.coordinates.length,
+								);
+						}
+						return Reflect.apply(target, worker, args);
+					},
+				});
+			});
+			let requests = 0;
+			await page.route(url("/data/activity-routes/e2e-ride.json"), (route) => {
+				requests++;
+				return route.fulfill({
+					json: [
+						[0.71, 0.71],
+						[0.7199, 0.7199],
+						[0.72, 0.72002],
+						[0.7201, 0.7201],
+						[0.73, 0.73],
+					],
+				});
+			});
+			const pointCount = (count: number) =>
+				page.waitForFunction(
+					(count) => document.documentElement.dataset.ridePointCount === count,
+					String(count),
+				);
+			await open(page, "/activities/");
+			await mapPainted(page);
+			await pointCount(2);
+			assert.equal(requests, 0);
+			const loaded = page.waitForResponse(
+				(response) =>
+					response.url() === url("/data/activity-routes/e2e-ride.json") &&
+					response.ok(),
+			);
+			await open(page, "/activities/type/ride/");
+			await loaded;
+
+			const zoomIn = page.locator(".maplibregl-ctrl-zoom-in");
+			const zoomOut = page.locator(".maplibregl-ctrl-zoom-out");
+			for (let step = 0; step < 7; step++) await zoomIn.click();
+			await pointCount(5);
+			assert.equal(requests, 1);
+			assert.equal(await page.locator(".selected-route-popup").count(), 0);
+
+			for (let step = 0; step < 9; step++) await zoomOut.click();
+			await pointCount(2);
+			for (let step = 0; step < 9; step++) await zoomIn.click();
+			await pointCount(5);
+			assert.equal(requests, 1);
 		},
 		{ reduced: true },
 	));

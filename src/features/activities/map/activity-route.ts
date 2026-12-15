@@ -12,6 +12,15 @@ export function routeSamples(route: Route, limit: number): Route {
 	return samples;
 }
 
+export const ROUTE_REFINEMENT_ZOOM = 14;
+export const FULL_ROUTE_ZOOM = 19;
+
+export function detailRouteAtZoom(route: Route, zoom: number): Route {
+	if (zoom >= FULL_ROUTE_ZOOM) return route;
+	const tolerance = 4 * 2 ** (ROUTE_REFINEMENT_ZOOM - zoom);
+	return simplifyRoute(route, tolerance);
+}
+
 export function simplifyRoute(route: Route, toleranceMeters: number): Route {
 	if (route.length <= 2) return route;
 	const longitudeScale =

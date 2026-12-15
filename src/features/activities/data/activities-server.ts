@@ -98,8 +98,9 @@ export async function activityShareEntries() {
 }
 
 export function activityPreview(activity: Activity): Activity {
+	const { place, placeEn, dayOrder, ...preview } = activity;
 	return {
-		...activity,
+		...preview,
 		route: simplifyRoute(activity.route, 4).map(([longitude, latitude]) => [
 			Number(longitude.toFixed(6)),
 			Number(latitude.toFixed(6)),

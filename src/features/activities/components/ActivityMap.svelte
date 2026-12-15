@@ -45,7 +45,12 @@ import {
 	activityShareDetails,
 } from "../data/activity-sharing";
 import { activityWeather } from "../data/activity-weather";
-import { isLoopRoute } from "../map/activity-route";
+import {
+	detailRouteAtZoom,
+	FULL_ROUTE_ZOOM,
+	isLoopRoute,
+	ROUTE_REFINEMENT_ZOOM,
+} from "../map/activity-route";
 import { type CityVisit, collectCities, routeCenter } from "../map/city-visits";
 import { DARK_MAP_STYLE, LIGHT_MAP_STYLE } from "../map/map-styles";
 import {
@@ -71,9 +76,6 @@ export let names: Record<string, string>;
 export let detailActivityId: string | undefined = undefined;
 export let initialKind: ActivityTab = "all";
 const initialDetail = activities.find(({ id }) => id === detailActivityId);
-const standaloneTrack =
-	initialDetail && initialDetail.route.length >= 2 ? initialDetail : undefined;
-const showOverview = !detailActivityId || Boolean(standaloneTrack);
 let selectedKind: ActivityTab = initialDetail
 	? isTrackKind(initialDetail.kind)
 		? initialDetail.kind
@@ -101,6 +103,7 @@ const regionCities = new Map<string, MapPoint[]>();
 let expandedRegionalOverview = false;
 let selectedActivityId: string | null = null;
 let activityWithoutTrack: Activity | undefined;
+let workoutPopupOpen = false;
 let preserveViewport = false;
 let previousMapView: {
 	center: [number, number];
@@ -118,6 +121,14 @@ let finishSelectedAnimation: (() => void) | undefined;
 let selectionPopup: maplibregl.Popup | undefined;
 let selectionPopupIsOverview = false;
 let selectionAnimationComplete = false;
+const overviewRouteDetails = new Map<
+	string,
+	{
+		route: Activity["route"];
+		display?: { zoom: number; points: Activity["route"] };
+	}
+>();
+let overviewRouteZoom = 0;
 let kilometerMarkers: maplibregl.Marker[] = [];
 let endpointMarkers: maplibregl.Marker[] = [];
 function activityAtLocation() {
@@ -129,16 +140,27 @@ function activityAtLocation() {
 	);
 }
 
-function visitActivityIndex(kind: ActivityTab = "all") {
-	const destination = url(activityCategoryPath(kind));
+function activityDetailHref(id: string, kind: ActivityTab) {
+	const path = url(activityDetailPath(id));
+	return kind === "all" ? `${path}?category=all` : path;
+}
+
+function visitActivityIndex(kind: ActivityTab = "all", showActivities = false) {
+	const query =
+		showActivities && (kind === "all" || kind === "run")
+			? "?tab=activities"
+			: "";
+	const destination = url(activityCategoryPath(kind)) + query;
 	if (window.swup) void window.swup.navigate(destination);
 	else location.assign(destination);
 }
 
 function updateActivityTitle(activity?: Activity) {
-	const title = activity
-		? (names[activity.id] ?? activity.title)
-		: activityCategoryTitle(selectedKind);
+	const title = !activity
+		? activityCategoryTitle(selectedKind)
+		: isTrackKind(activity.kind)
+			? (names[activity.id] ?? activity.title)
+			: activityDisplayLabel(activity);
 	document.title = `${title} · ${siteConfig.title}`;
 	const robotsTag = document.head.querySelector<HTMLMetaElement>(
 		"meta[data-activity-robots]",
@@ -163,24 +185,30 @@ function updateActivityTitle(activity?: Activity) {
 }
 
 function usesStandaloneNavigation() {
-	return Boolean(
-		detailActivityId && (!standaloneTrack || window.innerWidth <= 800),
-	);
+	return Boolean(detailActivityId && window.innerWidth <= 800);
 }
 
-function syncActivityUrl(id: string | null, replace = false) {
+function syncActivityUrl(
+	id: string | null,
+	{ replace = false, showActivities = false } = {},
+) {
 	if (usesStandaloneNavigation()) {
 		if (!id) visitActivityIndex();
 		return;
 	}
 	const next = new URL(window.location.href);
-	const path = url(
+	next.pathname = url(
 		id ? activityDetailPath(id) : activityCategoryPath(selectedKind),
 	);
-	if (next.pathname !== path || next.searchParams.has("activity")) {
-		next.pathname = path;
-		next.searchParams.delete("activity");
-		next.searchParams.delete("kind");
+	next.searchParams.delete("activity");
+	next.searchParams.delete("kind");
+	if (id && selectedKind === "all") next.searchParams.set("category", "all");
+	else next.searchParams.delete("category");
+	if (showActivities && (selectedKind === "all" || selectedKind === "run"))
+		next.searchParams.set("tab", "activities");
+	else next.searchParams.delete("tab");
+
+	if (next.href !== window.location.href) {
 		const href = `${next.pathname}${next.search}${next.hash}`;
 		// Swup reads the target URL from the history entry on popstate.
 		const state = { ...window.history.state, url: href };
@@ -221,19 +249,14 @@ $: filtered = selectedActivities.filter(
 		isTrackKind(activity.kind) &&
 		(selectedDay === null || shanghaiDay(activity.date) === selectedDay),
 );
-$: otherActivities = selectedActivities.filter(
+$: displayedActivities = selectedActivities.filter(
 	(activity) =>
-		!isTrackKind(activity.kind) &&
-		(selectedDay === null || shanghaiDay(activity.date) === selectedDay),
+		(selectedDay === null || shanghaiDay(activity.date) === selectedDay) &&
+		(selectedKind !== "all" ||
+			isTrackKind(activity.kind) ||
+			selectedDay !== null ||
+			activity.id === activityWithoutTrack?.id),
 );
-$: displayedActivities =
-	selectedKind === "other"
-		? otherActivities
-		: selectedKind === "all" && selectedDay !== null
-			? selectedActivities.filter(
-					(activity) => shanghaiDay(activity.date) === selectedDay,
-				)
-			: filtered;
 $: distance = selectedActivities.reduce(
 	(sum, activity) => sum + activity.distanceKm,
 	0,
@@ -243,7 +266,8 @@ $: durationMinutes = selectedActivities.reduce(
 	0,
 );
 $: cities = collectCities(filtered);
-$: displayedActivityId = pendingActivity?.id ?? selectedActivityId;
+$: displayedActivityId =
+	pendingActivity?.id ?? selectedActivityId ?? activityWithoutTrack?.id;
 $: focusedActivity =
 	activities.find((activity) => activity.id === displayedActivityId) ??
 	activityWithoutTrack ??
@@ -313,7 +337,7 @@ onMount(() => {
 	const overviewRequest = new AbortController();
 	let overviewRequested = false;
 	const loadDesktopOverview = async () => {
-		if (!standaloneTrack || !desktop.matches || overviewRequested) return;
+		if (!detailActivityId || !desktop.matches || overviewRequested) return;
 		overviewRequested = true;
 		try {
 			const response = await fetch(url("/data/activity-overview.json"), {
@@ -358,7 +382,13 @@ onMount(() => {
 async function restoreActivityFromUrl() {
 	const activity = activityAtLocation();
 	if (activity) {
-		selectedKind = isTrackKind(activity.kind) ? activity.kind : "other";
+		const category = new URLSearchParams(location.search).get("category");
+		selectedKind =
+			category === "all"
+				? "all"
+				: isTrackKind(activity.kind)
+					? activity.kind
+					: "other";
 		selectedYear = "all";
 		selectedDay = null;
 		mobileSheetTab = "activities";
@@ -370,7 +400,8 @@ async function restoreActivityFromUrl() {
 			inline: "nearest",
 		});
 		focusActivity(activity, false, false);
-		if (!usesStandaloneNavigation()) syncActivityUrl(activity.id, true);
+		if (!usesStandaloneNavigation())
+			syncActivityUrl(activity.id, { replace: true });
 		await tick();
 	} else {
 		const kind =
@@ -384,6 +415,11 @@ async function restoreActivityFromUrl() {
 			activityWithoutTrack
 		)
 			applyCategory(kind);
+		mobileSheetTab =
+			(kind !== "all" && kind !== "run") ||
+			new URLSearchParams(location.search).get("tab") === "activities"
+				? "activities"
+				: "goals";
 		updateActivityTitle();
 		await tick();
 		kindScroller.querySelector('button[aria-pressed="true"]')?.scrollIntoView({
@@ -408,6 +444,9 @@ function mountMap(darkMap: boolean) {
 		passive: true,
 	});
 	maplibregl.setWorkerUrl(workerUrl);
+	const overviewRequests = new Map<string, AbortController>();
+	const failedOverviewRoutes = new Set<string>();
+	let overviewRoutesChanged = false;
 	const instance = new maplibregl.Map({
 		container: mapContainer,
 		style: darkMap ? DARK_MAP_STYLE : LIGHT_MAP_STYLE,
@@ -439,23 +478,86 @@ function mountMap(darkMap: boolean) {
 		new maplibregl.NavigationControl({ showCompass: false }),
 		"bottom-right",
 	);
+	instance.on("moveend", () => failedOverviewRoutes.clear());
+	instance.on("idle", () => {
+		if (!mapReady || selectedActivityId) return;
+		const currentZoom = instance.getZoom();
+		const zoom =
+			currentZoom < ROUTE_REFINEMENT_ZOOM
+				? 0
+				: Math.min(FULL_ROUTE_ZOOM, Math.floor(currentZoom * 2) / 2);
+		if (zoom !== overviewRouteZoom || overviewRoutesChanged) {
+			overviewRouteZoom = zoom;
+			overviewRoutesChanged = false;
+			if (overviewRouteDetails.size) renderOverviewRoutes(filtered);
+		}
+		if (zoom < ROUTE_REFINEMENT_ZOOM) return;
+		const visible = instance.queryRenderedFeatures({
+			layers: ["activity-route-hits"],
+		});
+		for (const feature of visible) {
+			if (overviewRequests.size >= 4) break;
+			const id: unknown = feature.properties?.id;
+			if (
+				typeof id !== "string" ||
+				overviewRouteDetails.has(id) ||
+				overviewRequests.has(id) ||
+				failedOverviewRoutes.has(id)
+			)
+				continue;
+			const request = new AbortController();
+			overviewRequests.set(id, request);
+			void fetch(url(`/data/activity-routes/${activityRouteKey(id)}.json`), {
+				signal: request.signal,
+			})
+				.then(async (response) => {
+					if (!response.ok) throw new Error("Route details unavailable");
+					const route: Activity["route"] = await response.json();
+					if (
+						!Array.isArray(route) ||
+						route.length < 2 ||
+						!route.every(
+							(point) =>
+								Array.isArray(point) &&
+								point.length === 2 &&
+								point.every(Number.isFinite),
+						)
+					)
+						throw new Error("Invalid route geometry");
+					if (request.signal.aborted) return;
+					overviewRouteDetails.set(id, { route });
+					overviewRoutesChanged = true;
+				})
+				.catch(() => {
+					if (!request.signal.aborted) failedOverviewRoutes.add(id);
+				})
+				.finally(() => {
+					overviewRequests.delete(id);
+					if (map === instance && !request.signal.aborted)
+						instance.triggerRepaint();
+				});
+		}
+	});
 	map.once("load", () => {
 		mapContainer.dataset.mapPainted = "";
 		document.dispatchEvent(new Event("activity-map-painted"));
 	});
 	instance.on("click", "city-hits", (event) => {
+		if (selectedActivityId || activityWithoutTrack) return;
 		const city = cities.find(
 			(item) => item.name === event.features?.[0]?.properties?.name,
 		);
 		if (city) focusCity(city);
 	});
 	instance.on("click", "region-single-city-hits", (event) => {
+		if (selectedActivityId || activityWithoutTrack) return;
 		const city = cities.find(
 			(item) => item.name === event.features?.[0]?.properties?.name,
 		);
 		if (city) focusCity(city);
 	});
 	instance.on("click", "region-count-circles", (event) => {
+		if (selectedActivityId || activityWithoutTrack) return;
 		const points = regionCities.get(event.features?.[0]?.properties?.shapeID);
 		if (!points?.length) return;
 		const bounds = new maplibregl.LngLatBounds(points[0], points[0]);
@@ -470,16 +572,9 @@ function mountMap(darkMap: boolean) {
 		instance.easeTo({ ...camera, duration: 650 });
 	});
 	instance.on("click", "activity-route-hits", (event) => {
+		if (selectedActivityId || activityWithoutTrack) return;
 		const id = event.features?.[0]?.properties?.id;
 		const activity = activities.find((item) => item.id === id);
-		if (activity) focusActivity(activity);
-	});
-	instance.on("click", "selected-route-hits", () => {
-		const activity = activities.find((item) => item.id === selectedActivityId);
-		if (activity) focusActivity(activity);
-	});
-	instance.on("click", "selected-route-overview-hit", () => {
-		const activity = activities.find((item) => item.id === selectedActivityId);
 		if (activity) focusActivity(activity);
 	});
 	const interactiveLayers = [
@@ -490,12 +585,21 @@ function mountMap(darkMap: boolean) {
 		"region-single-city-hits",
 		"region-count-circles",
 	];
-	instance.on("click", (event) => {
-		if (!mapReady || !selectedActivityId) return;
-		const hits = instance.queryRenderedFeatures(event.point, {
-			layers: interactiveLayers,
-		});
-		if (hits.length === 0) showAllRoutesAtCurrentZoom();
+	instance.on("click", () => {
+		if (!mapReady) return;
+		if (activityWithoutTrack) {
+			if (window.innerWidth > 800) workoutPopupOpen = !workoutPopupOpen;
+			return;
+		}
+		if (!selectedActivityId) return;
+		if (finishSelectedAnimation) {
+			finishSelectedAnimation();
+			return;
+		}
+		if (selectionAnimationComplete && detailedActivity) {
+			if (selectionPopup) hideSelectionPopup();
+			else showSelectionPopup(detailedActivity);
+		}
 	});
 	for (const layer of interactiveLayers) {
 		instance.on("mouseenter", layer, () => {
@@ -514,23 +618,12 @@ function mountMap(darkMap: boolean) {
 		for (const marker of endpointMarkers) {
 			marker.getElement().style.display = showRoutes ? "" : "none";
 		}
-		const selected = activities.find(
-			(activity) => activity.id === selectedActivityId,
-		);
 		if (
-			selected &&
-			selectionAnimationComplete &&
-			!showRoutes &&
-			(!selectionPopup || !selectionPopupIsOverview)
+			detailedActivity &&
+			selectionPopup &&
+			selectionPopupIsOverview === showRoutes
 		)
-			showSelectionPopup(selected);
-		if (
-			selected &&
-			selectionAnimationComplete &&
-			showRoutes &&
-			selectionPopupIsOverview
-		)
-			showSelectionPopup(selected);
+			showSelectionPopup(detailedActivity);
 	});
 	instance.on("zoomstart", (event) => {
 		if (event.originalEvent) setRegionalOverview(false);
@@ -648,6 +741,7 @@ function mountMap(darkMap: boolean) {
 		});
 		map?.addSource("activities", {
 			type: "geojson",
+			maxzoom: 22,
 			data: { type: "FeatureCollection", features: [] },
 		});
 		map?.addLayer({
@@ -856,6 +950,7 @@ function mountMap(darkMap: boolean) {
 		if (sheetSettleFrame !== undefined) cancelAnimationFrame(sheetSettleFrame);
 		if (sheetFinishFrame !== undefined) cancelAnimationFrame(sheetFinishFrame);
 		stopAnimation();
+		for (const request of overviewRequests.values()) request.abort();
 		mapContainer.removeEventListener("wheel", finishAnimationOnMapInput);
 		mapContainer.removeEventListener("touchmove", finishAnimationOnMapInput);
 		instance.remove();
@@ -864,7 +959,41 @@ function mountMap(darkMap: boolean) {
 	};
 }
 
-function renderRoutes(items: Activity[], cityVisits: CityVisit[]) {
+function overviewRoutePoints(activity: Activity): Activity["route"] {
+	if (overviewRouteZoom < ROUTE_REFINEMENT_ZOOM) return activity.route;
+	const detail = overviewRouteDetails.get(activity.id);
+	if (!detail) return activity.route;
+	if (detail.display?.zoom !== overviewRouteZoom)
+		detail.display = {
+			zoom: overviewRouteZoom,
+			points: detailRouteAtZoom(detail.route, overviewRouteZoom),
+		};
+	return detail.display.points;
+}
+
+function renderOverviewRoutes(items: Activity[]) {
+	const source = map?.getSource("activities") as GeoJSONSource | undefined;
+	if (!source) return;
+	source.setData({
+		type: "FeatureCollection",
+		features: items
+			.filter(({ route }) => route.length > 1)
+			.map((activity) => ({
+				type: "Feature",
+				properties: { id: activity.id, kind: activity.kind },
+				geometry: {
+					type: "LineString",
+					coordinates: overviewRoutePoints(activity),
+				},
+			})),
+	});
+}
+
+function renderRoutes(
+	items: Activity[],
+	cityVisits: CityVisit[],
+	keepViewport = false,
+) {
 	if (!map || !mapReady) return;
 	const source = map.getSource("activities") as GeoJSONSource | undefined;
 	const citySource = map.getSource("cities") as GeoJSONSource | undefined;
@@ -880,21 +1009,7 @@ function renderRoutes(items: Activity[], cityVisits: CityVisit[]) {
 		selectedActivityId = null;
 		stopAnimation();
 	}
-	const routes = selected
-		? []
-		: items.filter((activity) => activity.route.length > 1);
-	source.setData({
-		type: "FeatureCollection",
-		features: routes.map((activity) => ({
-			type: "Feature" as const,
-			properties: {
-				id: activity.id,
-				kind: activity.kind,
-				title: activity.title,
-			},
-			geometry: { type: "LineString" as const, coordinates: activity.route },
-		})),
-	});
+	renderOverviewRoutes(selected ? [] : items);
 	const cityLocations: MapPoint[] = cityVisits.map((city) => [
 		city.longitude,
 		city.latitude,
@@ -951,7 +1066,7 @@ function renderRoutes(items: Activity[], cityVisits: CityVisit[]) {
 			},
 		})),
 	});
-	if (!selected && !preserveViewport)
+	if (!selected && !preserveViewport && !keepViewport)
 		fitToActivities(items, cityVisits, visitedRegions);
 }
 
@@ -963,9 +1078,7 @@ function stopAnimation() {
 	animationFrame = undefined;
 	finishSelectedAnimation = undefined;
 	selectionAnimationComplete = false;
-	selectionPopup?.remove();
-	selectionPopup = undefined;
-	selectionPopupIsOverview = false;
+	hideSelectionPopup();
 	for (const marker of kilometerMarkers) marker.remove();
 	kilometerMarkers = [];
 	for (const marker of endpointMarkers) marker.remove();
@@ -976,8 +1089,12 @@ function stopAnimation() {
 	}
 }
 
-function clearSelection(updateUrl = true) {
-	if (updateUrl) syncActivityUrl(null);
+function clearSelection(updateUrl = true, keepViewport = false) {
+	if (
+		updateUrl &&
+		(selectedActivityId || pendingActivity || activityWithoutTrack)
+	)
+		syncActivityUrl(null);
 	pendingActivity = undefined;
 	activityWithoutTrack = undefined;
 	selectedActivityId = null;
@@ -986,7 +1103,7 @@ function clearSelection(updateUrl = true) {
 	selectionZoomChanged = false;
 	if (mobileSheetMode === "focused") mobileSheetMode = "short";
 	stopAnimation();
-	renderRoutes(filtered, cities);
+	renderRoutes(filtered, cities, keepViewport);
 }
 
 function weatherPiece({
@@ -1014,17 +1131,23 @@ function weatherPiece({
 	return piece;
 }
 
-function showSelectionPopup(activity: Activity) {
-	if (!map || window.innerWidth <= 800) return;
-	const overview = map.getZoom() < ROUTE_DETAIL_ZOOM;
+function hideSelectionPopup() {
 	selectionPopup?.remove();
-	selectionPopupIsOverview = overview;
+	selectionPopup = undefined;
+	selectionPopupIsOverview = false;
+}
+
+function createActivityPopupContent(activity: Activity, name: string) {
 	const content = document.createElement("div");
 	content.className = "selected-route-popup";
 	const title = document.createElement("strong");
-	title.textContent = names[activity.id] ?? activity.title;
+	title.textContent = name;
 	const details = document.createElement("span");
-	details.textContent = `${activity.distanceKm.toFixed(1)} km · ${Math.round(activity.durationMinutes)} 分钟`;
+	const duration = `${Math.round(activity.durationMinutes)} 分钟`;
+	details.textContent =
+		activity.distanceKm > 0 || activity.route.length >= 2
+			? `${activity.distanceKm.toFixed(1)} km · ${duration}`
+			: duration;
 	content.append(title, details);
 	const timing = document.createElement("span");
 	const motion = formatActivityMotion(activity);
@@ -1065,6 +1188,27 @@ function showSelectionPopup(activity: Activity) {
 		source.append(document.createTextNode(sourceLabel));
 		content.append(source);
 	}
+	return content;
+}
+
+function renderWorkoutPopup(node: HTMLElement, activity: Activity) {
+	const render = (workout: Activity) =>
+		node.replaceChildren(
+			createActivityPopupContent(workout, activityDisplayLabel(workout)),
+		);
+	render(activity);
+	return { update: render };
+}
+
+function showSelectionPopup(activity: Activity) {
+	if (!map || window.innerWidth <= 800) return;
+	const overview = map.getZoom() < ROUTE_DETAIL_ZOOM;
+	selectionPopup?.remove();
+	selectionPopupIsOverview = overview;
+	const content = createActivityPopupContent(
+		activity,
+		names[activity.id] ?? activity.title,
+	);
 	const point = overview
 		? routeCenter(activity.route)
 		: activity.route[Math.floor(activity.route.length / 2)];
@@ -1381,10 +1525,16 @@ function focusActivity(
 	updateUrl = true,
 ) {
 	if (activity.route.length < 2) {
-		clearSelection(false);
+		if (toggleOnRepeat && activityWithoutTrack?.id === activity.id) {
+			clearSelection(updateUrl, true);
+			return;
+		}
+		clearSelection(false, true);
 		activityWithoutTrack = activity;
+		workoutPopupOpen = true;
 		if (updateUrl) syncActivityUrl(activity.id);
 		if (window.innerWidth <= 800) mobileSheetMode = "focused";
+		else void scrollActivityIntoView(activity.id);
 		return;
 	}
 	activityWithoutTrack = undefined;
@@ -1462,7 +1612,7 @@ function drawDetailedRoute(activity: Activity) {
 }
 
 async function selectBestEffortActivity(activity: Activity) {
-	if (activity.kind === "run") selectedYear = "all";
+	selectedYear = "all";
 	selectedDay = null;
 	await tick();
 	focusActivity(activity, false);
@@ -1487,10 +1637,24 @@ function showAllRoutesAtCurrentZoom(updateUrl = true) {
 	});
 }
 
+function openWorkout(event: MouseEvent, activity: Activity) {
+	if (
+		window.innerWidth <= 800 ||
+		event.button !== 0 ||
+		event.metaKey ||
+		event.ctrlKey ||
+		event.shiftKey ||
+		event.altKey
+	)
+		return;
+	event.preventDefault();
+	focusActivity(activity);
+}
+
 async function scrollActivityIntoView(id: string) {
 	await tick();
 	const row = [
-		...activityPanel.querySelectorAll<HTMLButtonElement>(
+		...activityPanel.querySelectorAll<HTMLElement>(
 			".activity-items .activity-item",
 		),
 	].find((item) => item.dataset.activityId === id);
@@ -1570,10 +1734,11 @@ async function selectHeatmapDay(day: string) {
 
 function returnToMobileActivities() {
 	if (detailActivityId) {
-		visitActivityIndex(selectedKind);
+		visitActivityIndex(selectedKind, true);
 		return;
 	}
-	clearSelection();
+	clearSelection(false);
+	syncActivityUrl(null, { showActivities: true });
 	mobileSheetMode = "short";
 	mobileSheetTab = "activities";
 	fitToActivities(filtered, cities);
@@ -1751,6 +1916,9 @@ function finishSheetDrag(mode: SheetMode | null) {
 
 <div class={`activity-stage kind-${selectedKind}`} class:sheet-focused={mobileSheetMode === "focused"} class:sheet-expanded={mobileSheetMode === "expanded"} class:sheet-goals={mobileSheetTab === "goals"}>
 	<div bind:this={mapContainer} class="activity-map transition-swup-fade" aria-label="跑步、徒步、步行和骑行轨迹地图"></div>
+	{#if activityWithoutTrack && workoutPopupOpen}
+		<section class="workout-popup transition-swup-fade" aria-label="活动详情" use:renderWorkoutPopup={activityWithoutTrack}></section>
+	{/if}
 	<div class="activity-toolbar">
 		<div class="toolbar-start">
 			<SiteMenu currentPath="/activities/" currentLabel="活动" />
@@ -1781,18 +1949,18 @@ function finishSheetDrag(mode: SheetMode | null) {
 			</span>
 		</button>
 	{/snippet}
-	{#snippet otherActivityRow(activity: Activity)}
-		<a class="activity-item activity-card-row" href={url(activityDetailPath(activity.id))}>
+	{#snippet otherActivityRow(activity: Activity, kind: ActivityTab)}
+		<a class="activity-item activity-card-row" class:selected={displayedActivityId === activity.id} data-activity-id={activity.id} href={activityDetailHref(activity.id, kind)} aria-current={displayedActivityId === activity.id ? "page" : undefined} onclick={(event) => openWorkout(event, activity)}>
 			<span class="other-symbol"><Icon icon={activity.kind === "volleyball" ? "material-symbols:sports-volleyball-rounded" : activity.kind === "swim" ? "material-symbols:pool-rounded" : activity.kind === "strength" || activity.kind === "workout" ? "material-symbols:fitness-center-rounded" : activity.kind === "yoga" ? "material-symbols:self-improvement-rounded" : activity.kind === "elliptical" ? "iconoven:elliptical-trainer" : activity.kind === "stair" ? "mingcute:stair-stepper-line" : activity.kind === "indoor_walk" ? "material-symbols:directions-walk-rounded" : "material-symbols:directions-run-rounded"} width="23" height="23" /></span>
 			<span class="activity-card-copy"><strong class="activity-card-title">{activityDisplayLabel(activity)}</strong><span class="activity-card-meta"><span class="activity-card-meta-piece"><Icon icon="material-symbols:schedule-rounded" width="15" height="15" /><span>{formatActivityDate(activity.date)}</span></span><span class="activity-card-meta-piece"><Icon icon="material-symbols:timer-rounded" width="15" height="15" /><span>{Math.round(activity.durationMinutes)} 分钟</span></span>{#if activity.distanceKm > 0}<span class="activity-card-meta-piece"><Icon icon="material-symbols:straighten-rounded" width="15" height="15" /><span>{activity.distanceKm.toFixed(1)} 公里</span></span>{/if}</span></span>
 		</a>
 	{/snippet}
 
-	<aside bind:this={activityPanel} class:sheet-expanded={mobileSheetMode === "expanded"} class:sheet-focused={mobileSheetMode === "focused"} class:sheet-goals={mobileSheetTab === "goals"} class:sheet-day-filtered={selectedDay !== null} class:sheet-dragging={sheetDragging} class:standalone={Boolean(detailActivityId)} class:track-detail={Boolean(standaloneTrack)} class="activity-panel transition-swup-fade" aria-label="轨迹详情" style:height={sheetDragHeight === null ? undefined : `${sheetDragHeight}px`} ontouchstart={onSheetTouchStart} ontouchmove={onSheetTouchMove} ontouchend={onSheetTouchEnd} ontouchcancel={() => (sheetTouch = null)} onwheel={onSheetWheel}>
-		{#if !detailActivityId}<div class="mobile-sheet-top"><MobileSheetControls mode={mobileSheetMode} activeTab={mobileSheetTab} showGoals={selectedKind === "all" || selectedKind === "run"} showData={selectedKind === "run" || selectedKind === "hike"} goalLabel={selectedKind === "run" ? "跑量" : "目标"} onModeChange={changeMobileSheetMode} onTabChange={changeMobileSheetTab} onDragHeight={updateSheetDragHeight} onDragEnd={finishSheetDrag} /></div>{/if}
+	<aside bind:this={activityPanel} class:sheet-expanded={mobileSheetMode === "expanded"} class:sheet-focused={mobileSheetMode === "focused"} class:sheet-goals={mobileSheetTab === "goals"} class:sheet-day-filtered={selectedDay !== null} class:sheet-dragging={sheetDragging} class:standalone={Boolean(detailActivityId)} class="activity-panel transition-swup-fade" aria-label="轨迹详情" style:height={sheetDragHeight === null ? undefined : `${sheetDragHeight}px`} ontouchstart={onSheetTouchStart} ontouchmove={onSheetTouchMove} ontouchend={onSheetTouchEnd} ontouchcancel={() => (sheetTouch = null)} onwheel={onSheetWheel}>
+		{#if !detailActivityId}<div class="mobile-sheet-top"><MobileSheetControls mode={mobileSheetMode} activeTab={mobileSheetTab} showGoals={selectedKind === "all" || selectedKind === "run"} showData={selectedKind === "run" || selectedKind === "hike" || selectedKind === "ride"} goalLabel={selectedKind === "run" ? "跑量" : "目标"} onModeChange={changeMobileSheetMode} onTabChange={changeMobileSheetTab} onDragHeight={updateSheetDragHeight} onDragEnd={finishSheetDrag} /></div>{/if}
 		{#if focusedActivity}<div class="focused-activity"><MobileActivityDetail activity={focusedActivity} title={names[focusedActivity.id] ?? focusedActivity.title} dateLabel={formatActivityDate(focusedActivity.date)} standalone={Boolean(detailActivityId)} onBack={returnToMobileActivities} /></div>{/if}
-		{#if showOverview && (selectedKind === "all" || selectedKind === "run" || selectedKind === "hike")}<div class="goal-content" class:mobile-hidden={mobileSheetTab === "activities" || mobileSheetMode === "focused"}><ActivityGoalCards activities={selectedKind === "hike" ? selectedActivities : activities} kind={selectedKind} mobileSection={mobileSheetTab === "data" ? "data" : "goals"} onSelectActivity={selectBestEffortActivity} /></div>{/if}
-		{#if showOverview}<section class="activity-card" class:mobile-hidden={mobileSheetTab !== "activities" || mobileSheetMode === "focused"} class:day-filtered={selectedDay !== null} aria-label="沿途记录">
+		{#if selectedKind === "all" || selectedKind === "run" || selectedKind === "hike" || selectedKind === "ride"}<div class="goal-content" class:mobile-hidden={mobileSheetTab === "activities" || mobileSheetMode === "focused"}><ActivityGoalCards {activities} kind={selectedKind} mobileSection={mobileSheetTab === "data" ? "data" : "goals"} onSelectActivity={selectBestEffortActivity} /></div>{/if}
+		<section class="activity-card" class:mobile-hidden={mobileSheetTab !== "activities" || mobileSheetMode === "focused"} class:day-filtered={selectedDay !== null} aria-label="沿途记录">
 			<div class="panel-intro"><h1>{activityCategoryTitle(selectedKind)}</h1></div>
 			<div class="heatmap-section">
 				<div class="heatmap-heading">
@@ -1824,36 +1992,30 @@ function finishSheetDrag(mode: SheetMode | null) {
 			</div>
 			<div class="activity-section">
 				<div class="activity-heading"><h2>{selectedKind === "other" ? "其他运动" : selectedKind === "all" && selectedDay ? "活动" : "活动轨迹"}{selectedDay ? ` · ${selectedDay}` : ""}</h2></div>
-				{#if activityWithoutTrack}
-					<div class="desktop-activity-detail">
-						<MobileActivityDetail activity={activityWithoutTrack} title={names[activityWithoutTrack.id] ?? activityWithoutTrack.title} dateLabel={formatActivityDate(activityWithoutTrack.date)} onBack={() => { activityWithoutTrack = undefined; syncActivityUrl(null); }} />
-					</div>
-				{/if}
 				{#if displayedActivities.length > 0}
-					<div class="activity-items" class:desktop-hidden={activityWithoutTrack !== undefined}>
+					<div class="activity-items">
 						{#each displayedActivities as activity (activity.id)}
-							{#if isTrackKind(activity.kind)}{@render activityRow(activity)}{:else}{@render otherActivityRow(activity)}{/if}
+							{#if isTrackKind(activity.kind)}{@render activityRow(activity)}{:else}{@render otherActivityRow(activity, selectedKind)}{/if}
 						{/each}
 					</div>
 				{:else}
 					<p class="empty">{activities.length ? "这个筛选下没有活动。" : "活动数据尚未接入。"}</p>
 				{/if}
 			</div>
-		</section>{/if}
+		</section>
 	</aside>
 </div>
 
 <style lang="scss">
 	@use "../../../styles/activity-card" as sharedCard;
 	@use "../../../styles/nav-segment" as segment;
-	.activity-stage { --activity-edge: 1rem; position: relative; width: 100%; height: 100svh; overflow: hidden; background: var(--activity-stage-bg); color: var(--activity-text); }
+	.activity-stage { --activity-edge: 1rem; --panel-width: min(40rem, calc(100% - 2 * var(--activity-edge))); position: relative; width: 100%; height: 100svh; overflow: hidden; background: var(--activity-stage-bg); color: var(--activity-text); }
 	.activity-stage.kind-run { --heat-1: #f6e3d1; --heat-2: #efc7a2; --heat-3: #e7aa7c; --heat-4: #d98c58; }
 	.activity-stage.kind-hike { --heat-1: #dce6f4; --heat-2: #b6c9e4; --heat-3: #7896c3; --heat-4: #385a8d; }
 	.activity-stage.kind-ride { --heat-1: #cbe9dc; --heat-2: #91cbb4; --heat-3: #5da88d; --heat-4: #2d8068; }
 	.activity-stage.kind-walk { --heat-1: #ddd6ee; --heat-2: #bdb0dc; --heat-3: #9985c6; --heat-4: #735ca7; }
 	.activity-stage.kind-other { --heat-1: #cfdeec; --heat-2: #9ebfdc; --heat-3: #6a9dc5; --heat-4: #3d759f; }
 	.mobile-sheet-top, .focused-activity { display: none; }
-	.activity-panel.standalone:not(.track-detail) .focused-activity { display: flex; border-radius: 1rem; background: var(--activity-surface); }
 	.activity-item[href] { text-decoration: none; }
 	.activity-map { position: absolute; inset: 0; }
 	.activity-toolbar { position: absolute; z-index: 50; top: calc(var(--activity-edge) + env(safe-area-inset-top)); inset-inline: var(--activity-edge); display: flex; align-items: start; gap: .75rem; container: blog-toolbar / inline-size; }
@@ -1873,7 +2035,7 @@ function finishSheetDrag(mode: SheetMode | null) {
 	:global(.dark) .kind-ride .activity-switch button.active { color: #87c8ab; }
 	:global(.dark) .kind-walk .activity-switch button.active { color: #b7a6e5; }
 	:global(.dark) .kind-other .activity-switch button.active { color: #a3c9e6; }
-	.activity-panel { --panel-width: min(40rem, calc(100% - 2 * var(--activity-edge))); --thumbnail-size: 3rem; position: absolute; top: 5.5rem; left: var(--activity-edge); display: flex; flex-direction: column; gap: .75rem; width: var(--panel-width); height: min(48rem, calc(100svh - 6.75rem)); }
+	.activity-panel { --thumbnail-size: 3rem; position: absolute; top: 5.5rem; left: var(--activity-edge); display: flex; flex-direction: column; gap: .75rem; width: var(--panel-width); height: min(48rem, calc(100svh - 6.75rem)); }
 	.activity-card { border-radius: 1rem; background: var(--activity-surface); }
 	.activity-card { @include sharedCard.shell; --activity-card-inline-padding: 1.1rem; display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: hidden; padding-inline: 0; padding-bottom: 0; }
 	.activity-card.day-filtered { flex: none; }
@@ -1885,12 +2047,14 @@ function finishSheetDrag(mode: SheetMode | null) {
 	.heatmap-section { min-height: 0; margin-top: .75rem; }
 	.heatmap-heading { display: flex; align-items: center; justify-content: space-between; gap: .65rem; padding-inline-start: var(--activity-card-inline-padding); margin-bottom: .35rem; }
 	.heatmap-heading h2 { margin: 0; white-space: nowrap; }
-	.year-selector { display: flex; align-items: center; gap: .2rem; max-width: 72%; min-width: 0; }
-	.year-selector button { flex: none; padding: .32rem .55rem; border: 1px solid var(--activity-border); font-size: .78rem; }
+	.year-selector { --year-button-height: 1.875rem; display: flex; align-items: flex-start; max-width: 72%; min-width: 0; }
+	.year-selector button { display: inline-flex; align-items: center; justify-content: center; flex: none; box-sizing: border-box; block-size: var(--year-button-height); padding: 0 .55rem; border: 1px solid var(--activity-border); font-size: .78rem; }
+	.year-selector > button { margin-inline-end: .35rem; }
 	.year-scroll-frame { position: relative; min-width: 0; }
-	.year-scroll { display: flex; gap: .2rem; min-width: 0; padding: .25rem var(--activity-card-inline-padding) .35rem .25rem; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; touch-action: pan-x; scrollbar-width: none; }
+	.year-scroll-frame::before { position: absolute; inset-block-start: 0; inset-inline-start: 0; z-index: 1; width: 1px; block-size: var(--year-button-height); background: var(--activity-border); content: ""; pointer-events: none; }
+	.year-scroll { display: flex; gap: .2rem; min-width: 0; padding: 0 var(--activity-card-inline-padding) .35rem .35rem; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; touch-action: pan-x; scrollbar-width: none; }
 	.year-scroll::-webkit-scrollbar { height: 0; }
-	.year-scroll-frame :global(.year-scroll-progress) { --os-size: 3px; --os-handle-border-radius: 3px; inset-inline: .25rem var(--activity-card-inline-padding); }
+	.year-scroll-frame :global(.year-scroll-progress) { --os-size: 3px; --os-handle-border-radius: 3px; inset-inline: .35rem var(--activity-card-inline-padding); }
 	h2 { margin: 0 0 .4rem; color: var(--activity-faint); font-size: .78rem; font-weight: 700; }
 	.heatmap-scroll { width: 100%; padding-inline: var(--activity-card-inline-padding); overflow-y: hidden; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
 	.heatmap-scroll::-webkit-scrollbar { height: 0; }
@@ -1927,10 +2091,10 @@ function finishSheetDrag(mode: SheetMode | null) {
 	.activity-items { @include sharedCard.list; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; column-gap: .35rem; min-height: 0; padding-block-end: .75rem; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-color: var(--activity-scrollbar) transparent; scrollbar-width: thin; }
 	.activity-items::-webkit-scrollbar { width: 6px; }
 	.activity-items::-webkit-scrollbar-thumb { border-radius: 1rem; background: var(--activity-scrollbar); }
-	.activity-items.desktop-hidden { display: none; }
-	.desktop-activity-detail { display: flex; }
 	.activity-item.selected { background: var(--activity-selected); }
 	.other-symbol { display: grid; place-items: center; width: var(--thumbnail-size, 3rem); height: var(--thumbnail-size, 3rem); flex: none; border-radius: .72rem; background: var(--activity-other); color: #5d87a8; }
+	.workout-popup { position: absolute; z-index: 1; top: 50%; inset-inline: calc(var(--panel-width) + 2 * var(--activity-edge)) var(--activity-edge); transform: translateY(-50%); width: fit-content; max-width: min(180px, calc(100% - var(--panel-width) - 3 * var(--activity-edge))); margin-inline: auto; background: var(--activity-surface-solid); color: var(--activity-text); overflow-wrap: anywhere; }
+	.workout-popup,
 	:global(.activity-popup .maplibregl-popup-content) { border-radius: .7rem; padding: .65rem .8rem; box-shadow: 0 8px 24px #26303630; }
 	:global(.dark .activity-popup .maplibregl-popup-content) { background: var(--activity-surface-solid); color: var(--activity-text); }
 	:global(.dark .activity-popup.maplibregl-popup-anchor-bottom .maplibregl-popup-tip) { border-top-color: var(--activity-surface-solid); }
@@ -1941,7 +2105,7 @@ function finishSheetDrag(mode: SheetMode | null) {
 	:global(.selected-route-popup .popup-activity-metadata) { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .8rem; }
 	:global(.selected-route-popup .popup-activity-source) { justify-self: end; display: inline-flex; align-items: center; gap: .25rem; margin-top: .2rem; text-align: right; overflow-wrap: anywhere; }
 	:global(.popup-activity-source img) { flex: none; border-radius: .2rem; }
-	:global(.selected-route-popup .popup-weather) { display: flex; align-items: center; gap: .7rem; }
+	:global(.selected-route-popup .popup-weather) { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .7rem; }
 	:global(.selected-route-popup .popup-weather-piece) { display: inline-flex; align-items: center; gap: .18rem; white-space: nowrap; }
 	:global(.selected-route-popup .popup-weather-piece svg) { flex: none; color: var(--activity-faint); }
 	:global(.activity-km-marker) { --km-color: #c96643; display: grid; place-items: center; width: 1.4rem; height: 1.4rem; border: 2px solid #fff; border-radius: 50%; background: var(--km-color); box-shadow: 0 2px 7px #26303640; color: #fff; font-size: .68rem; font-weight: 800; line-height: 1; pointer-events: none; }
@@ -1989,8 +2153,7 @@ function finishSheetDrag(mode: SheetMode | null) {
 		.heatmap-summary small { font-size: .63rem; }
 		.activity-section { flex: none; min-height: auto; margin-top: .7rem; }
 		.activity-items { grid-template-columns: 1fr; max-height: none; margin-inline: -.35rem; padding-block-end: 0; overflow: visible; }
-		.activity-items.desktop-hidden { display: grid; }
-		.desktop-activity-detail { display: none; }
+		.workout-popup { display: none; }
 		.activity-item { min-height: 3.3rem; padding: .3rem .35rem; }
 	}
 	@media (min-width: 801px) and (max-height: 800px) {
