@@ -22,6 +22,7 @@ import {
 	type TrackKind,
 	trackKinds,
 } from "../data/activities";
+import { activityAirIcon } from "../data/activity-air-icon";
 import {
 	activityTrackIcon,
 	formatActivityDate,
@@ -906,6 +907,7 @@ function clearSelection(updateUrl = true) {
 }
 
 const weatherIconPaths = {
+	aqi: activityAirIcon,
 	temperature:
 		"M14 11q-.425 0-.712-.288T13 10t.288-.712T14 9h3q.425 0 .713.288T18 10t-.288.713T17 11zm0-4q-.425 0-.712-.288T13 6t.288-.712T14 5h6q.425 0 .713.288T21 6t-.288.713T20 7zM4.463 19.538Q3 18.075 3 16q0-1.2.525-2.238T5 12V6q0-1.25.875-2.125T8 3t2.125.875T11 6v6q.95.725 1.475 1.763T13 16q0 2.075-1.463 3.538T8 21t-3.537-1.463M5 16h6q0-.725-.312-1.35T9.8 13.6L9 13V6q0-.425-.288-.712T8 5t-.712.288T7 6v7l-.8.6q-.575.425-.888 1.05T5 16",
 	humidity:
@@ -940,6 +942,8 @@ function showSelectionPopup(activity: Activity) {
 	const details = document.createElement("span");
 	details.textContent = `${activity.distanceKm.toFixed(1)} km · ${activity.durationMinutes} 分钟`;
 	content.append(title, details);
+	const metadata = document.createElement("div");
+	metadata.className = "popup-activity-metadata";
 	if (
 		activity.temperatureCelsius !== undefined ||
 		activity.humidityPercent !== undefined ||
@@ -953,13 +957,9 @@ function showSelectionPopup(activity: Activity) {
 			);
 		if (activity.humidityPercent !== undefined)
 			weather.append(weatherPiece("humidity", `${activity.humidityPercent}%`));
-		if (activity.airQualityIndex !== undefined) {
-			const aqi = document.createElement("span");
-			aqi.className = "popup-weather-piece";
-			aqi.textContent = `AQI ${activity.airQualityIndex}`;
-			weather.append(aqi);
-		}
-		content.append(weather);
+		if (activity.airQualityIndex !== undefined)
+			weather.append(weatherPiece("aqi", `AQI ${activity.airQualityIndex}`));
+		metadata.append(weather);
 	}
 	const sourceLabel = activitySourceLabel(activity);
 	if (sourceLabel) {
@@ -974,8 +974,9 @@ function showSelectionPopup(activity: Activity) {
 			source.append(icon);
 		}
 		source.append(document.createTextNode(sourceLabel));
-		content.append(source);
+		metadata.append(source);
 	}
+	if (metadata.childElementCount) content.append(metadata);
 	const point = overview
 		? routeCenter(activity.route)
 		: activity.route[Math.floor(activity.route.length / 2)];
@@ -998,7 +999,7 @@ function showSelectionPopup(activity: Activity) {
 		closeOnClick: false,
 		offset: 12,
 		anchor,
-		maxWidth: "180px",
+		maxWidth: sourceLabel ? "20rem" : "180px",
 		className: "activity-popup",
 	})
 		.setLngLat(point)
@@ -1829,7 +1830,8 @@ function finishSheetDrag(mode: SheetMode | null) {
 	:global(.dark .activity-popup.maplibregl-popup-anchor-right .maplibregl-popup-tip) { border-left-color: var(--activity-surface-solid); }
 	:global(.selected-route-popup) { display: grid; gap: .2rem; font-size: .8rem; }
 	:global(.selected-route-popup span) { color: var(--activity-muted); font-size: .72rem; }
-	:global(.selected-route-popup .popup-activity-source) { justify-self: end; display: inline-flex; align-items: center; gap: .25rem; margin-top: .2rem; text-align: right; }
+	:global(.selected-route-popup .popup-activity-metadata) { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .8rem; }
+	:global(.selected-route-popup .popup-activity-source) { display: inline-flex; align-items: center; margin-inline-start: auto; gap: .25rem; text-align: right; white-space: nowrap; }
 	:global(.popup-activity-source img) { flex: none; border-radius: .2rem; }
 	:global(.selected-route-popup .popup-weather) { display: flex; align-items: center; gap: .7rem; }
 	:global(.selected-route-popup .popup-weather-piece) { display: inline-flex; align-items: center; gap: .18rem; white-space: nowrap; }

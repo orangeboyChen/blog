@@ -2,6 +2,7 @@
 import Icon from "@iconify/svelte";
 import appleHealthIcon from "../assets/apple-health.jpg?url";
 import { type Activity, activitySourceLabel } from "../data/activities";
+import { activityAirIcon } from "../data/activity-air-icon";
 import { formatActivityMotion } from "../data/activity-format";
 
 export let activity: Activity;
@@ -28,16 +29,14 @@ $: hasWeather =
 		<div><small>时长</small><strong>{Math.round(activity.durationMinutes)} <span>分钟</span></strong></div>
 		<div><small>{activity.kind === "ride" ? "均速" : "配速"}</small><strong>{formatActivityMotion(activity)}</strong></div>
 	</div>
-	{#if hasWeather}
-		<div class="detail-weather">
-			{#if activity.temperatureCelsius !== undefined}<span><Icon icon="material-symbols:thermostat-rounded" width="16" height="16" />{activity.temperatureCelsius}°C</span>{/if}
-			{#if activity.humidityPercent !== undefined}<span><Icon icon="material-symbols:humidity-percentage-rounded" width="16" height="16" />{activity.humidityPercent}%</span>{/if}
-			{#if activity.airQualityIndex !== undefined}<span>AQI {activity.airQualityIndex}</span>{/if}
-		</div>
-	{/if}
-	</div>
-	<div class="detail-footer" class:without-source={!sourceLabel}>
-		<button class="activity-card-action" onclick={onBack}><Icon icon="material-symbols:arrow-back-rounded" width="18" height="18" />返回活动</button>
+	<div class="detail-metadata">
+		{#if hasWeather}
+			<div class="detail-weather">
+				{#if activity.temperatureCelsius !== undefined}<span><Icon icon="material-symbols:thermostat-rounded" width="16" height="16" />{activity.temperatureCelsius}°C</span>{/if}
+				{#if activity.humidityPercent !== undefined}<span><Icon icon="material-symbols:humidity-percentage-rounded" width="16" height="16" />{activity.humidityPercent}%</span>{/if}
+				{#if activity.airQualityIndex !== undefined}<span><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d={activityAirIcon} /></svg>AQI {activity.airQualityIndex}</span>{/if}
+			</div>
+		{/if}
 		{#if sourceLabel}
 			<span class="detail-source">
 				{#if activity.source === "health"}<img src={appleHealthIcon} width="14" height="14" alt="" />{/if}
@@ -45,6 +44,8 @@ $: hasWeather =
 			</span>
 		{/if}
 	</div>
+	</div>
+	<button class="activity-card-action" onclick={onBack}><Icon icon="material-symbols:arrow-back-rounded" width="18" height="18" />返回活动</button>
 </section>
 
 <style lang="scss">
@@ -54,11 +55,8 @@ $: hasWeather =
 	.detail-content::-webkit-scrollbar-thumb { border-radius: 1rem; background: var(--activity-scrollbar); }
 	.detail-heading { display: grid; flex: none; gap: .16rem; }
 	.detail-heading > span { color: var(--activity-faint); font-size: .7rem; }
-	.detail-footer { display: flex; flex: none; align-items: center; gap: .55rem; }
-	.detail-footer > button { flex: 0 1 auto; width: auto; padding-inline: .75rem; }
-	@media (width > 800px) {
-		.detail-footer > button, .detail-footer.without-source { display: none; }
-	}
+	.detail-metadata { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: .25rem .7rem; }
+	.detail-metadata:empty { display: none; }
 	.detail-source { display: inline-flex; align-items: center; max-width: 55%; margin-inline-start: auto; gap: .25rem; color: var(--activity-faint); font-size: .7rem; text-align: right; overflow-wrap: anywhere; }
 	.detail-source img { flex: none; border-radius: .2rem; }
 	h1, h2 { margin: 0; overflow: hidden; color: var(--activity-text); font-size: 1rem; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
