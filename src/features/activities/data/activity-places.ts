@@ -14,6 +14,7 @@ export type PlaceGeometry =
 	| { type: "MultiPolygon"; coordinates: RoutePoint[][][] };
 export type Place = {
 	name: string;
+	nameEn?: string;
 	kind: string;
 	layerName: string;
 	rank: number | null;
@@ -24,8 +25,9 @@ export type Place = {
 export type RouteActivity = {
 	kind: string;
 	route: RoutePoint[];
-	city?: { name: string };
+	city?: { name: string; nameEn?: string };
 	place?: string | null;
+	placeEn?: string;
 };
 
 const TILE_ZOOM = 14;
@@ -167,6 +169,12 @@ function placesInTile(bytes: Uint8Array, x: number, y: number): Place[] {
 				continue;
 			const name = placeName(feature.properties);
 			if (!name) continue;
+			const alternate =
+				feature.properties["name:en"] ?? feature.properties.name;
+			const nameEn =
+				typeof alternate === "string" && /\p{Script=Latin}/u.test(alternate)
+					? alternate.trim()
+					: undefined;
 			const geometry = feature.toGeoJSON(x, y, TILE_ZOOM)
 				.geometry as PlaceGeometry;
 			if (
@@ -181,6 +189,7 @@ function placesInTile(bytes: Uint8Array, x: number, y: number): Place[] {
 				continue;
 			places.push({
 				name,
+				nameEn,
 				kind,
 				layerName,
 				rank: Number(feature.properties.rank) || null,
@@ -324,10 +333,10 @@ function bestCoveringPlace(
 	return best;
 }
 
-export function bestPlace(
+function bestPlaceMatch(
 	activity: RouteActivity,
 	places: Place[],
-): string | null {
+): Place | null {
 	if (activity.route.length < 2) return null;
 	const samples = sampledRoute(activity.route);
 	const bounds = geometryBounds({ coordinates: activity.route });
@@ -350,7 +359,7 @@ export function bestPlace(
 				),
 		),
 	);
-	if (landmarks) return landmarks.name.split(/\s[-–]\s/).at(-1) ?? null;
+	if (landmarks) return landmarks;
 	if (activity.kind === "hike") {
 		let peak: Place | null = null;
 		let peakScore = Number.POSITIVE_INFINITY;
@@ -366,7 +375,7 @@ export function bestPlace(
 				peakScore = score;
 			}
 		}
-		if (peak) return peak.name.split(/\s[-–]\s/).at(-1) ?? null;
+		if (peak) return peak;
 	}
 	const groups = [
 		nearbyPlaces.filter((place) => place.layerName === "water_name"),
@@ -378,7 +387,7 @@ export function bestPlace(
 	];
 	for (const candidates of groups) {
 		const best = bestCoveringPlace(samples, candidates);
-		if (best) return best.name.split(/\s[-–]\s/).at(-1) ?? null;
+		if (best) return best;
 	}
 	const midpoint = activity.route[Math.floor(activity.route.length / 2)];
 	let nearest: Place | null = null;
@@ -395,8 +404,16 @@ export function bestPlace(
 			nearestScore = score;
 		}
 	}
-	if (nearest) return nearest.name.split(/\s[-–]\s/).at(-1) ?? null;
+	if (nearest) return nearest;
 	return null;
+}
+
+export function bestPlace(
+	activity: RouteActivity,
+	places: Place[],
+): string | null {
+	const match = bestPlaceMatch(activity, places);
+	return match?.name.split(/\s[-–]\s/).at(-1) ?? null;
 }
 
 export function specificRoutePlace(
@@ -411,7 +428,7 @@ export async function addActivityPlaces<T extends RouteActivity>(
 	fetcher: typeof fetch = fetch,
 ): Promise<T[]> {
 	const unnamed = activities.filter(
-		(activity) => !specificRoutePlace(activity),
+		(activity) => !specificRoutePlace(activity) || !activity.placeEn,
 	);
 	const tileKeys = tilesForActivities(unnamed);
 	if (tileKeys.length === 0) return activities;
@@ -445,8 +462,15 @@ export async function addActivityPlaces<T extends RouteActivity>(
 	);
 	const candidates = [...places.values()];
 	return activities.map((activity) => {
-		if (specificRoutePlace(activity)) return activity;
-		const place = bestPlace(activity, candidates);
-		return place ? { ...activity, place } : activity;
+		const existing = specificRoutePlace(activity);
+		if (existing && activity.placeEn) return activity;
+		const match = bestPlaceMatch(activity, candidates);
+		const name = match?.name.split(/\s[-–]\s/).at(-1);
+		if (!name || (existing && existing !== name)) return activity;
+		return {
+			...activity,
+			place: existing ?? name,
+			placeEn: activity.placeEn ?? match?.nameEn,
+		};
 	});
 }

@@ -238,6 +238,11 @@ test("Each activity has static link metadata and an independent share image outs
 			assert.equal(bytes.readUInt32BE(16), 1000);
 			assert.equal(bytes.readUInt32BE(20), 360);
 			assert(!bytes.equals(await hike.body()));
+			const english = await page.request.get(
+				url("/activities/e2e-ride/preview-en.png"),
+			);
+			assert(english.ok());
+			assert(!bytes.equals(await english.body()));
 			const sitemap = await (
 				await page.request.get(url("/sitemap-0.xml"))
 			).text();

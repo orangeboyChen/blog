@@ -20,6 +20,7 @@ export function isTrackKind(kind: ActivityKind): kind is TrackKind {
 
 export type ActivityCity = {
 	name: string;
+	nameEn?: string;
 	longitude: number;
 	latitude: number;
 };
@@ -37,6 +38,7 @@ export type Activity = {
 	ascentMeters?: number;
 	city?: ActivityCity;
 	place?: string | null;
+	placeEn?: string;
 	bestEfforts?: Partial<Record<"5k" | "10k" | "half" | "full", number>>;
 	route: [longitude: number, latitude: number][];
 };
@@ -87,6 +89,7 @@ function isActivity(value: unknown): value is Activity {
 		(item.place === undefined ||
 			item.place === null ||
 			typeof item.place === "string") &&
+		(item.placeEn === undefined || typeof item.placeEn === "string") &&
 		(item.bestEfforts === undefined ||
 			(item.bestEfforts !== null &&
 				typeof item.bestEfforts === "object" &&
@@ -99,6 +102,8 @@ function isActivity(value: unknown): value is Activity {
 		(item.city === undefined ||
 			(item.city !== null &&
 				typeof item.city.name === "string" &&
+				(item.city.nameEn === undefined ||
+					typeof item.city.nameEn === "string") &&
 				Number.isFinite(item.city.longitude) &&
 				Number.isFinite(item.city.latitude)))
 	);

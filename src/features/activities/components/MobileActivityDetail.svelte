@@ -1,7 +1,9 @@
 <script lang="ts">
 import Icon from "@iconify/svelte";
+import { url } from "@/utils/url-utils";
 import type { Activity } from "../data/activities";
 import { formatActivityMotion } from "../data/activity-format";
+import { activityImagePath } from "../data/activity-links";
 
 export let activity: Activity;
 export let title: string;
@@ -33,6 +35,8 @@ $: hasWeather =
 			{#if activity.airQualityIndex !== undefined}<span>AQI {activity.airQualityIndex}</span>{/if}
 		</div>
 	{/if}
+	{#if standalone}<div class="detail-share"><span>分享图</span><a href={url(activityImagePath(activity.id))} target="_blank" rel="noreferrer">中文</a><a href={url(activityImagePath(activity.id, "en"))} target="_blank" rel="noreferrer">English</a></div>{/if}
+
 	</div>
 	<button class="activity-card-action" onclick={onBack}><Icon icon="material-symbols:arrow-back-rounded" width="18" height="18" />返回活动</button>
 </section>
@@ -50,6 +54,8 @@ $: hasWeather =
 	.detail-stats small { color: var(--activity-faint); font-size: .68rem; }
 	.detail-stats strong { color: var(--activity-text); font-size: .9rem; white-space: nowrap; }
 	.detail-stats strong span { font-size: .7rem; font-weight: 500; }
+	.detail-share { display: flex; align-items: center; gap: .6rem; color: var(--activity-muted); font-size: .72rem; }
+	.detail-share a { color: var(--activity-text); text-underline-offset: .14em; }
 	.detail-weather { display: flex; flex: none; align-items: center; gap: .8rem; color: var(--activity-muted); font-size: .75rem; }
 	.detail-weather span { display: inline-flex; align-items: center; gap: .15rem; }
 </style>

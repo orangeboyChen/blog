@@ -5,7 +5,10 @@ import { PbfReader } from "pbf";
 import sharp from "sharp";
 import { routeSamples } from "../map/activity-route";
 import type { Activity, ActivityKind } from "./activities";
-import { activityShareDetails } from "./activity-sharing";
+import {
+	type ActivityShareLocale,
+	activityShareDetails,
+} from "./activity-sharing";
 import {
 	openFreeMapTileTemplate,
 	openFreeMapTileUrl,
@@ -14,6 +17,9 @@ import {
 export const shareImageWidth = 1000;
 export const shareImageHeight = 360;
 const centerY = shareImageHeight / 2;
+const rowInset = 75;
+const textStart = 224;
+const titleWidth = shareImageWidth - rowInset - textStart;
 const palettes: Record<
 	ActivityKind,
 	{ icon: string; accent: string; background?: string }
@@ -195,9 +201,9 @@ function shareIcon(
 	return `<svg x="${x}" y="${y}" width="${size}" height="${size}" viewBox="0 0 24 24" color="${color}">${icon}</svg>`;
 }
 
-function shareMetadata(activity: Activity) {
-	const [date, ...metrics] = activityShareDetails(activity);
-	let x = 224;
+function shareMetadata(activity: Activity, locale: ActivityShareLocale) {
+	const [date, ...metrics] = activityShareDetails(activity, locale);
+	let x = textStart;
 	const subtitle = metrics
 		.map(({ icon, text }) => {
 			const piece = `${shareIcon(icon, x, centerY + 37, 24, "#bdbdbd")}<text x="${x + 34}" y="${centerY + 58}" fill="#b4c1c1" font-size="24">${escapeXml(text)}</text>`;
@@ -210,28 +216,73 @@ function shareMetadata(activity: Activity) {
 			return piece;
 		})
 		.join("");
-	return `${shareIcon(date.icon, 224, centerY + 3, 22, "#bdbdbd")}
-		<text x="256" y="${centerY + 21}" fill="#cad5d2" font-size="21">${escapeXml(date.text)}</text>
+	return `${shareIcon(date.icon, textStart, centerY + 3, 22, "#bdbdbd")}
+		<text x="${textStart + 32}" y="${centerY + 21}" fill="#cad5d2" font-size="21">${escapeXml(date.text)}</text>
 		${subtitle}`;
+}
+
+function titleRaster(text: string, spacing = 0) {
+	return sharp({
+		text: {
+			text: `<span foreground="#edf2f0" letter_spacing="${spacing}">${escapeXml(text)}</span>`,
+			font: "Roboto, Noto Sans CJK SC, Hiragino Sans GB, sans-serif Bold 48",
+			dpi: 72,
+			rgba: true,
+		},
+	});
+}
+
+async function renderTitle(title: string) {
+	const full = titleRaster(title);
+	const natural = await full.metadata();
+	if ((natural.width ?? 0) <= titleWidth)
+		return full.png().toBuffer({ resolveWithObject: true });
+
+	const characters = Array.from(
+		new Intl.Segmenter().segment(title),
+		({ segment }) => segment,
+	);
+	let low = 0;
+	let high = characters.length;
+	while (low < high) {
+		const length = Math.ceil((low + high) / 2);
+		const { width } = await titleRaster(
+			`${characters.slice(0, length).join("")}…`,
+		).metadata();
+		if ((width ?? 0) <= titleWidth) low = length;
+		else high = length - 1;
+	}
+	const shortened = `${characters.slice(0, low).join("")}…`;
+	const { width } = await titleRaster(shortened).metadata();
+	const spacing = Math.floor(
+		((titleWidth - (width ?? titleWidth)) * 1024) / Math.max(1, low),
+	);
+	const spaced = titleRaster(shortened, spacing);
+	const { height } = await spaced.metadata();
+	return spaced
+		.resize({ width: titleWidth, height, fit: "fill" })
+		.png()
+		.toBuffer({ resolveWithObject: true });
 }
 
 export async function renderActivityShareImage(
 	activity: Activity,
 	title: string,
 	basemap = true,
+	locale: ActivityShareLocale = "zh",
 ): Promise<Buffer> {
 	const { accent, icon, background = "#293236" } = palettes[activity.kind];
 	logoImage ??= readFile("public/favicon/orangeboy.svg").then((logo) =>
 		logo.toString("base64"),
 	);
-	const [{ tiles, trace }, logo] = await Promise.all([
+	const [{ tiles, trace }, logo, heading] = await Promise.all([
 		mapArtwork(activity.route, basemap),
 		logoImage,
+		renderTitle(title),
 	]);
-	const characters = Array.from(title);
-	const heading = escapeXml(
-		characters.length > 13 ? `${characters.slice(0, 13).join("")}…` : title,
-	);
+	const footerText = locale === "en" ? "Activities" : "活动";
+	const footerTextWidth = locale === "en" ? 100 : 40;
+	const footerRight = shareImageWidth - 40;
 	const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${shareImageWidth}" height="${shareImageHeight}" viewBox="0 0 ${shareImageWidth} ${shareImageHeight}">
 		<defs>
 			<linearGradient id="shade" x2="1" y2="0" gradientUnits="objectBoundingBox">
@@ -248,14 +299,15 @@ export async function renderActivityShareImage(
 		<polyline points="${trace}" fill="none" stroke="${accent}" stroke-opacity=".53" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>`
 				: ""
 		}
-		<rect x="75" y="${centerY - 56}" width="112" height="112" rx="24" fill="${background}"/>
+		<rect x="${rowInset}" y="${centerY - 56}" width="112" height="112" rx="24" fill="${background}"/>
 		${shareIcon(icon, 100, centerY - 31, 62, accent)}
 		<g font-family="Roboto, Noto Sans CJK SC, Hiragino Sans GB, sans-serif">
-			<text x="224" y="${centerY - 15}" fill="#edf2f0" font-size="48" font-weight="700">${heading}</text>
-			${shareMetadata(activity)}
+			<image x="${textStart}" y="${centerY - 15 - heading.info.height}" width="${heading.info.width}" height="${heading.info.height}" href="data:image/png;base64,${heading.data.toString("base64")}"/>
+			${shareMetadata(activity, locale)}
 		</g>
 		${tiles ? `<text x="40" y="${shareImageHeight - 28}" fill="#e7ece9" fill-opacity=".74" font-family="sans-serif" font-size="11">© OpenStreetMap · OpenMapTiles</text>` : ""}
-		<image x="${shareImageWidth - 88}" y="${shareImageHeight - 72}" width="48" height="48" href="data:image/svg+xml;base64,${logo}"/>
+		<text x="${footerRight}" y="${shareImageHeight - 46}" dominant-baseline="middle" text-anchor="end" font-family="Roboto, Noto Sans CJK SC, Hiragino Sans GB, sans-serif" font-size="20" font-weight="700" fill="#edf2f0">${footerText}</text>
+		<image x="${footerRight - footerTextWidth - 12 - 48}" y="${shareImageHeight - 72}" width="48" height="48" href="data:image/svg+xml;base64,${logo}"/>
 	</svg>`;
 	return sharp(Buffer.from(svg)).png().toBuffer();
 }

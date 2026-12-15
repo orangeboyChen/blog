@@ -10,8 +10,11 @@ export function activityDetailPath(id: string): string {
 	return `${ACTIVITY_INDEX_PATH}${activityRouteKey(id)}/`;
 }
 
-export function activityImagePath(id: string): string {
-	return `${activityDetailPath(id)}preview.png`;
+export function activityImagePath(
+	id: string,
+	locale: "zh" | "en" = "zh",
+): string {
+	return `${activityDetailPath(id)}preview${locale === "en" ? "-en" : ""}.png`;
 }
 
 export function isActivityDetailPath(path: string): boolean {

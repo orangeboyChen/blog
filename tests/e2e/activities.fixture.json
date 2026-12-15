@@ -42,6 +42,7 @@
 			"kind": "ride",
 			"title": "Fixture ride",
 			"place": "滨河绿道",
+			"placeEn": "Riverside Greenway",
 			"date": "2026-01-01T01:00:00Z",
 			"distanceKm": 1.5,
 			"durationMinutes": 5,
