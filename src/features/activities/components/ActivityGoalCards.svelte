@@ -3,11 +3,11 @@ import type { Activity } from "../data/activities";
 import { formatHikingAscent, shanghaiDay } from "../data/activity-format";
 
 export let activities: Activity[];
-export let kind: "all" | "run" | "hike";
+export let kind: "all" | "run" | "hike" | "ride";
 export let mobileSection: "goals" | "data" = "goals";
 export let onSelectActivity: (activity: Activity) => void;
 
-const RUN_GOALS = { year: 200, month: 30, week: 10 };
+const RUN_GOALS = { year: 200, month: 120, week: 30 };
 const WEEKLY_MINUTES_GOAL = 150;
 const HALF_MARATHON_KM = 21.0975;
 const today = shanghaiDay(new Date());
@@ -15,13 +15,14 @@ const currentYear = today.slice(0, 4);
 const currentMonth = today.slice(0, 7);
 const currentWeekStart = weekStart(today);
 
-function hikingRecord(
+function activityRecord(
 	items: Activity[],
+	kind: "hike" | "ride",
 	metric: (activity: Activity) => number | undefined,
 ) {
 	let best: { activity: Activity; value: number } | undefined;
 	for (const activity of items) {
-		if (activity.kind !== "hike") continue;
+		if (activity.kind !== kind) continue;
 		const value = metric(activity);
 		if (
 			value !== undefined &&
@@ -34,8 +35,21 @@ function hikingRecord(
 	return best?.activity;
 }
 
-$: longestHike = hikingRecord(activities, (activity) => activity.distanceKm);
-$: mostAscent = hikingRecord(activities, (activity) => activity.ascentMeters);
+$: longestHike = activityRecord(
+	activities,
+	"hike",
+	(activity) => activity.distanceKm,
+);
+$: mostAscent = activityRecord(
+	activities,
+	"hike",
+	(activity) => activity.ascentMeters,
+);
+$: longestRide = activityRecord(
+	activities,
+	"ride",
+	(activity) => activity.distanceKm,
+);
 
 function weekStart(day: string): string {
 	const date = new Date(`${day}T00:00:00Z`);
@@ -129,6 +143,23 @@ $: bestEfforts = activities.reduce(
 				{#each [{ label: "最远距离", activity: longestHike, value: longestHike ? `${longestHike.distanceKm.toFixed(1)} 公里` : undefined }, { label: "最多累计爬升", activity: mostAscent, value: mostAscent && formatHikingAscent(mostAscent) }] as record}
 					<div><span>{record.label}</span>{#if record.activity && record.activity.route.length > 1}<button class="effort-link" aria-label={`查看${record.label}的活动轨迹，${record.value}`} onclick={() => record.activity && onSelectActivity(record.activity)}>{record.value}</button>{:else}<strong>{record.value ?? "暂无记录"}</strong>{/if}</div>
 				{/each}
+			</div>
+		</section>
+	{:else if kind === "ride"}
+		<section class="data-card" class:mobile-hidden={mobileSection !== "data"} aria-label="骑行数据">
+			<div class="card-heading desktop-heading"><h1>数据</h1></div>
+			<div class="effort-metrics">
+				<div><span>最长骑行距离</span>
+					{#if longestRide}
+						{#if longestRide.route.length > 1}
+							<button class="effort-link" aria-label={`查看最长骑行的活动轨迹，${longestRide.distanceKm.toFixed(1)} 公里`} onclick={() => longestRide && onSelectActivity(longestRide)}>{longestRide.distanceKm.toFixed(1)} 公里</button>
+						{:else}
+							<strong>{longestRide.distanceKm.toFixed(1)} 公里</strong>
+						{/if}
+					{:else}
+						<strong>暂无记录</strong>
+					{/if}
+				</div>
 			</div>
 		</section>
 	{:else}

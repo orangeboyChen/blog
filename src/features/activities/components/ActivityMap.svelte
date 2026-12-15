@@ -1789,9 +1789,9 @@ function finishSheetDrag(mode: SheetMode | null) {
 	{/snippet}
 
 	<aside bind:this={activityPanel} class:sheet-expanded={mobileSheetMode === "expanded"} class:sheet-focused={mobileSheetMode === "focused"} class:sheet-goals={mobileSheetTab === "goals"} class:sheet-day-filtered={selectedDay !== null} class:sheet-dragging={sheetDragging} class:standalone={Boolean(detailActivityId)} class:track-detail={Boolean(standaloneTrack)} class="activity-panel transition-swup-fade" aria-label="轨迹详情" style:height={sheetDragHeight === null ? undefined : `${sheetDragHeight}px`} ontouchstart={onSheetTouchStart} ontouchmove={onSheetTouchMove} ontouchend={onSheetTouchEnd} ontouchcancel={() => (sheetTouch = null)} onwheel={onSheetWheel}>
-		{#if !detailActivityId}<div class="mobile-sheet-top"><MobileSheetControls mode={mobileSheetMode} activeTab={mobileSheetTab} showGoals={selectedKind === "all" || selectedKind === "run"} showData={selectedKind === "run" || selectedKind === "hike"} goalLabel={selectedKind === "run" ? "跑量" : "目标"} onModeChange={changeMobileSheetMode} onTabChange={changeMobileSheetTab} onDragHeight={updateSheetDragHeight} onDragEnd={finishSheetDrag} /></div>{/if}
+		{#if !detailActivityId}<div class="mobile-sheet-top"><MobileSheetControls mode={mobileSheetMode} activeTab={mobileSheetTab} showGoals={selectedKind === "all" || selectedKind === "run"} showData={selectedKind === "run" || selectedKind === "hike" || selectedKind === "ride"} goalLabel={selectedKind === "run" ? "跑量" : "目标"} onModeChange={changeMobileSheetMode} onTabChange={changeMobileSheetTab} onDragHeight={updateSheetDragHeight} onDragEnd={finishSheetDrag} /></div>{/if}
 		{#if focusedActivity}<div class="focused-activity"><MobileActivityDetail activity={focusedActivity} title={names[focusedActivity.id] ?? focusedActivity.title} dateLabel={formatActivityDate(focusedActivity.date)} standalone={Boolean(detailActivityId)} onBack={returnToMobileActivities} /></div>{/if}
-		{#if showOverview && (selectedKind === "all" || selectedKind === "run" || selectedKind === "hike")}<div class="goal-content" class:mobile-hidden={mobileSheetTab === "activities" || mobileSheetMode === "focused"}><ActivityGoalCards activities={selectedKind === "hike" ? selectedActivities : activities} kind={selectedKind} mobileSection={mobileSheetTab === "data" ? "data" : "goals"} onSelectActivity={selectBestEffortActivity} /></div>{/if}
+		{#if showOverview && (selectedKind === "all" || selectedKind === "run" || selectedKind === "hike" || selectedKind === "ride")}<div class="goal-content" class:mobile-hidden={mobileSheetTab === "activities" || mobileSheetMode === "focused"}><ActivityGoalCards {activities} kind={selectedKind} mobileSection={mobileSheetTab === "data" ? "data" : "goals"} onSelectActivity={selectBestEffortActivity} /></div>{/if}
 		{#if showOverview}<section class="activity-card" class:mobile-hidden={mobileSheetTab !== "activities" || mobileSheetMode === "focused"} class:day-filtered={selectedDay !== null} aria-label="沿途记录">
 			<div class="panel-intro"><h1>{activityCategoryTitle(selectedKind)}</h1></div>
 			<div class="heatmap-section">
@@ -1885,12 +1885,14 @@ function finishSheetDrag(mode: SheetMode | null) {
 	.heatmap-section { min-height: 0; margin-top: .75rem; }
 	.heatmap-heading { display: flex; align-items: center; justify-content: space-between; gap: .65rem; padding-inline-start: var(--activity-card-inline-padding); margin-bottom: .35rem; }
 	.heatmap-heading h2 { margin: 0; white-space: nowrap; }
-	.year-selector { display: flex; align-items: center; gap: .2rem; max-width: 72%; min-width: 0; }
-	.year-selector button { flex: none; padding: .32rem .55rem; border: 1px solid var(--activity-border); font-size: .78rem; }
+	.year-selector { --year-button-height: 1.875rem; display: flex; align-items: flex-start; max-width: 72%; min-width: 0; }
+	.year-selector button { display: inline-flex; align-items: center; justify-content: center; flex: none; box-sizing: border-box; block-size: var(--year-button-height); padding: 0 .55rem; border: 1px solid var(--activity-border); font-size: .78rem; }
+	.year-selector > button { margin-inline-end: .35rem; }
 	.year-scroll-frame { position: relative; min-width: 0; }
-	.year-scroll { display: flex; gap: .2rem; min-width: 0; padding: .25rem var(--activity-card-inline-padding) .35rem .25rem; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; touch-action: pan-x; scrollbar-width: none; }
+	.year-scroll-frame::before { position: absolute; inset-block-start: 0; inset-inline-start: 0; z-index: 1; width: 1px; block-size: var(--year-button-height); background: var(--activity-border); content: ""; pointer-events: none; }
+	.year-scroll { display: flex; gap: .2rem; min-width: 0; padding: 0 var(--activity-card-inline-padding) .35rem .35rem; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; touch-action: pan-x; scrollbar-width: none; }
 	.year-scroll::-webkit-scrollbar { height: 0; }
-	.year-scroll-frame :global(.year-scroll-progress) { --os-size: 3px; --os-handle-border-radius: 3px; inset-inline: .25rem var(--activity-card-inline-padding); }
+	.year-scroll-frame :global(.year-scroll-progress) { --os-size: 3px; --os-handle-border-radius: 3px; inset-inline: .35rem var(--activity-card-inline-padding); }
 	h2 { margin: 0 0 .4rem; color: var(--activity-faint); font-size: .78rem; font-weight: 700; }
 	.heatmap-scroll { width: 100%; padding-inline: var(--activity-card-inline-padding); overflow-y: hidden; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
 	.heatmap-scroll::-webkit-scrollbar { height: 0; }
