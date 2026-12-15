@@ -87,10 +87,7 @@ let selectedKind: ActivityTab = initialDetail
 let selectedYear = "all";
 let selectedDay: string | null = null;
 let mobileSheetMode: SheetMode = detailActivityId ? "focused" : "short";
-let mobileSheetTab: SheetTab =
-	!detailActivityId && (initialKind === "all" || initialKind === "run")
-		? "goals"
-		: "activities";
+let mobileSheetTab: SheetTab = "activities";
 let sheetDragHeight: number | null = null;
 let sheetDragging = false;
 let sheetSettleFrame: number | undefined;
@@ -148,12 +145,8 @@ function activityDetailHref(id: string, kind: ActivityTab) {
 	return kind === "all" ? `${path}?category=all` : path;
 }
 
-function visitActivityIndex(kind: ActivityTab = "all", showActivities = false) {
-	const query =
-		showActivities && (kind === "all" || kind === "run")
-			? "?tab=activities"
-			: "";
-	const destination = url(activityCategoryPath(kind)) + query;
+function visitActivityIndex(kind: ActivityTab = "all") {
+	const destination = url(activityCategoryPath(kind));
 	if (window.swup) void window.swup.navigate(destination);
 	else location.assign(destination);
 }
@@ -191,10 +184,7 @@ function usesStandaloneNavigation() {
 	return standalone && window.innerWidth <= 800;
 }
 
-function syncActivityUrl(
-	id: string | null,
-	{ replace = false, showActivities = false } = {},
-) {
+function syncActivityUrl(id: string | null, { replace = false } = {}) {
 	if (usesStandaloneNavigation()) {
 		if (!id) visitActivityIndex();
 		return;
@@ -207,9 +197,7 @@ function syncActivityUrl(
 	next.searchParams.delete("kind");
 	if (id && selectedKind === "all") next.searchParams.set("category", "all");
 	else next.searchParams.delete("category");
-	if (showActivities && (selectedKind === "all" || selectedKind === "run"))
-		next.searchParams.set("tab", "activities");
-	else next.searchParams.delete("tab");
+	next.searchParams.delete("tab");
 
 	if (next.href !== window.location.href) {
 		const href = `${next.pathname}${next.search}${next.hash}`;
@@ -426,11 +414,7 @@ async function restoreActivityFromUrl() {
 			activityWithoutTrack
 		)
 			applyCategory(kind);
-		mobileSheetTab =
-			(kind !== "all" && kind !== "run") ||
-			new URLSearchParams(location.search).get("tab") === "activities"
-				? "activities"
-				: "goals";
+		mobileSheetTab = "activities";
 		updateActivityTitle();
 		await tick();
 		kindScroller.querySelector('button[aria-pressed="true"]')?.scrollIntoView({
@@ -576,7 +560,7 @@ function mountMap(darkMap: boolean) {
 				void loadActivityOverview?.();
 			}
 			if (mobile) mobileSheetTab = "activities";
-			syncActivityUrl(null, { showActivities: mobile });
+			syncActivityUrl(null);
 			clearSelection(false, true);
 			instance.stop();
 			return;
@@ -1743,7 +1727,7 @@ function applyCategory(kind: ActivityTab) {
 	selectedKind = kind;
 	selectedYear = "all";
 	selectedDay = null;
-	mobileSheetTab = kind === "all" || kind === "run" ? "goals" : "activities";
+	mobileSheetTab = "activities";
 	mobileSheetMode = "short";
 	void resetActivityScroll();
 }
@@ -1772,12 +1756,12 @@ async function selectHeatmapDay(day: string) {
 
 function returnToMobileActivities() {
 	if (standalone) {
-		visitActivityIndex(selectedKind, true);
+		visitActivityIndex(selectedKind);
 		return;
 	}
 	const keepViewport = Boolean(activityWithoutTrack);
 	clearSelection(false, keepViewport);
-	syncActivityUrl(null, { showActivities: true });
+	syncActivityUrl(null);
 	mobileSheetMode = "short";
 	mobileSheetTab = "activities";
 	if (!keepViewport) fitToActivities(filtered, cities);

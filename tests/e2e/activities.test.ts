@@ -427,18 +427,48 @@ test("Browser Back restores the activity category and page title", () =>
 		{ reduced: true },
 	));
 
+test("The mobile sheet opens on Activities for All and Running", () =>
+	withPage(
+		390,
+		async (page) => {
+			await open(page, "/activities/");
+			const tabs = page.getByRole("group", { name: "切换轨迹面板" });
+			const activities = tabs.getByRole("button", {
+				name: "活动",
+				exact: true,
+				pressed: true,
+			});
+			await activities.waitFor();
+			await page.getByRole("region", { name: "沿途记录" }).waitFor();
+
+			await tabs.getByRole("button", { name: "目标", exact: true }).click();
+			await kind(page, "跑步").click();
+			await page.waitForURL(url("/activities/type/run/"));
+			await activities.waitFor();
+			await page.getByRole("region", { name: "沿途记录" }).waitFor();
+
+			await tabs.getByRole("button", { name: "跑量", exact: true }).click();
+			await page.reload();
+			await activities.waitFor();
+			await page.getByRole("region", { name: "沿途记录" }).waitFor();
+		},
+		{ reduced: true },
+	));
+
 test("The mobile sheet omits headings that would duplicate Goal, Mileage and Data tabs", () =>
 	withPage(
 		390,
 		async (page) => {
 			await open(page, "/activities/");
 			const sheet = page.getByRole("complementary", { name: "轨迹详情" });
+			await sheet.getByRole("button", { name: "目标", exact: true }).click();
 			await sheet.getByRole("heading", { name: /^\d{4}年$/ }).waitFor();
 			assert.equal(
 				await sheet.getByRole("heading", { name: "目标", exact: true }).count(),
 				0,
 			);
 			await kind(page, "跑步").click();
+			await sheet.getByRole("button", { name: "跑量", exact: true }).click();
 			await sheet.getByRole("region", { name: "跑量" }).waitFor();
 			assert.equal(
 				await sheet.getByRole("heading", { name: "跑量", exact: true }).count(),

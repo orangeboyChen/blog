@@ -144,7 +144,7 @@ for (const width of [390, 1440]) {
 				await detail.waitFor();
 				if (width < 600) {
 					await detail.getByRole("button", { name: "返回活动" }).click();
-					const returnURL = url("/activities/?tab=activities");
+					const returnURL = url("/activities/");
 					await page.waitForURL(returnURL);
 					await allActive.waitFor();
 					await page
@@ -678,9 +678,7 @@ for (const width of [390, 1440]) {
 
 				if (width < 600) await page.touchscreen.tap(point.x, point.y);
 				else await page.mouse.click(point.x, point.y);
-				await page.waitForURL(
-					url(width < 600 ? "/activities/?tab=activities" : "/activities/"),
-				);
+				await page.waitForURL(url("/activities/"));
 				await start.waitFor({ state: "detached" });
 				await page
 					.locator(".selected-route-popup")
