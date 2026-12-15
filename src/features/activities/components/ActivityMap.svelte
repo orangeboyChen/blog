@@ -63,6 +63,8 @@ export let detailActivityId: string | undefined = undefined;
 type ActivityTab = "all" | TrackKind | "other";
 const tabs = ["all", ...trackKinds, "other"] as const;
 const initialDetail = activities.find(({ id }) => id === detailActivityId);
+const standaloneTrack =
+	initialDetail && initialDetail.route.length >= 2 ? initialDetail : undefined;
 let selectedKind: ActivityTab = initialDetail
 	? isTrackKind(initialDetail.kind)
 		? initialDetail.kind
@@ -235,7 +237,7 @@ $: renderRoutes(filtered, cities);
 
 const heatmapGroupColors: Record<HeatmapGroup, string> = {
 	run: "#d98c58",
-	hike: "#9b7452",
+	hike: "#5474a5",
 	ride: "#4f9c7a",
 	walk: "#9272b8",
 	other: "#5b91bd",
@@ -582,7 +584,7 @@ function mountMap(darkMap: boolean) {
 					"run",
 					"#cb7454",
 					"hike",
-					"#9b7452",
+					"#5474a5",
 					"ride",
 					"#4c9880",
 					"#8069c2",
@@ -620,7 +622,7 @@ function mountMap(darkMap: boolean) {
 					"run",
 					"#c96643",
 					"hike",
-					"#875d3d",
+					"#385a8d",
 					"ride",
 					"#388f77",
 					"#8069c2",
@@ -657,7 +659,7 @@ function mountMap(darkMap: boolean) {
 					"run",
 					"#c96643",
 					"hike",
-					"#875d3d",
+					"#385a8d",
 					"ride",
 					"#388f77",
 					"#8069c2",
@@ -1641,16 +1643,19 @@ function finishSheetDrag(mode: SheetMode | null) {
 		<LightDarkSwitch />
 	</div>
 
+	{#snippet trackCardMeta(activity: Activity)}
+		<span class="activity-card-meta">
+			<span class="activity-card-meta-piece"><Icon icon="material-symbols:schedule-rounded" width="15" height="15" /><span>{formatActivityDate(activity.date)}</span></span>
+			<span class="activity-card-meta-piece"><Icon icon={activityTrackIcon(activity.kind)} width="15" height="15" /><span>{activity.distanceKm.toFixed(1)} 公里</span></span>
+			<span class="activity-card-meta-piece"><Icon icon="material-symbols:speed-rounded" width="15" height="15" /><span>{formatActivityMotion(activity)}</span></span>
+		</span>
+	{/snippet}
 	{#snippet activityRow(activity: Activity)}
 		<button class:selected={displayedActivityId === activity.id} class="activity-item activity-card-row" data-activity-id={activity.id} aria-label={`${names[activity.id] ?? activity.title}，${formatActivityDate(activity.date)}，${activityLabel(activity.kind)} ${activity.distanceKm.toFixed(1)} 公里，${activity.kind === "ride" ? "均速" : "配速"} ${formatActivityMotion(activity)}`} aria-pressed={displayedActivityId === activity.id} onclick={() => focusActivity(activity)}>
 			<RouteThumbnail id={activity.id} route={activity.route} kind={activity.kind} />
 			<span class="activity-card-copy">
 				<strong class="activity-card-title">{names[activity.id] ?? activity.title}</strong>
-				<span class="activity-card-meta">
-					<span class="activity-card-meta-piece"><Icon icon="material-symbols:schedule-rounded" width="15" height="15" /><span>{formatActivityDate(activity.date)}</span></span>
-					<span class="activity-card-meta-piece"><Icon icon={activityTrackIcon(activity.kind)} width="15" height="15" /><span>{activity.distanceKm.toFixed(1)} 公里</span></span>
-					<span class="activity-card-meta-piece"><Icon icon="material-symbols:speed-rounded" width="15" height="15" /><span>{formatActivityMotion(activity)}</span></span>
-				</span>
+				{@render trackCardMeta(activity)}
 			</span>
 		</button>
 	{/snippet}
@@ -1661,7 +1666,19 @@ function finishSheetDrag(mode: SheetMode | null) {
 		</a>
 	{/snippet}
 
-	<aside bind:this={activityPanel} class:sheet-expanded={mobileSheetMode === "expanded"} class:sheet-focused={mobileSheetMode === "focused"} class:sheet-goals={mobileSheetTab === "goals"} class:sheet-day-filtered={selectedDay !== null} class:sheet-dragging={sheetDragging} class:standalone={Boolean(detailActivityId)} class="activity-panel transition-swup-fade" aria-label="轨迹详情" style:height={sheetDragHeight === null ? undefined : `${sheetDragHeight}px`} ontouchstart={onSheetTouchStart} ontouchmove={onSheetTouchMove} ontouchend={onSheetTouchEnd} ontouchcancel={() => (sheetTouch = null)} onwheel={onSheetWheel}>
+	<aside bind:this={activityPanel} class:sheet-expanded={mobileSheetMode === "expanded"} class:sheet-focused={mobileSheetMode === "focused"} class:sheet-goals={mobileSheetTab === "goals"} class:sheet-day-filtered={selectedDay !== null} class:sheet-dragging={sheetDragging} class:standalone={Boolean(detailActivityId)} class:track-detail={Boolean(standaloneTrack)} class="activity-panel transition-swup-fade" aria-label="轨迹详情" style:height={sheetDragHeight === null ? undefined : `${sheetDragHeight}px`} ontouchstart={onSheetTouchStart} ontouchmove={onSheetTouchMove} ontouchend={onSheetTouchEnd} ontouchcancel={() => (sheetTouch = null)} onwheel={onSheetWheel}>
+		{#if standaloneTrack}
+			<section class="desktop-track-detail" aria-label="活动详情">
+				<div class="activity-card-row">
+					<RouteThumbnail id={standaloneTrack.id} route={standaloneTrack.route} kind={standaloneTrack.kind} />
+					<div class="activity-card-copy">
+						<h1 class="activity-card-title">{names[standaloneTrack.id] ?? standaloneTrack.title}</h1>
+						{@render trackCardMeta(standaloneTrack)}
+					</div>
+				</div>
+				<a class="activity-card-action" href={url(`/activities/?kind=${selectedKind}`)}><Icon icon="material-symbols:arrow-back-rounded" width="18" height="18" />返回活动</a>
+			</section>
+		{/if}
 		{#if !detailActivityId}<div class="mobile-sheet-top"><MobileSheetControls mode={mobileSheetMode} activeTab={mobileSheetTab} showGoals={selectedKind === "all" || selectedKind === "run"} showData={selectedKind === "run"} goalLabel={selectedKind === "run" ? "跑量" : "目标"} onModeChange={changeMobileSheetMode} onTabChange={changeMobileSheetTab} onDragHeight={updateSheetDragHeight} onDragEnd={finishSheetDrag} /></div>{/if}
 		{#if focusedActivity}<div class="focused-activity"><MobileActivityDetail activity={focusedActivity} title={names[focusedActivity.id] ?? focusedActivity.title} dateLabel={formatActivityDate(focusedActivity.date)} standalone={Boolean(detailActivityId)} onBack={returnToMobileActivities} /></div>{/if}
 		{#if !detailActivityId && (selectedKind === "all" || selectedKind === "run")}<div class="goal-content" class:mobile-hidden={mobileSheetTab === "activities" || mobileSheetMode === "focused"}><ActivityGoalCards activities={activities} kind={selectedKind} mobileSection={mobileSheetTab === "data" ? "data" : "goals"} onSelectActivity={selectBestEffortActivity} /></div>{/if}
@@ -1721,12 +1738,19 @@ function finishSheetDrag(mode: SheetMode | null) {
 	@use "../../../styles/nav-segment" as segment;
 	.activity-stage { --activity-edge: 1rem; position: relative; width: 100%; height: 100svh; overflow: hidden; background: var(--activity-stage-bg); color: var(--activity-text); }
 	.activity-stage.kind-run { --heat-1: #f6e3d1; --heat-2: #efc7a2; --heat-3: #e7aa7c; --heat-4: #d98c58; }
-	.activity-stage.kind-hike { --heat-1: #ebdfd2; --heat-2: #d7ba9d; --heat-3: #b78f6d; --heat-4: #875d3d; }
+	.activity-stage.kind-hike { --heat-1: #dce6f4; --heat-2: #b6c9e4; --heat-3: #7896c3; --heat-4: #385a8d; }
 	.activity-stage.kind-ride { --heat-1: #cbe9dc; --heat-2: #91cbb4; --heat-3: #5da88d; --heat-4: #2d8068; }
 	.activity-stage.kind-walk { --heat-1: #ddd6ee; --heat-2: #bdb0dc; --heat-3: #9985c6; --heat-4: #735ca7; }
 	.activity-stage.kind-other { --heat-1: #cfdeec; --heat-2: #9ebfdc; --heat-3: #6a9dc5; --heat-4: #3d759f; }
 	.mobile-sheet-top, .focused-activity { display: none; }
-	.activity-panel.standalone .focused-activity { display: flex; border-radius: 1rem; background: var(--activity-surface); }
+	.activity-panel.standalone:not(.track-detail) .focused-activity { display: flex; border-radius: 1rem; background: var(--activity-surface); }
+	.desktop-track-detail { @include sharedCard.shell; display: grid; gap: .6rem; background: var(--activity-surface); }
+	.desktop-track-detail .activity-card-row { padding: 0; }
+	.desktop-track-detail h1 { margin: 0; }
+	.desktop-track-detail .activity-card-action { width: fit-content; padding-inline: .75rem; text-decoration: none; }
+	@media (width > 800px) {
+		.activity-panel.track-detail { --panel-width: min(24rem, calc(100% - 2 * var(--activity-edge))); height: auto; }
+	}
 	.activity-item[href] { text-decoration: none; }
 	.activity-map { position: absolute; inset: 0; }
 	.activity-toolbar { position: absolute; z-index: 50; top: calc(var(--activity-edge) + env(safe-area-inset-top)); inset-inline: var(--activity-edge); display: flex; align-items: start; gap: .75rem; container: blog-toolbar / inline-size; }
@@ -1736,13 +1760,13 @@ function finishSheetDrag(mode: SheetMode | null) {
 	.activity-switch button, .year-selector button { @include segment.item; }
 	.activity-switch button.active, .year-selector button.active { @include segment.selected; }
 	.kind-run .activity-switch button.active { background: rgba(231, 152, 104, .24); color: #b95d36; }
-	.kind-hike .activity-switch button.active { background: rgba(169, 136, 104, .24); color: #795235; }
+	.kind-hike .activity-switch button.active { background: rgba(120, 150, 195, .24); color: #34527e; }
 	.kind-ride .activity-switch button.active { background: rgba(101, 173, 142, .24); color: #277a61; }
 	.kind-walk .activity-switch button.active { background: rgba(163, 149, 208, .24); color: #7159a4; }
 	.kind-other .activity-switch button.active { background: rgba(107, 158, 199, .24); color: #386f99; }
 	.activity-switch button:hover:not(.active), .year-selector button:hover:not(.active) { background: var(--nav-hover); }
 	:global(.dark) .kind-run .activity-switch button.active { color: #f1a17b; }
-	:global(.dark) .kind-hike .activity-switch button.active { color: #d4ac88; }
+	:global(.dark) .kind-hike .activity-switch button.active { color: #abc3ea; }
 	:global(.dark) .kind-ride .activity-switch button.active { color: #87c8ab; }
 	:global(.dark) .kind-walk .activity-switch button.active { color: #b7a6e5; }
 	:global(.dark) .kind-other .activity-switch button.active { color: #a3c9e6; }
@@ -1815,7 +1839,7 @@ function finishSheetDrag(mode: SheetMode | null) {
 	:global(.selected-route-popup .popup-weather-piece) { display: inline-flex; align-items: center; gap: .18rem; white-space: nowrap; }
 	:global(.selected-route-popup .popup-weather-piece svg) { flex: none; color: var(--activity-faint); }
 	:global(.activity-km-marker) { --km-color: #c96643; display: grid; place-items: center; width: 1.4rem; height: 1.4rem; border: 2px solid #fff; border-radius: 50%; background: var(--km-color); box-shadow: 0 2px 7px #26303640; color: #fff; font-size: .68rem; font-weight: 800; line-height: 1; pointer-events: none; }
-	:global(.activity-km-marker.hike) { --km-color: #875d3d; }
+	:global(.activity-km-marker.hike) { --km-color: #385a8d; }
 	:global(.activity-km-marker.ride) { --km-color: #388f77; }
 	:global(.activity-km-marker.walk) { --km-color: #8069c2; }
 	:global(.activity-endpoint-marker) { display: grid; place-items: center; width: 1.6rem; height: 1.6rem; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 2px 8px #26303650; color: #fff; font-size: .75rem; font-weight: 800; line-height: 1; pointer-events: none; }
@@ -1837,6 +1861,7 @@ function finishSheetDrag(mode: SheetMode | null) {
 		.activity-panel.sheet-expanded { height: var(--sheet-expanded-height); }
 		.activity-panel.sheet-focused { height: var(--sheet-detail-height); min-height: 0; }
 		.activity-panel.sheet-dragging { transition: none; }
+		.desktop-track-detail { display: none; }
 		.mobile-sheet-top { display: block; flex: none; }
 		.activity-panel.sheet-focused .mobile-sheet-top { display: none; }
 		.activity-panel .mobile-hidden { display: none; }

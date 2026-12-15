@@ -82,6 +82,10 @@ for (const width of [390, 1440]) {
 					assert.match(visibleTabs ?? "", /^(跑步|徒步|步行|骑行)$/);
 					if (width < 600) {
 						await page.getByRole("region", { name: "活动详情" }).waitFor();
+						assert.equal(
+							await page.locator(".desktop-track-detail").isVisible(),
+							false,
+						);
 						await page.getByRole("button", { name: "返回活动" }).click();
 						await page
 							.getByRole("region", { name: "活动详情" })
@@ -142,6 +146,23 @@ test(
 						.locator('.activity-items .activity-item[aria-pressed="true"]')
 						.count(),
 					1,
+				);
+
+				const detailURL = page.url();
+				await page.reload();
+				assert.equal(page.url(), detailURL);
+				const detail = page.getByRole("region", { name: "活动详情" });
+				await detail.locator("h1.activity-card-title").waitFor();
+				assert.equal(
+					await page.locator(".focused-activity").isVisible(),
+					false,
+				);
+				await page.locator(".selected-route-popup").waitFor();
+				await detail.getByRole("link", { name: "返回活动" }).click();
+				await page.waitForURL(
+					(target) =>
+						target.pathname === "/activities/" &&
+						target.searchParams.get("kind") === "run",
 				);
 			},
 			{ reduced: true },
