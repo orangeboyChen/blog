@@ -193,8 +193,11 @@ export function activitySourceLabel(activity: Activity): string | undefined {
 	if (activity.source === "xiaomi")
 		return activity.deviceName?.trim() || "小米运动健康";
 	if (activity.source === "health") return "Apple健康";
-	if (activity.source === "zepp")
-		return activity.deviceName?.trim() || undefined;
+	if (activity.source === "zepp") {
+		const deviceName = activity.deviceName?.trim();
+		if (deviceName?.toUpperCase() === "A1609") return "Amazfit运动手表2";
+		return deviceName || undefined;
+	}
 }
 
 export function activityDisplayLabel(activity: Activity): string {
