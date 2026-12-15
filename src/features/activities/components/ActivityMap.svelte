@@ -76,6 +76,9 @@ export let names: Record<string, string>;
 export let detailActivityId: string | undefined = undefined;
 export let initialKind: ActivityTab = "all";
 const initialDetail = activities.find(({ id }) => id === detailActivityId);
+let standalone = Boolean(detailActivityId);
+let loadActivityOverview: (() => Promise<void>) | undefined;
+let keepViewportOnOverviewLoad = false;
 let selectedKind: ActivityTab = initialDetail
 	? isTrackKind(initialDetail.kind)
 		? initialDetail.kind
@@ -185,7 +188,7 @@ function updateActivityTitle(activity?: Activity) {
 }
 
 function usesStandaloneNavigation() {
-	return Boolean(detailActivityId && window.innerWidth <= 800);
+	return standalone && window.innerWidth <= 800;
 }
 
 function syncActivityUrl(
@@ -336,8 +339,8 @@ onMount(() => {
 	const desktop = window.matchMedia("(width > 800px)");
 	const overviewRequest = new AbortController();
 	let overviewRequested = false;
-	const loadDesktopOverview = async () => {
-		if (!detailActivityId || !desktop.matches || overviewRequested) return;
+	loadActivityOverview = async () => {
+		if (!detailActivityId || overviewRequested) return;
 		overviewRequested = true;
 		try {
 			const response = await fetch(url("/data/activity-overview.json"), {
@@ -351,13 +354,21 @@ onMount(() => {
 				activities: Activity[];
 				names: Record<string, string>;
 			} = await response.json();
-			if (!overviewRequest.signal.aborted) {
-				activities = overview.activities;
-				names = overview.names;
+			if (overviewRequest.signal.aborted) return;
+			const keepViewport = keepViewportOnOverviewLoad;
+			if (keepViewport) preserveViewport = true;
+			activities = overview.activities;
+			names = overview.names;
+			if (keepViewport) {
+				await tick();
+				preserveViewport = false;
 			}
 		} catch {
 			overviewRequested = false;
 		}
+	};
+	const loadDesktopOverview = () => {
+		if (desktop.matches) void loadActivityOverview?.();
 	};
 	desktop.addEventListener("change", loadDesktopOverview);
 	void loadDesktopOverview();
@@ -542,22 +553,62 @@ function mountMap(darkMap: boolean) {
 		mapContainer.dataset.mapPainted = "";
 		document.dispatchEvent(new Event("activity-map-painted"));
 	});
+	const selectedRouteLayers = [
+		"selected-route-hits",
+		"selected-route-overview-hit",
+	];
+	instance.on("click", (event) => {
+		if (!mapReady || (!selectedActivityId && !activityWithoutTrack)) return;
+		// An overview layer may still have rendered features during the transition.
+		event.preventDefault();
+		if (activityWithoutTrack) {
+			if (window.innerWidth > 800) workoutPopupOpen = !workoutPopupOpen;
+			return;
+		}
+		const hit = instance.queryRenderedFeatures(event.point, {
+			layers: selectedRouteLayers,
+		});
+		if (hit.length) {
+			keepViewportOnOverviewLoad = true;
+			const mobile = window.innerWidth <= 800;
+			if (standalone) {
+				standalone = false;
+				void loadActivityOverview?.();
+			}
+			if (mobile) mobileSheetTab = "activities";
+			syncActivityUrl(null, { showActivities: mobile });
+			clearSelection(false, true);
+			instance.stop();
+			return;
+		}
+		if (finishSelectedAnimation) {
+			finishSelectedAnimation();
+			return;
+		}
+		if (selectionAnimationComplete && detailedActivity) {
+			if (selectionPopup) hideSelectionPopup();
+			else showSelectionPopup(detailedActivity);
+		}
+	});
 	instance.on("click", "city-hits", (event) => {
-		if (selectedActivityId || activityWithoutTrack) return;
+		if (event.defaultPrevented || selectedActivityId || activityWithoutTrack)
+			return;
 		const city = cities.find(
 			(item) => item.name === event.features?.[0]?.properties?.name,
 		);
 		if (city) focusCity(city);
 	});
 	instance.on("click", "region-single-city-hits", (event) => {
-		if (selectedActivityId || activityWithoutTrack) return;
+		if (event.defaultPrevented || selectedActivityId || activityWithoutTrack)
+			return;
 		const city = cities.find(
 			(item) => item.name === event.features?.[0]?.properties?.name,
 		);
 		if (city) focusCity(city);
 	});
 	instance.on("click", "region-count-circles", (event) => {
-		if (selectedActivityId || activityWithoutTrack) return;
+		if (event.defaultPrevented || selectedActivityId || activityWithoutTrack)
+			return;
 		const points = regionCities.get(event.features?.[0]?.properties?.shapeID);
 		if (!points?.length) return;
 		const bounds = new maplibregl.LngLatBounds(points[0], points[0]);
@@ -572,35 +623,19 @@ function mountMap(darkMap: boolean) {
 		instance.easeTo({ ...camera, duration: 650 });
 	});
 	instance.on("click", "activity-route-hits", (event) => {
-		if (selectedActivityId || activityWithoutTrack) return;
+		if (event.defaultPrevented || selectedActivityId || activityWithoutTrack)
+			return;
 		const id = event.features?.[0]?.properties?.id;
 		const activity = activities.find((item) => item.id === id);
 		if (activity) focusActivity(activity);
 	});
 	const interactiveLayers = [
 		"activity-route-hits",
-		"selected-route-hits",
-		"selected-route-overview-hit",
+		...selectedRouteLayers,
 		"city-hits",
 		"region-single-city-hits",
 		"region-count-circles",
 	];
-	instance.on("click", () => {
-		if (!mapReady) return;
-		if (activityWithoutTrack) {
-			if (window.innerWidth > 800) workoutPopupOpen = !workoutPopupOpen;
-			return;
-		}
-		if (!selectedActivityId) return;
-		if (finishSelectedAnimation) {
-			finishSelectedAnimation();
-			return;
-		}
-		if (selectionAnimationComplete && detailedActivity) {
-			if (selectionPopup) hideSelectionPopup();
-			else showSelectionPopup(detailedActivity);
-		}
-	});
 	for (const layer of interactiveLayers) {
 		instance.on("mouseenter", layer, () => {
 			instance.getCanvas().style.cursor = "pointer";
@@ -939,7 +974,7 @@ function mountMap(darkMap: boolean) {
 			.then((data: RegionCollection) => {
 				if (map !== instance) return;
 				boundaries = data;
-				renderRoutes(filtered, cities);
+				renderRoutes(filtered, cities, keepViewportOnOverviewLoad);
 			})
 			.catch(() => {
 				// Routes still render when boundary data is unavailable.
@@ -1733,7 +1768,7 @@ async function selectHeatmapDay(day: string) {
 }
 
 function returnToMobileActivities() {
-	if (detailActivityId) {
+	if (standalone) {
 		visitActivityIndex(selectedKind, true);
 		return;
 	}
@@ -1956,9 +1991,9 @@ function finishSheetDrag(mode: SheetMode | null) {
 		</a>
 	{/snippet}
 
-	<aside bind:this={activityPanel} class:sheet-expanded={mobileSheetMode === "expanded"} class:sheet-focused={mobileSheetMode === "focused"} class:sheet-goals={mobileSheetTab === "goals"} class:sheet-day-filtered={selectedDay !== null} class:sheet-dragging={sheetDragging} class:standalone={Boolean(detailActivityId)} class="activity-panel transition-swup-fade" aria-label="轨迹详情" style:height={sheetDragHeight === null ? undefined : `${sheetDragHeight}px`} ontouchstart={onSheetTouchStart} ontouchmove={onSheetTouchMove} ontouchend={onSheetTouchEnd} ontouchcancel={() => (sheetTouch = null)} onwheel={onSheetWheel}>
-		{#if !detailActivityId}<div class="mobile-sheet-top"><MobileSheetControls mode={mobileSheetMode} activeTab={mobileSheetTab} showGoals={selectedKind === "all" || selectedKind === "run"} showData={selectedKind === "run" || selectedKind === "hike" || selectedKind === "ride"} goalLabel={selectedKind === "run" ? "跑量" : "目标"} onModeChange={changeMobileSheetMode} onTabChange={changeMobileSheetTab} onDragHeight={updateSheetDragHeight} onDragEnd={finishSheetDrag} /></div>{/if}
-		{#if focusedActivity}<div class="focused-activity"><MobileActivityDetail activity={focusedActivity} title={names[focusedActivity.id] ?? focusedActivity.title} dateLabel={formatActivityDate(focusedActivity.date)} standalone={Boolean(detailActivityId)} onBack={returnToMobileActivities} /></div>{/if}
+	<aside bind:this={activityPanel} class:sheet-expanded={mobileSheetMode === "expanded"} class:sheet-focused={mobileSheetMode === "focused"} class:sheet-goals={mobileSheetTab === "goals"} class:sheet-day-filtered={selectedDay !== null} class:sheet-dragging={sheetDragging} class:standalone class="activity-panel transition-swup-fade" aria-label="轨迹详情" style:height={sheetDragHeight === null ? undefined : `${sheetDragHeight}px`} ontouchstart={onSheetTouchStart} ontouchmove={onSheetTouchMove} ontouchend={onSheetTouchEnd} ontouchcancel={() => (sheetTouch = null)} onwheel={onSheetWheel}>
+		{#if !standalone}<div class="mobile-sheet-top"><MobileSheetControls mode={mobileSheetMode} activeTab={mobileSheetTab} showGoals={selectedKind === "all" || selectedKind === "run"} showData={selectedKind === "run" || selectedKind === "hike" || selectedKind === "ride"} goalLabel={selectedKind === "run" ? "跑量" : "目标"} onModeChange={changeMobileSheetMode} onTabChange={changeMobileSheetTab} onDragHeight={updateSheetDragHeight} onDragEnd={finishSheetDrag} /></div>{/if}
+		{#if focusedActivity}<div class="focused-activity"><MobileActivityDetail activity={focusedActivity} title={names[focusedActivity.id] ?? focusedActivity.title} dateLabel={formatActivityDate(focusedActivity.date)} {standalone} onBack={returnToMobileActivities} /></div>{/if}
 		{#if selectedKind === "all" || selectedKind === "run" || selectedKind === "hike" || selectedKind === "ride"}<div class="goal-content" class:mobile-hidden={mobileSheetTab === "activities" || mobileSheetMode === "focused"}><ActivityGoalCards {activities} kind={selectedKind} mobileSection={mobileSheetTab === "data" ? "data" : "goals"} onSelectActivity={selectBestEffortActivity} /></div>{/if}
 		<section class="activity-card" class:mobile-hidden={mobileSheetTab !== "activities" || mobileSheetMode === "focused"} class:day-filtered={selectedDay !== null} aria-label="沿途记录">
 			<div class="panel-intro"><h1>{activityCategoryTitle(selectedKind)}</h1></div>

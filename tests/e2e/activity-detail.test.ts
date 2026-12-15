@@ -550,6 +550,60 @@ test("Clicking a selected map finishes route playback, then toggles the AQI popu
 		await aqi.waitFor({ state: "visible", timeout: 1000 });
 	}));
 
+for (const width of [390, 1440]) {
+	test(`Clicking the selected route closes its details in place at ${width}px`, () =>
+		withPage(
+			width,
+			async (page) => {
+				await open(page, "/activities/e2e-hike/?category=all");
+				await mapPainted(page);
+				const canvas = page.locator(".activity-map .maplibregl-canvas");
+				const originalCanvas = await canvas.elementHandle();
+				const start = page.locator(".activity-endpoint-marker.start");
+				await start.waitFor();
+				const bounds = await start.boundingBox();
+				assert(bounds);
+				const point = {
+					x: Math.round(bounds.x + bounds.width / 2),
+					y: Math.round(bounds.y + bounds.height / 2),
+				};
+				const waitForRouteAtPoint = () =>
+					page.waitForFunction(({ x, y }) => {
+						const element =
+							document.querySelector<HTMLCanvasElement>(".activity-map .maplibregl-canvas");
+						element?.dispatchEvent(
+							new MouseEvent("mousemove", {
+								bubbles: true,
+								clientX: x,
+								clientY: y,
+							}),
+						);
+						return element?.style.cursor === "pointer";
+					}, point);
+				await waitForRouteAtPoint();
+
+				if (width < 600) await page.touchscreen.tap(point.x, point.y);
+				else await page.mouse.click(point.x, point.y);
+				await page.waitForURL(
+					url(width < 600 ? "/activities/?tab=activities" : "/activities/"),
+				);
+				await start.waitFor({ state: "detached" });
+				await page
+					.locator(".selected-route-popup")
+					.waitFor({ state: "hidden" });
+				assert(await originalCanvas.evaluate((element) => element.isConnected));
+
+				// The overview route must still be under the same pixel after dismissal.
+				await canvas.evaluate((element) => {
+					element.style.cursor = "";
+				});
+				await page.mouse.move(1, 200);
+				await waitForRouteAtPoint();
+			},
+			{ reduced: true },
+		));
+}
+
 test("Tapping the map keeps the mobile activity selected at the same zoom", () =>
 	withPage(
 		390,
