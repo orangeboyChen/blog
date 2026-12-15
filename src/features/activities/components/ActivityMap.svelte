@@ -140,9 +140,11 @@ function visitActivityIndex(kind: ActivityTab = "all", showActivities = false) {
 }
 
 function updateActivityTitle(activity?: Activity) {
-	const title = activity
-		? (names[activity.id] ?? activity.title)
-		: activityCategoryTitle(selectedKind);
+	const title = !activity
+		? activityCategoryTitle(selectedKind)
+		: isTrackKind(activity.kind)
+			? (names[activity.id] ?? activity.title)
+			: activityDisplayLabel(activity);
 	document.title = `${title} · ${siteConfig.title}`;
 	const robotsTag = document.head.querySelector<HTMLMetaElement>(
 		"meta[data-activity-robots]",
@@ -170,7 +172,10 @@ function usesStandaloneNavigation() {
 	return Boolean(detailActivityId && window.innerWidth <= 800);
 }
 
-function syncActivityUrl(id: string | null, replace = false) {
+function syncActivityUrl(
+	id: string | null,
+	{ replace = false, showActivities = false } = {},
+) {
 	if (usesStandaloneNavigation()) {
 		if (!id) visitActivityIndex();
 		return;
@@ -183,6 +188,8 @@ function syncActivityUrl(id: string | null, replace = false) {
 	next.searchParams.delete("kind");
 	if (id && selectedKind === "all") next.searchParams.set("category", "all");
 	else next.searchParams.delete("category");
+	if (showActivities) next.searchParams.set("tab", "activities");
+	else next.searchParams.delete("tab");
 
 	if (next.href !== window.location.href) {
 		const href = `${next.pathname}${next.search}${next.hash}`;
@@ -376,7 +383,8 @@ async function restoreActivityFromUrl() {
 			inline: "nearest",
 		});
 		focusActivity(activity, false, false);
-		if (!usesStandaloneNavigation()) syncActivityUrl(activity.id, true);
+		if (!usesStandaloneNavigation())
+			syncActivityUrl(activity.id, { replace: true });
 		await tick();
 	} else {
 		const kind =
@@ -452,21 +460,21 @@ function mountMap(darkMap: boolean) {
 		document.dispatchEvent(new Event("activity-map-painted"));
 	});
 	instance.on("click", "city-hits", (event) => {
-		if (selectedActivityId) return;
+		if (selectedActivityId || activityWithoutTrack) return;
 		const city = cities.find(
 			(item) => item.name === event.features?.[0]?.properties?.name,
 		);
 		if (city) focusCity(city);
 	});
 	instance.on("click", "region-single-city-hits", (event) => {
-		if (selectedActivityId) return;
+		if (selectedActivityId || activityWithoutTrack) return;
 		const city = cities.find(
 			(item) => item.name === event.features?.[0]?.properties?.name,
 		);
 		if (city) focusCity(city);
 	});
 	instance.on("click", "region-count-circles", (event) => {
-		if (selectedActivityId) return;
+		if (selectedActivityId || activityWithoutTrack) return;
 		const points = regionCities.get(event.features?.[0]?.properties?.shapeID);
 		if (!points?.length) return;
 		const bounds = new maplibregl.LngLatBounds(points[0], points[0]);
@@ -481,7 +489,7 @@ function mountMap(darkMap: boolean) {
 		instance.easeTo({ ...camera, duration: 650 });
 	});
 	instance.on("click", "activity-route-hits", (event) => {
-		if (selectedActivityId) return;
+		if (selectedActivityId || activityWithoutTrack) return;
 		const id = event.features?.[0]?.properties?.id;
 		const activity = activities.find((item) => item.id === id);
 		if (activity) focusActivity(activity);
@@ -495,7 +503,12 @@ function mountMap(darkMap: boolean) {
 		"region-count-circles",
 	];
 	instance.on("click", () => {
-		if (!mapReady || !selectedActivityId) return;
+		if (!mapReady) return;
+		if (activityWithoutTrack) {
+			if (window.innerWidth > 800) workoutPopupOpen = !workoutPopupOpen;
+			return;
+		}
+		if (!selectedActivityId) return;
 		if (finishSelectedAnimation) {
 			finishSelectedAnimation();
 			return;
@@ -1494,7 +1507,7 @@ function drawDetailedRoute(activity: Activity) {
 }
 
 async function selectBestEffortActivity(activity: Activity) {
-	if (activity.kind === "run") selectedYear = "all";
+	selectedYear = "all";
 	selectedDay = null;
 	await tick();
 	focusActivity(activity, false);
@@ -1619,7 +1632,8 @@ function returnToMobileActivities() {
 		visitActivityIndex(selectedKind, true);
 		return;
 	}
-	clearSelection();
+	clearSelection(false);
+	syncActivityUrl(null, { showActivities: true });
 	mobileSheetMode = "short";
 	mobileSheetTab = "activities";
 	fitToActivities(filtered, cities);
