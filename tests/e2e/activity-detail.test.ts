@@ -337,6 +337,28 @@ test("Clicking a selected map finishes route playback, then toggles the AQI popu
 		await aqi.waitFor({ state: "visible", timeout: 1000 });
 	}));
 
+test("Tapping the map keeps the mobile activity selected at the same zoom", () =>
+	withPage(
+		390,
+		async (page) => {
+			await open(page, "/activities/type/hike/");
+			await mapPainted(page);
+			await page.locator('[data-activity-id="e2e-hike"]').click();
+			const detail = page.getByRole("region", { name: "活动详情" });
+			await detail.waitFor();
+			const end = page.locator(".activity-endpoint-marker.finish");
+			await end.waitFor();
+			const marker = await end.getAttribute("style");
+
+			await page.touchscreen.tap(300, 150);
+			await detail.waitFor();
+			await end.waitFor();
+			assert.equal(page.url(), url("/activities/e2e-hike/"));
+			assert.equal(await end.getAttribute("style"), marker);
+		},
+		{ reduced: true },
+	));
+
 test("Desktop cycling deep links show ride metrics in the map popup", () =>
 	withPage(
 		1440,

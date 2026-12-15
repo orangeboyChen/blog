@@ -446,24 +446,22 @@ function mountMap(darkMap: boolean) {
 		mapContainer.dataset.mapPainted = "";
 		document.dispatchEvent(new Event("activity-map-painted"));
 	});
-	const isDesktopDetail = () =>
-		Boolean(selectedActivityId && window.innerWidth > 800);
 	instance.on("click", "city-hits", (event) => {
-		if (isDesktopDetail()) return;
+		if (selectedActivityId) return;
 		const city = cities.find(
 			(item) => item.name === event.features?.[0]?.properties?.name,
 		);
 		if (city) focusCity(city);
 	});
 	instance.on("click", "region-single-city-hits", (event) => {
-		if (isDesktopDetail()) return;
+		if (selectedActivityId) return;
 		const city = cities.find(
 			(item) => item.name === event.features?.[0]?.properties?.name,
 		);
 		if (city) focusCity(city);
 	});
 	instance.on("click", "region-count-circles", (event) => {
-		if (isDesktopDetail()) return;
+		if (selectedActivityId) return;
 		const points = regionCities.get(event.features?.[0]?.properties?.shapeID);
 		if (!points?.length) return;
 		const bounds = new maplibregl.LngLatBounds(points[0], points[0]);
@@ -478,19 +476,9 @@ function mountMap(darkMap: boolean) {
 		instance.easeTo({ ...camera, duration: 650 });
 	});
 	instance.on("click", "activity-route-hits", (event) => {
-		if (isDesktopDetail()) return;
+		if (selectedActivityId) return;
 		const id = event.features?.[0]?.properties?.id;
 		const activity = activities.find((item) => item.id === id);
-		if (activity) focusActivity(activity);
-	});
-	instance.on("click", "selected-route-hits", () => {
-		if (isDesktopDetail()) return;
-		const activity = activities.find((item) => item.id === selectedActivityId);
-		if (activity) focusActivity(activity);
-	});
-	instance.on("click", "selected-route-overview-hit", () => {
-		if (isDesktopDetail()) return;
-		const activity = activities.find((item) => item.id === selectedActivityId);
 		if (activity) focusActivity(activity);
 	});
 	const interactiveLayers = [
@@ -501,23 +489,16 @@ function mountMap(darkMap: boolean) {
 		"region-single-city-hits",
 		"region-count-circles",
 	];
-	instance.on("click", (event) => {
+	instance.on("click", () => {
 		if (!mapReady || !selectedActivityId) return;
-		if (isDesktopDetail()) {
-			if (finishSelectedAnimation) {
-				if (!focusCameraSettled && detailedActivity)
-					fitDetailedRoute(detailedActivity, 0);
-				finishSelectedAnimation();
-			} else if (selectionAnimationComplete && detailedActivity) {
-				if (selectionPopup) hideSelectionPopup();
-				else showSelectionPopup(detailedActivity);
-			}
+		if (finishSelectedAnimation) {
+			finishSelectedAnimation();
 			return;
 		}
-		const hits = instance.queryRenderedFeatures(event.point, {
-			layers: interactiveLayers,
-		});
-		if (hits.length === 0) showAllRoutesAtCurrentZoom();
+		if (selectionAnimationComplete && detailedActivity) {
+			if (selectionPopup) hideSelectionPopup();
+			else showSelectionPopup(detailedActivity);
+		}
 	});
 	for (const layer of interactiveLayers) {
 		instance.on("mouseenter", layer, () => {
@@ -1461,15 +1442,15 @@ function showSelectedOverview(activity: Activity) {
 	});
 }
 
-function fitDetailedRoute(activity: Activity, duration: number) {
-	const bounds = new maplibregl.LngLatBounds();
-	for (const point of activity.route) bounds.extend(point);
-	map?.fitBounds(bounds, { padding: mapPadding(), maxZoom: 16, duration });
-}
-
 function drawDetailedRoute(activity: Activity) {
 	if (!map) return;
-	fitDetailedRoute(activity, 850);
+	const bounds = new maplibregl.LngLatBounds();
+	for (const point of activity.route) bounds.extend(point);
+	map.fitBounds(bounds, {
+		padding: mapPadding(),
+		maxZoom: 16,
+		duration: 850,
+	});
 	map.once("moveend", () => {
 		if (selectedActivityId === activity.id) focusCameraSettled = true;
 	});
