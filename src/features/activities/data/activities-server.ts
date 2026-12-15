@@ -6,6 +6,7 @@ import {
 } from "../map/activity-route";
 import {
 	type Activity,
+	activityDisplayLabel,
 	activityLabel,
 	isTrackKind,
 	parseActivityFeed,
@@ -91,7 +92,7 @@ export async function activityShareEntries() {
 			activity,
 			title: isTrackKind(activity.kind)
 				? names[activity.id]
-				: activityLabel(activity.kind),
+				: activityDisplayLabel(activity),
 		},
 	}));
 }

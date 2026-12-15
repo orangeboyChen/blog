@@ -82,10 +82,6 @@ for (const width of [390, 1440]) {
 					assert.match(visibleTabs ?? "", /^(跑步|徒步|步行|骑行)$/);
 					if (width < 600) {
 						await page.getByRole("region", { name: "活动详情" }).waitFor();
-						assert.equal(
-							await page.locator(".desktop-track-detail").isVisible(),
-							false,
-						);
 						await page.getByRole("button", { name: "返回活动" }).click();
 						await page
 							.getByRole("region", { name: "活动详情" })
@@ -153,14 +149,34 @@ test(
 				const detailURL = page.url();
 				await page.reload();
 				assert.equal(page.url(), detailURL);
-				const detail = page.getByRole("region", { name: "活动详情" });
-				await detail.locator("h1.activity-card-title").waitFor();
-				assert.equal(
-					await page.locator(".focused-activity").isVisible(),
-					false,
-				);
 				await page.locator(".selected-route-popup").waitFor();
-				await detail.getByRole("link", { name: "返回活动" }).click();
+				await page
+					.locator(".activity-panel.standalone")
+					.waitFor({ state: "visible" });
+				await page
+					.locator(".activity-card")
+					.getByRole("heading", { name: "活动热力图" })
+					.waitFor();
+				await page
+					.locator(".goal-content")
+					.getByText("跑量", { exact: true })
+					.waitFor();
+				await page
+					.locator(".goal-content")
+					.getByText("数据", { exact: true })
+					.waitFor();
+				await page.waitForFunction(
+					() =>
+						document.querySelectorAll(".activity-items .activity-item")
+							.length === 4,
+				);
+				assert.equal(
+					await page
+						.locator('.activity-items .activity-item[aria-pressed="true"]')
+						.count(),
+					1,
+				);
+				await kind(page, "跑步").click();
 				await page.waitForURL(url("/activities/type/run/"));
 			},
 			{ reduced: true },
@@ -220,7 +236,7 @@ test("Desktop heatmap opens a single activity without GPS and returns to its lis
 		{ reduced: true },
 	));
 
-test("Both activity return arrows are present in the initial HTML", () =>
+test("The mobile activity return arrow is present in the initial HTML", () =>
 	withPage(1440, async (page) => {
 		const response = await page.request.get(url("/activities/e2e-ride/"));
 		assert(response.ok());
@@ -238,7 +254,7 @@ test("Both activity return arrows are present in the initial HTML", () =>
 			},
 			await response.text(),
 		);
-		assert.deepEqual(arrows, ["a", "button"]);
+		assert.deepEqual(arrows, ["button"]);
 	}));
 
 test("Desktop hiking data opens the route and shows its accumulated ascent", () =>
@@ -257,9 +273,11 @@ test("Desktop hiking data opens the route and shows its accumulated ascent", () 
 			await popup.getByText("累计爬升 345 米").waitFor();
 			await popup.getByText("AQI 42").waitFor();
 			await page.reload();
-			const detail = page.getByRole("region", { name: "活动详情" });
-			await detail.getByText("累计爬升 345 米").waitFor();
-			await detail.getByText("AQI 42").waitFor();
+			await popup.getByText("累计爬升 345 米").waitFor();
+			await popup.getByText("AQI 42").waitFor();
+			await page
+				.locator(".activity-panel.standalone")
+				.waitFor({ state: "visible" });
 		},
 		{ reduced: true },
 	));
@@ -283,7 +301,7 @@ test("Mobile hiking data and detail show accumulated ascent", () =>
 		{ reduced: true },
 	));
 
-test("Desktop cycling popup and detail show whole minutes", () =>
+test("Desktop cycling deep links show ride metrics in the map popup", () =>
 	withPage(
 		1440,
 		async (page) => {
@@ -293,9 +311,12 @@ test("Desktop cycling popup and detail show whole minutes", () =>
 				.getByText("1.5 km · 5 分钟")
 				.waitFor();
 			await page
-				.getByRole("region", { name: "活动详情" })
-				.getByText("总骑行时间 5 分钟")
+				.locator(".selected-route-popup")
+				.getByText("均速 18.0 km/h")
 				.waitFor();
+			await page
+				.locator(".activity-panel.standalone")
+				.waitFor({ state: "visible" });
 		},
 		{ reduced: true },
 	));

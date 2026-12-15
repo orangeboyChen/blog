@@ -1,6 +1,7 @@
 <script lang="ts">
 import NavbarIcon from "@/components/navigation/NavbarIcon.svelte";
-import type { Activity } from "../data/activities";
+import appleHealthIcon from "../assets/apple-health.jpg?url";
+import { type Activity, activitySourceLabel } from "../data/activities";
 import {
 	formatActivityMotion,
 	formatHikingAscent,
@@ -14,6 +15,7 @@ export let standalone = false;
 export let onBack: () => void;
 
 $: ascent = formatHikingAscent(activity);
+$: sourceLabel = activitySourceLabel(activity);
 </script>
 
 <section class="mobile-activity-detail" aria-label="活动详情">
@@ -28,7 +30,15 @@ $: ascent = formatHikingAscent(activity);
 		<div><small>{activity.kind === "ride" ? "均速" : "配速"}</small><strong>{formatActivityMotion(activity)}</strong></div>
 		{#if ascent !== undefined}<div><small>累计爬升</small><strong>{ascent}</strong></div>{/if}
 	</div>
-	<ActivityWeather {activity} />
+	<div class="detail-metadata">
+		<ActivityWeather {activity} />
+		{#if sourceLabel}
+			<span class="detail-source">
+				{#if activity.source === "health"}<img src={appleHealthIcon} width="14" height="14" alt="" />{/if}
+				<span>{sourceLabel}</span>
+			</span>
+		{/if}
+	</div>
 	</div>
 	<button class="activity-card-action" onclick={onBack}><NavbarIcon name="back" class="shrink-0 text-[1.125rem]" />返回活动</button>
 </section>
@@ -40,6 +50,10 @@ $: ascent = formatHikingAscent(activity);
 	.detail-content::-webkit-scrollbar-thumb { border-radius: 1rem; background: var(--activity-scrollbar); }
 	.detail-heading { display: grid; flex: none; gap: .16rem; }
 	.detail-heading > span { color: var(--activity-faint); font-size: .7rem; }
+	.detail-metadata { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: .25rem .7rem; }
+	.detail-metadata:empty { display: none; }
+	.detail-source { display: inline-flex; align-items: center; max-width: 55%; margin-inline-start: auto; gap: .25rem; color: var(--activity-faint); font-size: .7rem; text-align: right; overflow-wrap: anywhere; }
+	.detail-source img { flex: none; border-radius: .2rem; }
 	h1, h2 { margin: 0; overflow: hidden; color: var(--activity-text); font-size: 1rem; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
 	.detail-stats { display: grid; flex: none; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; padding: .55rem .65rem; border-radius: .7rem; background: var(--activity-soft); }
 	.detail-stats.with-ascent { grid-template-columns: repeat(4, minmax(0, 1fr)); }
