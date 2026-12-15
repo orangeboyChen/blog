@@ -36,7 +36,7 @@ $: hasWeather =
 		</div>
 	{/if}
 	</div>
-	<div class="detail-footer">
+	<div class="detail-footer" class:without-source={!sourceLabel}>
 		<button class="activity-card-action" onclick={onBack}><Icon icon="material-symbols:arrow-back-rounded" width="18" height="18" />返回活动</button>
 		{#if sourceLabel}
 			<span class="detail-source">
@@ -54,8 +54,12 @@ $: hasWeather =
 	.detail-content::-webkit-scrollbar-thumb { border-radius: 1rem; background: var(--activity-scrollbar); }
 	.detail-heading { display: grid; flex: none; gap: .16rem; }
 	.detail-heading > span { color: var(--activity-faint); font-size: .7rem; }
-	.detail-footer { display: flex; flex: none; align-items: center; justify-content: space-between; gap: .55rem; }
-	.detail-source { display: inline-flex; align-items: center; max-width: 55%; gap: .25rem; color: var(--activity-faint); font-size: .7rem; text-align: right; overflow-wrap: anywhere; }
+	.detail-footer { display: flex; flex: none; align-items: center; gap: .55rem; }
+	.detail-footer > button { flex: 0 1 auto; width: auto; padding-inline: .75rem; }
+	@media (width > 800px) {
+		.detail-footer > button, .detail-footer.without-source { display: none; }
+	}
+	.detail-source { display: inline-flex; align-items: center; max-width: 55%; margin-inline-start: auto; gap: .25rem; color: var(--activity-faint); font-size: .7rem; text-align: right; overflow-wrap: anywhere; }
 	.detail-source img { flex: none; border-radius: .2rem; }
 	h1, h2 { margin: 0; overflow: hidden; color: var(--activity-text); font-size: 1rem; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
 	.detail-stats { display: grid; flex: none; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; padding: .55rem .65rem; border-radius: .7rem; background: var(--activity-soft); }
