@@ -11,6 +11,7 @@ export type RegionFeature = {
 		shapeName: string;
 		cityCount?: number;
 		labelPoint?: MapPoint;
+		cityPoints?: MapPoint[];
 	};
 	geometry: RegionGeometry;
 };
@@ -75,7 +76,12 @@ export function highlightVisitedRegions(
 			return [
 				{
 					...feature,
-					properties: { ...feature.properties, cityCount, labelPoint },
+					properties: {
+						...feature.properties,
+						cityCount,
+						labelPoint,
+						cityPoints: points,
+					},
 				},
 			];
 		}),

@@ -53,7 +53,7 @@ function routePath(points: Activity["route"]): string {
 
 const path = routePath(route);
 const colors = {
-	hike: { wash: "#a98868", light: "#875d3d", dark: "#d4ac88" },
+	hike: { wash: "#7896c3", light: "#385a8d", dark: "#abc3ea" },
 	ride: { wash: "#65ad8e", light: "#388f77", dark: "#88c9ae" },
 	walk: { wash: "#a395d0", light: "#8069c2", dark: "#bbaae8" },
 	run: { wash: "#e79868", light: "#d5693f", dark: "#edaa87" },
@@ -225,11 +225,11 @@ onMount(() => {
 
 <style lang="scss">
 	.route-thumbnail { background: #f4eee9; color: #d5693f; }
-	.route-thumbnail.hike { background: #f3ece4; color: #875d3d; }
+	.route-thumbnail.hike { background: #e8eef8; color: #385a8d; }
 	.route-thumbnail.ride { background: #eaf3ef; color: #388f77; }
 	.route-thumbnail.walk { background: #efecf7; color: #8069c2; }
 	:global(.dark) .route-thumbnail { background: #49352f; color: #edaa87; }
-	:global(.dark) .route-thumbnail.hike { background: #47392c; color: #d4ac88; }
+	:global(.dark) .route-thumbnail.hike { background: #26384f; color: #abc3ea; }
 	:global(.dark) .route-thumbnail.ride { background: #29453c; color: #88c9ae; }
 	:global(.dark) .route-thumbnail.walk { background: #39334b; color: #bbaae8; }
 	.route-fallback, .render-target, img { position: absolute; inset: 0; width: 100%; height: 100%; }

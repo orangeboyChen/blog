@@ -92,9 +92,9 @@ function onHandleClick() {
 	><span></span></button>
 	{#if mode !== "focused"}
 		<div class="sheet-tabs" role="group" aria-label="切换轨迹面板">
+			<button class:active={activeTab === "activities"} aria-pressed={activeTab === "activities"} onclick={() => onTabChange("activities")}>活动</button>
 			{#if showGoals}<button class:active={activeTab === "goals"} aria-pressed={activeTab === "goals"} onclick={() => onTabChange("goals")}>{goalLabel}</button>{/if}
 			{#if showData}<button class:active={activeTab === "data"} aria-pressed={activeTab === "data"} onclick={() => onTabChange("data")}>数据</button>{/if}
-			<button class:active={activeTab === "activities"} aria-pressed={activeTab === "activities"} onclick={() => onTabChange("activities")}>活动</button>
 		</div>
 	{/if}
 </div>

@@ -1,9 +1,9 @@
 <script lang="ts">
 import type { Activity } from "../data/activities";
-import { shanghaiDay } from "../data/activity-format";
+import { formatHikingAscent, shanghaiDay } from "../data/activity-format";
 
 export let activities: Activity[];
-export let kind: "all" | "run";
+export let kind: "all" | "run" | "hike";
 export let mobileSection: "goals" | "data" = "goals";
 export let onSelectActivity: (activity: Activity) => void;
 
@@ -14,6 +14,28 @@ const today = shanghaiDay(new Date());
 const currentYear = today.slice(0, 4);
 const currentMonth = today.slice(0, 7);
 const currentWeekStart = weekStart(today);
+
+function hikingRecord(
+	items: Activity[],
+	metric: (activity: Activity) => number | undefined,
+) {
+	let best: { activity: Activity; value: number } | undefined;
+	for (const activity of items) {
+		if (activity.kind !== "hike") continue;
+		const value = metric(activity);
+		if (
+			value !== undefined &&
+			Number.isFinite(value) &&
+			value >= 0 &&
+			(!best || value > best.value)
+		)
+			best = { activity, value };
+	}
+	return best?.activity;
+}
+
+$: longestHike = hikingRecord(activities, (activity) => activity.distanceKm);
+$: mostAscent = hikingRecord(activities, (activity) => activity.ascentMeters);
 
 function weekStart(day: string): string {
 	const date = new Date(`${day}T00:00:00Z`);
@@ -100,6 +122,15 @@ $: bestEfforts = activities.reduce(
 				<div class="goal-metric"><div><span>跑半马</span><strong>{longestRunKm.toFixed(1)} <small>/ {HALF_MARATHON_KM.toFixed(1)} 公里</small></strong></div><div class="goal-progress" role="progressbar" aria-label="本年度最长跑步距离与半马距离" aria-valuemin="0" aria-valuemax={HALF_MARATHON_KM} aria-valuenow={Math.min(longestRunKm, HALF_MARATHON_KM)}><span style={`width: ${percent(longestRunKm, HALF_MARATHON_KM)}%`}></span></div></div>
 			</div>
 		</section>
+	{:else if kind === "hike"}
+		<section class="data-card" class:mobile-hidden={mobileSection !== "data"} aria-label="徒步数据">
+			<div class="card-heading desktop-heading"><h1>数据</h1></div>
+			<div class="effort-metrics hiking-records">
+				{#each [{ label: "最远距离", activity: longestHike, value: longestHike ? `${longestHike.distanceKm.toFixed(1)} 公里` : undefined }, { label: "最多累计爬升", activity: mostAscent, value: mostAscent && formatHikingAscent(mostAscent) }] as record}
+					<div><span>{record.label}</span>{#if record.activity && record.activity.route.length > 1}<button class="effort-link" aria-label={`查看${record.label}的活动轨迹，${record.value}`} onclick={() => record.activity && onSelectActivity(record.activity)}>{record.value}</button>{:else}<strong>{record.value ?? "暂无记录"}</strong>{/if}</div>
+				{/each}
+			</div>
+		</section>
 	{:else}
 		<section class="goal-card" class:mobile-hidden={mobileSection !== "goals"} aria-label="跑量">
 			<div class="card-heading desktop-heading"><h1>跑量</h1></div>
@@ -142,6 +173,9 @@ $: bestEfforts = activities.reduce(
 	.effort-link { justify-self: start; border: 0; background: transparent; padding: 0; color: #c96643; font: inherit; font-size: .9rem; font-weight: 700; text-decoration: underline; text-underline-offset: .15em; cursor: pointer; }
 	.effort-link:hover { color: #a8492c; }
 	.effort-link:focus-visible { outline: 2px solid #c96643; outline-offset: 3px; }
+	.hiking-records { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.hiking-records .effort-link { color: #34527e; }
+	:global(.dark) .hiking-records .effort-link { color: #abc3ea; }
 	@media (max-width: 800px) {
 		.mobile-hidden, .desktop-heading { display: none; }
 		.mobile-heading { display: block; }
