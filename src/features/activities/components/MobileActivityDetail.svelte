@@ -2,7 +2,6 @@
 import Icon from "@iconify/svelte";
 import appleHealthIcon from "../assets/apple-health.jpg?url";
 import { type Activity, activitySourceLabel } from "../data/activities";
-import { activityAirIcon } from "../data/activity-air-icon";
 import { formatActivityMotion } from "../data/activity-format";
 
 export let activity: Activity;
@@ -34,7 +33,7 @@ $: hasWeather =
 			<div class="detail-weather">
 				{#if activity.temperatureCelsius !== undefined}<span><Icon icon="material-symbols:thermostat-rounded" width="16" height="16" />{activity.temperatureCelsius}°C</span>{/if}
 				{#if activity.humidityPercent !== undefined}<span><Icon icon="material-symbols:humidity-percentage-rounded" width="16" height="16" />{activity.humidityPercent}%</span>{/if}
-				{#if activity.airQualityIndex !== undefined}<span><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d={activityAirIcon} /></svg>AQI {activity.airQualityIndex}</span>{/if}
+				{#if activity.airQualityIndex !== undefined}<span>AQI {activity.airQualityIndex}</span>{/if}
 			</div>
 		{/if}
 		{#if sourceLabel}
