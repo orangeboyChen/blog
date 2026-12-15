@@ -180,12 +180,26 @@ test("A link to a workout without GPS preserves the All category", () =>
 			);
 			await workout.click();
 			await page.waitForURL(url("/activities/e2e-swim-2026/?category=all"));
+			const detail = page.getByRole("region", { name: "活动详情" });
+			const heading = detail.getByRole("heading", {
+				name: "游泳",
+				exact: true,
+			});
+			await heading.waitFor();
+			assert.deepEqual(
+				await detail.locator(".detail-stats small").allTextContents(),
+				["时长"],
+			);
+			assert.equal(
+				await detail.locator(".detail-stats strong").textContent(),
+				"30 分钟",
+			);
 			await page.reload();
 			assert.equal(
 				await kind(page, "全部").getAttribute("aria-pressed"),
 				"true",
 			);
-			await page.getByRole("region", { name: "活动详情" }).waitFor();
+			await heading.waitFor();
 		},
 		{ reduced: true },
 	));
