@@ -190,6 +190,36 @@ test("A link to a workout without GPS preserves the All category", () =>
 		{ reduced: true },
 	));
 
+test("Desktop workout links open details without replacing the activity list", () =>
+	withPage(1440, async (page) => {
+		await open(page, "/activities/type/other/");
+		await mapPainted(page);
+		const list = page.locator(".activity-items");
+		const originalList = await list.elementHandle();
+		const rows = list.locator(".activity-item");
+		const count = await rows.count();
+		assert(count > 1);
+		const workout = rows.first();
+		const href = await workout.getAttribute("href");
+		assert(href);
+		await page.evaluate(() => {
+			window.swup.hooks.on("visit:start", () => {
+				document.documentElement.dataset.testWorkoutNavigation = "true";
+			});
+		});
+
+		await workout.click();
+		await page.waitForURL(url(href));
+		await page.locator(".workout-popup").waitFor();
+		assert.equal(await workout.getAttribute("aria-current"), "page");
+		assert.equal(await rows.count(), count);
+		assert(await originalList.evaluate((element) => element.isConnected));
+		assert.equal(
+			await page.locator("html").getAttribute("data-test-workout-navigation"),
+			null,
+		);
+	}));
+
 test("An unknown activity link falls back to the All tab", () =>
 	withPage(
 		390,
