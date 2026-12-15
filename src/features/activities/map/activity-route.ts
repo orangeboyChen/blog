@@ -12,6 +12,42 @@ export function routeSamples(route: Route, limit: number): Route {
 	return samples;
 }
 
+export function simplifyRoute(route: Route, toleranceMeters: number): Route {
+	if (route.length <= 2) return route;
+	const longitudeScale =
+		METERS_PER_DEGREE * Math.cos((route[0][1] * Math.PI) / 180);
+	const limit = toleranceMeters * toleranceMeters;
+	const kept = new Uint8Array(route.length);
+	kept[0] = kept[route.length - 1] = 1;
+	const segments: [number, number][] = [[0, route.length - 1]];
+	for (let segment = segments.pop(); segment; segment = segments.pop()) {
+		const [start, end] = segment;
+		const [longitude, latitude] = route[start];
+		const dx = (route[end][0] - longitude) * longitudeScale;
+		const dy = (route[end][1] - latitude) * METERS_PER_DEGREE;
+		const lengthSquared = dx * dx + dy * dy;
+		let furthest = start;
+		let maxDistanceSquared = limit;
+		for (let index = start + 1; index < end; index++) {
+			const x = (route[index][0] - longitude) * longitudeScale;
+			const y = (route[index][1] - latitude) * METERS_PER_DEGREE;
+			const t = lengthSquared
+				? Math.max(0, Math.min(1, (x * dx + y * dy) / lengthSquared))
+				: 0;
+			const distanceSquared = (x - t * dx) ** 2 + (y - t * dy) ** 2;
+			if (distanceSquared > maxDistanceSquared) {
+				maxDistanceSquared = distanceSquared;
+				furthest = index;
+			}
+		}
+		if (furthest !== start) {
+			kept[furthest] = 1;
+			segments.push([start, furthest], [furthest, end]);
+		}
+	}
+	return route.filter((_, index) => kept[index] === 1);
+}
+
 function pointDistanceMeters(a: Route[number], b: Route[number]): number {
 	const longitudeScale =
 		METERS_PER_DEGREE * Math.cos((((a[1] + b[1]) / 2) * Math.PI) / 180);

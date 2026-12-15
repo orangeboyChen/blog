@@ -5,7 +5,6 @@ import {
 	shanghaiDay,
 } from "./activity-format";
 
-export const activityIndexTitle = "活动";
 export const activityIndexDescription =
 	"orangeboy 的跑步、徒步、步行与骑行记录";
 

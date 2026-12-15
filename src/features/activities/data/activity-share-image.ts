@@ -26,7 +26,7 @@ const palettes: Record<
 		accent: "#edaa87",
 		background: "#49352f",
 	},
-	hike: { icon: "hiking-rounded", accent: "#d4ac88", background: "#47392c" },
+	hike: { icon: "hiking-rounded", accent: "#abc3ea", background: "#26384f" },
 	walk: {
 		icon: "directions-walk-rounded",
 		accent: "#bbaae8",

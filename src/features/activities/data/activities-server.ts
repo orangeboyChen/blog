@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import {
 	isLoopRoute,
 	matchKnownRoutePlace,
-	routeSamples,
+	simplifyRoute,
 } from "../map/activity-route";
 import {
 	type Activity,
@@ -100,7 +100,7 @@ export async function activityShareEntries() {
 export function activityPreview(activity: Activity): Activity {
 	return {
 		...activity,
-		route: routeSamples(activity.route, 160).map(([longitude, latitude]) => [
+		route: simplifyRoute(activity.route, 4).map(([longitude, latitude]) => [
 			Number(longitude.toFixed(6)),
 			Number(latitude.toFixed(6)),
 		]),

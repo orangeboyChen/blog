@@ -39,7 +39,7 @@ export function thumbnailCacheKey(
 		hash = Math.imul(hash ^ Math.round(longitude * 1_000_000), 16777619);
 		hash = Math.imul(hash ^ Math.round(latitude * 1_000_000), 16777619);
 	}
-	const version = kind === "hike" ? "v2" : "v1";
+	const version = kind === "hike" ? "v3" : "v1";
 	return `${version}:${id}:${kind}:${route.length}:${hash >>> 0}${dark ? ":dark" : ""}`;
 }
 

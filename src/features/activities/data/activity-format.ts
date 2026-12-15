@@ -25,6 +25,17 @@ export function activityTrackIcon(kind: ActivityKind): string {
 	return trackIcons[isTrackKind(kind) ? kind : "walk"];
 }
 
+export function formatHikingAscent(activity: Activity): string | undefined {
+	if (
+		activity.kind === "hike" &&
+		activity.ascentMeters !== undefined &&
+		Number.isFinite(activity.ascentMeters) &&
+		activity.ascentMeters >= 0
+	) {
+		return `${Math.round(activity.ascentMeters)} 米`;
+	}
+}
+
 export function formatActivityMotion(activity: Activity): string {
 	if (activity.distanceKm <= 0 || activity.durationMinutes <= 0) return "—";
 	if (activity.kind === "ride") {

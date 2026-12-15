@@ -45,7 +45,7 @@
 			"placeEn": "Riverside Greenway",
 			"date": "2026-01-01T01:00:00Z",
 			"distanceKm": 1.5,
-			"durationMinutes": 5,
+			"durationMinutes": 5.01,
 			"route": [[0.71, 0.71], [0.72, 0.72], [0.73, 0.73]]
 		},
 		{
@@ -55,6 +55,10 @@
 			"date": "2026-01-05T09:00:00+08:00",
 			"distanceKm": 6,
 			"durationMinutes": 80,
+			"ascentMeters": 345,
+			"temperatureCelsius": 18,
+			"humidityPercent": 70,
+			"airQualityIndex": 42,
 			"route": [[0.61, 0.61], [0.62, 0.63], [0.63, 0.64]]
 		},
 		{
