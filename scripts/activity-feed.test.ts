@@ -37,7 +37,10 @@ test("fetches the read-only feed and preserves short TCX activities", async () =
 		assert.equal(options?.redirect, "error");
 		return Response.json(feed);
 	};
-	assert.deepEqual(await fetchActivityFeed(url, token, request), feed);
+	const result = await fetchActivityFeed(url, token, request);
+	assert.equal(result.activities[0]?.distanceKm, 1.2);
+	assert.equal(result.activities[0]?.date, "2026-12-14");
+	assert.match(result.activities[0]?.id ?? "", /^activity-[0-9a-f]{32}$/);
 });
 
 test("shows Apple Health or a Zepp device when supplied by the relay", async () => {
@@ -51,8 +54,6 @@ test("shows Apple Health or a Zepp device when supplied by the relay", async () 
 				{ ...workout, source: "zepp" },
 				{ ...workout, kind: "workout", title: "Workout", source: "zepp" },
 				{ ...workout, kind: "workout", title: "Tennis", source: "zepp" },
-				{ ...workout, source: "xiaomi", deviceName: "Example band" },
-				{ ...workout, source: "xiaomi" },
 				workout,
 			],
 		});
@@ -63,8 +64,6 @@ test("shows Apple Health or a Zepp device when supplied by the relay", async () 
 		undefined,
 		undefined,
 		undefined,
-		"Example band",
-		"小米运动健康",
 		undefined,
 	]);
 	assert.deepEqual(result.activities.slice(3, 5).map(activityDisplayLabel), [
@@ -89,7 +88,10 @@ test("accepts general workouts without distance or GPS", async () => {
 		],
 	};
 	const request: typeof fetch = async () => Response.json(data);
-	assert.deepEqual(await fetchActivityFeed(url, token, request), data);
+	const result = await fetchActivityFeed(url, token, request);
+	assert.equal(result.activities[0]?.kind, "workout");
+	assert.equal(result.activities[0]?.distanceKm, 0);
+	assert.deepEqual(result.activities[0]?.route, []);
 });
 
 test("does not fetch with missing secrets or an insecure URL", async () => {
@@ -113,7 +115,6 @@ test("retries a transient error and accepts an empty feed", async () => {
 			? new Response(null, { status: 503 })
 			: Response.json({ updatedAt: null, activities: [] });
 	assert.deepEqual(await fetchActivityFeed(url, token, request), {
-		updatedAt: null,
 		activities: [],
 	});
 	assert.equal(attempts, 2);
@@ -131,4 +132,77 @@ test("rejects unauthorized and malformed responses", async () => {
 		fetchActivityFeed(url, token, invalid),
 		/invalid activity records/,
 	);
+});
+
+test("accepts date-only Xiaomi records in day order and only projects fields the blog needs", async () => {
+	const [original] = feed.activities;
+	const first = "activity-0123456789abcdef0123456789abcdef";
+	const later = "activity-0123456789abcdef1123456789abcdef";
+	const request: typeof fetch = async () =>
+		Response.json({
+			activities: [
+				{
+					...original,
+					id: first,
+					date: "2026-12-15",
+					dayOrder: 1,
+					title: undefined,
+					source: "xiaomi",
+				},
+				{
+					...original,
+					id: later,
+					date: "2026-12-15",
+					dayOrder: 2,
+					title: undefined,
+					source: "xiaomi",
+					deviceName: "Example band",
+					city: { name: "深圳" },
+					place: "深圳湾",
+					heartRate: [141],
+					rawID: "private",
+					airQualityIndex: 0,
+				},
+				{
+					...original,
+					id: "zepp-20261214T150000Z-run",
+					title: "private: 23:00",
+					city: {
+						name: "深圳",
+						nameEn: "Shenzhen",
+						latitude: 22.5,
+						longitude: 113.9,
+					},
+					placeEn: "Shenzhen Bay",
+				},
+			],
+		});
+	const result = await fetchActivityFeed(url, token, request);
+	const [recent, earlier, legacy] = result.activities;
+	assert.equal(recent.id, later);
+	assert.equal(recent.airQualityIndex, 0);
+	assert.deepEqual(recent.city, { name: "深圳" });
+	assert.equal(recent.place, "深圳湾");
+	assert.equal(earlier.id, first);
+	assert.deepEqual([recent.dayOrder, earlier.dayOrder], [2, 1]);
+	assert.deepEqual([recent, earlier].map(activitySourceLabel), [
+		"Example band",
+		"小米运动健康",
+	]);
+	assert.equal(legacy.date, "2026-12-14");
+	assert.deepEqual(legacy.city, { name: "深圳" });
+	assert.match(legacy.id, /^activity-[0-9a-f]{32}$/);
+	for (const value of [
+		"heartRate",
+		"nameEn",
+		"placeEn",
+		"latitude",
+		"rawID",
+		"T150000Z",
+		"T15:43:00Z",
+		"private",
+		"updatedAt",
+	]) {
+		assert.equal(JSON.stringify(result).includes(value), false, value);
+	}
 });

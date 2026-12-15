@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Activity } from "../src/features/activities/data/activities";
-import { formatActivityPeriod } from "../src/features/activities/data/activities";
 import { shanghaiDay } from "../src/features/activities/data/activity-format";
 import { createActivityHeatmap } from "../src/features/activities/data/activity-heatmap";
 import { formatDateToYYYYMMDD } from "../src/utils/date-utils";
@@ -13,8 +12,7 @@ test("formats dates at the Shanghai midnight and year boundary", () => {
 	assert.equal(formatDateToYYYYMMDD(new Date(midnight)), "2026-01-01");
 	assert.equal(formatDateToYYYYMMDD("2025-12-31T21:47:46+08:00"), "2025-12-31");
 	assert.equal(shanghaiDay(midnight), "2026-01-01");
-	assert.equal(formatActivityPeriod(beforeMidnight), "晚上");
-	assert.equal(formatActivityPeriod(midnight), "凌晨");
+	assert.equal(shanghaiDay("2026-01-01"), "2026-01-01");
 });
 
 test("assigns activities around midnight to the Shanghai heatmap year", () => {
