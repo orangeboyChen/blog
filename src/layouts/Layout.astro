@@ -149,7 +149,8 @@ const bannerImagePosition = { top: "0%", center: "50%", bottom: "100%" }[
 
 		<!-- Set the theme before the page is rendered to avoid a flash -->
 		<script is:inline define:vars={{DEFAULT_THEME, LIGHT_MODE, DARK_MODE, AUTO_MODE, configHue, activityPage: bodyClass === "map-page"}}>
-			if (activityPage && new URLSearchParams(location.search).get('activity')) {
+			const activityParams = new URLSearchParams(location.search);
+			if (activityPage && (activityParams.get('activity') || activityParams.get('category') === 'all')) {
 				document.documentElement.classList.add('activity-link-pending');
 			}
 			// Load the theme from local storage

@@ -106,6 +106,79 @@ for (const width of [390, 1440]) {
 	);
 }
 
+for (const width of [390, 1440]) {
+	test(`All stays selected when opening a run, reloading, and using history at ${width}px`, () =>
+		withPage(
+			width,
+			async (page) => {
+				await open(page, "/activities/");
+				await mapPainted(page);
+				if (width < 600)
+					await page
+						.getByRole("group", { name: "切换轨迹面板" })
+						.getByRole("button", { name: "活动", exact: true })
+						.click();
+				const run = page.locator('[data-activity-id="e2e-run"]');
+				const allActive = kind(page, "全部").and(
+					page.locator('[aria-pressed="true"]'),
+				);
+				await run.click();
+				const detailPath = "/activities/e2e-run/?category=all";
+				await page.waitForURL(url(detailPath));
+				await page.reload();
+				await allActive.waitFor();
+				const detail =
+					width < 600
+						? page.getByRole("region", { name: "活动详情" })
+						: page.locator(".selected-route-popup");
+				await detail.waitFor();
+
+				await page.goBack();
+				await page.waitForURL(url("/activities/"));
+				await allActive.waitFor();
+				await detail.waitFor({ state: "hidden" });
+
+				await page.goForward();
+				await page.waitForURL(url(detailPath));
+				await allActive.waitFor();
+				await detail.waitFor();
+				if (width < 600) {
+					await detail.getByRole("button", { name: "返回活动" }).click();
+					await page.waitForURL((target) => target.pathname === "/activities/");
+					await allActive.waitFor();
+				}
+			},
+			{ reduced: true },
+		));
+}
+
+test("A link to a workout without GPS preserves the All category", () =>
+	withPage(
+		390,
+		async (page) => {
+			await open(page, "/activities/");
+			await page
+				.getByRole("group", { name: "切换轨迹面板" })
+				.getByRole("button", { name: "活动", exact: true })
+				.click();
+			await page.getByRole("button", { name: /2026-01-06，/ }).click();
+			const workout = page.locator(".activity-items a").first();
+			assert.equal(
+				await workout.getAttribute("href"),
+				"/activities/e2e-swim-2026/?category=all",
+			);
+			await workout.click();
+			await page.waitForURL(url("/activities/e2e-swim-2026/?category=all"));
+			await page.reload();
+			assert.equal(
+				await kind(page, "全部").getAttribute("aria-pressed"),
+				"true",
+			);
+			await page.getByRole("region", { name: "活动详情" }).waitFor();
+		},
+		{ reduced: true },
+	));
+
 test("An unknown activity link falls back to the All tab", () =>
 	withPage(
 		390,
@@ -218,25 +291,45 @@ test("Desktop heatmap keeps the list for days with several activities", () =>
 		{ reduced: true },
 	));
 
-test("Desktop heatmap opens a single activity without GPS and returns to its list", () =>
+test("A desktop heatmap selection keeps a single GPS-free activity in the list", () =>
 	withPage(
 		1440,
 		async (page) => {
 			await open(page, "/activities/");
-			await kind(page, "其他运动").click();
-			await page
-				.getByRole("button", { name: /，1 次活动$/ })
-				.first()
-				.click();
-			const detail = page.getByRole("region", { name: "活动详情" });
-			await detail.waitFor();
-			assert.match(new URL(page.url()).pathname, /^\/activities\/e2e-swim/);
-			await detail.getByRole("button", { name: "返回活动" }).click();
-			await detail.waitFor({ state: "hidden" });
+			await page.getByRole("button", { name: /2026-01-06，1 次活动$/ }).click();
+			await page.waitForURL(url("/activities/e2e-swim-2026/?category=all"));
+
+			const popup = page.locator(".workout-popup");
+			await popup.getByText("游泳", { exact: true }).waitFor();
 			assert.equal(
-				await page.locator(".activity-items .activity-item:visible").count(),
+				await popup.getByText("30 分钟", { exact: true }).count(),
 				1,
 			);
+			const rows = page.locator(".activity-items .activity-item:visible");
+			assert.equal(await rows.count(), 1);
+			const swim = rows.and(page.locator('[data-activity-id="e2e-swim-2026"]'));
+			assert.equal(await swim.getAttribute("aria-current"), "page");
+			const panel = await page.locator(".activity-panel").boundingBox();
+			const detail = await popup.boundingBox();
+			assert(panel && detail && detail.x >= panel.x + panel.width);
+			assert.equal(
+				await page.getByRole("button", { name: "返回活动" }).count(),
+				0,
+			);
+			assert.equal(await page.locator(".activity-endpoint-marker").count(), 0);
+
+			await page.reload();
+			await popup.waitFor();
+			await swim.waitFor();
+			assert.equal(await swim.getAttribute("aria-current"), "page");
+			assert.equal(
+				await kind(page, "全部").getAttribute("aria-pressed"),
+				"true",
+			);
+
+			await swim.click();
+			await page.waitForURL(url("/activities/"));
+			await popup.waitFor({ state: "hidden" });
 		},
 		{ reduced: true },
 	));

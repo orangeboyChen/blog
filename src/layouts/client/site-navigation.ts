@@ -202,11 +202,13 @@ const setup = () => {
 				next.setAttribute("aria-current", "page");
 			}
 		}
+		const activityParams = new URLSearchParams(location.search);
 		root.classList.toggle(
 			"activity-link-pending",
 			Boolean(
 				document.querySelector(".map-page-shell") &&
-					new URLSearchParams(location.search).get("activity"),
+					(activityParams.get("activity") ||
+						activityParams.get("category") === "all"),
 			),
 		);
 		if (previousWallpaper) {
