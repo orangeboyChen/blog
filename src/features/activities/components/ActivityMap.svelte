@@ -133,6 +133,16 @@ function visitActivityIndex(kind: ActivityTab = "all") {
 	else location.assign(destination);
 }
 
+function openActivityDetail(activity: Activity) {
+	if (window.innerWidth <= 800) {
+		focusActivity(activity);
+		return;
+	}
+	const destination = url(activityDetailPath(activity.id));
+	if (window.swup) void window.swup.navigate(destination);
+	else location.assign(destination);
+}
+
 function updateActivityTitle(activity?: Activity) {
 	const title = activity
 		? (names[activity.id] ?? activity.title)
@@ -1707,7 +1717,7 @@ function finishSheetDrag(mode: SheetMode | null) {
 		</span>
 	{/snippet}
 	{#snippet activityRow(activity: Activity)}
-		<button class:selected={displayedActivityId === activity.id} class="activity-item activity-card-row" data-activity-id={activity.id} aria-label={`${names[activity.id] ?? activity.title}，${formatActivityDate(activity.date)}，${activityLabel(activity.kind)} ${activity.distanceKm.toFixed(1)} 公里，${activity.kind === "ride" ? "均速" : "配速"} ${formatActivityMotion(activity)}`} aria-pressed={displayedActivityId === activity.id} onclick={() => focusActivity(activity)}>
+		<button class:selected={displayedActivityId === activity.id} class="activity-item activity-card-row" data-activity-id={activity.id} aria-label={`${names[activity.id] ?? activity.title}，${formatActivityDate(activity.date)}，${activityLabel(activity.kind)} ${activity.distanceKm.toFixed(1)} 公里，${activity.kind === "ride" ? "均速" : "配速"} ${formatActivityMotion(activity)}`} aria-pressed={displayedActivityId === activity.id} onclick={() => openActivityDetail(activity)}>
 			<RouteThumbnail id={activity.id} route={activity.route} kind={activity.kind} />
 			<span class="activity-card-copy">
 				<strong class="activity-card-title">{names[activity.id] ?? activity.title}</strong>
@@ -1729,11 +1739,15 @@ function finishSheetDrag(mode: SheetMode | null) {
 					<RouteThumbnail id={standaloneTrack.id} route={standaloneTrack.route} kind={standaloneTrack.kind} />
 					<div class="activity-card-copy">
 						<h1 class="activity-card-title">{names[standaloneTrack.id] ?? standaloneTrack.title}</h1>
-						{@render trackCardMeta(standaloneTrack)}
-						{#if formatHikingAscent(standaloneTrack)}<span class="activity-card-meta">累计爬升 {formatHikingAscent(standaloneTrack)}</span>{/if}
-						{#if standaloneTrack.kind === "ride"}<span class="activity-card-meta">总骑行时间 {Math.round(standaloneTrack.durationMinutes)} 分钟</span>{/if}
+						<span class="activity-card-meta">{formatActivityDate(standaloneTrack.date)}</span>
 					</div>
 				</div>
+				<dl class="desktop-track-metrics">
+					<div><dt>距离</dt><dd>{standaloneTrack.distanceKm.toFixed(1)} 公里</dd></div>
+					<div><dt>{standaloneTrack.kind === "ride" ? "总骑行时间" : "时长"}</dt><dd>{Math.round(standaloneTrack.durationMinutes)} 分钟</dd></div>
+					<div><dt>{standaloneTrack.kind === "ride" ? "均速" : "配速"}</dt><dd>{formatActivityMotion(standaloneTrack)}</dd></div>
+					{#if formatHikingAscent(standaloneTrack)}<div><dt>累计爬升</dt><dd>{formatHikingAscent(standaloneTrack)}</dd></div>{/if}
+				</dl>
 				<ActivityWeather activity={standaloneTrack} />
 				<a class="activity-card-action" href={url(activityCategoryPath(selectedKind))}><NavbarIcon name="back" class="shrink-0 text-[1.125rem]" />返回活动</a>
 			</section>
@@ -1806,7 +1820,10 @@ function finishSheetDrag(mode: SheetMode | null) {
 	.desktop-track-detail { @include sharedCard.shell; display: grid; gap: .6rem; background: var(--activity-surface); }
 	.desktop-track-detail .activity-card-row { padding: 0; }
 	.desktop-track-detail h1 { margin: 0; }
+	.desktop-track-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; margin: 0; }
 	.desktop-track-detail .activity-card-action { width: fit-content; padding-inline: .75rem; text-decoration: none; }
+	.desktop-track-metrics dt { color: var(--activity-muted); font-size: .72rem; }
+	.desktop-track-metrics dd { margin: .15rem 0 0; font-size: .92rem; font-weight: 700; }
 	@media (width > 800px) {
 		.activity-panel.track-detail { --panel-width: min(24rem, calc(100% - 2 * var(--activity-edge))); height: auto; }
 	}
