@@ -5,10 +5,7 @@ import { PbfReader } from "pbf";
 import sharp from "sharp";
 import { routeSamples } from "../map/activity-route";
 import type { Activity, ActivityKind } from "./activities";
-import {
-	type ActivityShareLocale,
-	activityShareDetails,
-} from "./activity-sharing";
+import { activityShareDetails } from "./activity-sharing";
 import {
 	openFreeMapTileTemplate,
 	openFreeMapTileUrl,
@@ -201,8 +198,8 @@ function shareIcon(
 	return `<svg x="${x}" y="${y}" width="${size}" height="${size}" viewBox="0 0 24 24" color="${color}">${icon}</svg>`;
 }
 
-function shareMetadata(activity: Activity, locale: ActivityShareLocale) {
-	const [date, ...metrics] = activityShareDetails(activity, locale);
+function shareMetadata(activity: Activity) {
+	const [date, ...metrics] = activityShareDetails(activity);
 	let x = textStart;
 	const subtitle = metrics
 		.map(({ icon, text }) => {
@@ -269,7 +266,6 @@ export async function renderActivityShareImage(
 	activity: Activity,
 	title: string,
 	basemap = true,
-	locale: ActivityShareLocale = "zh",
 ): Promise<Buffer> {
 	const { accent, icon, background = "#293236" } = palettes[activity.kind];
 	logoImage ??= readFile("public/favicon/orangeboy.svg").then((logo) =>
@@ -280,8 +276,8 @@ export async function renderActivityShareImage(
 		logoImage,
 		renderTitle(title),
 	]);
-	const footerText = locale === "en" ? "Activities" : "活动";
-	const footerTextWidth = locale === "en" ? 100 : 40;
+	const footerText = "活动";
+	const footerTextWidth = 40;
 	const footerRight = shareImageWidth - 40;
 	const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${shareImageWidth}" height="${shareImageHeight}" viewBox="0 0 ${shareImageWidth} ${shareImageHeight}">
 		<defs>
@@ -303,7 +299,7 @@ export async function renderActivityShareImage(
 		${shareIcon(icon, 100, centerY - 31, 62, accent)}
 		<g font-family="Roboto, Noto Sans CJK SC, Hiragino Sans GB, sans-serif">
 			<image x="${textStart}" y="${centerY - 15 - heading.info.height}" width="${heading.info.width}" height="${heading.info.height}" href="data:image/png;base64,${heading.data.toString("base64")}"/>
-			${shareMetadata(activity, locale)}
+			${shareMetadata(activity)}
 		</g>
 		${tiles ? `<text x="40" y="${shareImageHeight - 28}" fill="#e7ece9" fill-opacity=".74" font-family="sans-serif" font-size="11">© OpenStreetMap · OpenMapTiles</text>` : ""}
 		<text x="${footerRight}" y="${shareImageHeight - 46}" dominant-baseline="middle" text-anchor="end" font-family="Roboto, Noto Sans CJK SC, Hiragino Sans GB, sans-serif" font-size="20" font-weight="700" fill="#edf2f0">${footerText}</text>

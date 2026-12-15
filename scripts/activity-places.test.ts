@@ -115,6 +115,7 @@ test("replaces a city-only label using a landmark from a build-time tile", async
 			layer.writeVarintField(15, 2);
 			layer.writeStringField(3, "name:zh-Hans");
 			layer.writeStringField(3, "class");
+			layer.writeStringField(3, "name:en");
 			layer.writeMessage(
 				4,
 				(value, writer) => writer.writeStringField(1, value),
@@ -126,9 +127,14 @@ test("replaces a city-only label using a landmark from a build-time tile", async
 				"park",
 			);
 			layer.writeMessage(
+				4,
+				(value, writer) => writer.writeStringField(1, value),
+				"Shenzhen Bay",
+			);
+			layer.writeMessage(
 				2,
 				(_, feature) => {
-					feature.writePackedVarint(2, [0, 0, 1, 1]);
+					feature.writePackedVarint(2, [0, 0, 1, 1, 2, 2]);
 					feature.writeVarintField(3, 1);
 					feature.writePackedVarint(4, [9, 1532, 420]);
 				},
@@ -165,6 +171,8 @@ test("replaces a city-only label using a landmark from a build-time tile", async
 	};
 	const named = { ...activity, id: "synthetic-named", place: "已有地名" };
 	const result = await addActivityPlaces([activity, named], fetcher);
+	assert.equal(result[0].placeEn, "Shenzhen Bay");
+	assert.equal(result[1].placeEn, undefined);
 	assert.deepEqual(activityNames(result), {
 		"synthetic-bay": "深圳湾跑步",
 		"synthetic-named": "已有地名跑步",

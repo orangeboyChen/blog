@@ -29,4 +29,4 @@ Astro 在构建进程内复用同一份 feed，生成活动列表和本站的单
 
 飞行记录的数据结构样例见 [flights.example.json](flights.example.json)。等确定实际来源后再实现飞行导入和展示。
 
-每条已发布活动在构建时有独立的 `/activities/<id>/` 页面，以及中文 `preview.png` 和英文 `preview-en.png` 分享图。活动数据可以保留 `placeEn` 与 `city.nameEn`，地点匹配也会读取 OpenStreetMap 地图中的英文地名。活动详情允许分享预览抓取，并用 `noindex` 排除搜索索引，也不会列入 sitemap。分享图使用 OpenFreeMap 的 OpenStreetMap 底图。瓦片不可用时，图片仍会生成并保留已有轨迹。含中文的 Linux 构建需要 Noto CJK 字体，GitHub Actions 已安装 `fonts-noto-cjk`。
+每条已发布活动在构建时有独立的 `/activities/<id>/` 页面和中文 `preview.png`。iMessage 等客户端直接读取页面里的 Open Graph 元数据。GitHub Pages 静态发布无法按请求语言切换元数据。详情页用 `noindex` 排除搜索索引，也不会列入 sitemap。活动数据保留可用的 `placeEn` 与 `city.nameEn`，供日后的英文活动页面使用。分享图使用 OpenFreeMap 的 OpenStreetMap 底图。瓦片不可用时，图片仍会生成并保留已有轨迹。含中文的 Linux 构建需要 Noto CJK 字体，GitHub Actions 已安装 `fonts-noto-cjk`。
