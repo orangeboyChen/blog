@@ -1101,7 +1101,7 @@ function renderRoutes(
 			},
 		})),
 	});
-	if (!selected && !preserveViewport && !keepViewport)
+	if (!selected && !activityWithoutTrack && !preserveViewport && !keepViewport)
 		fitToActivities(items, cityVisits, visitedRegions);
 }
 
@@ -1564,8 +1564,10 @@ function focusActivity(
 			clearSelection(updateUrl, true);
 			return;
 		}
+		keepViewportOnOverviewLoad = true;
 		clearSelection(false, true);
 		activityWithoutTrack = activity;
+		map?.stop();
 		workoutPopupOpen = true;
 		if (updateUrl) syncActivityUrl(activity.id);
 		if (window.innerWidth <= 800) mobileSheetMode = "focused";
@@ -1674,7 +1676,6 @@ function showAllRoutesAtCurrentZoom(updateUrl = true) {
 
 function openWorkout(event: MouseEvent, activity: Activity) {
 	if (
-		window.innerWidth <= 800 ||
 		event.button !== 0 ||
 		event.metaKey ||
 		event.ctrlKey ||
@@ -1753,7 +1754,8 @@ function selectYear(year: string) {
 }
 
 async function selectHeatmapDay(day: string) {
-	clearSelection();
+	// Let the new day's routes determine the map view.
+	clearSelection(true, true);
 	selectedDay = selectedDay === day ? null : day;
 	if (!selectedDay) return;
 	if (window.innerWidth <= 800) {
@@ -1772,11 +1774,12 @@ function returnToMobileActivities() {
 		visitActivityIndex(selectedKind, true);
 		return;
 	}
-	clearSelection(false);
+	const keepViewport = Boolean(activityWithoutTrack);
+	clearSelection(false, keepViewport);
 	syncActivityUrl(null, { showActivities: true });
 	mobileSheetMode = "short";
 	mobileSheetTab = "activities";
-	fitToActivities(filtered, cities);
+	if (!keepViewport) fitToActivities(filtered, cities);
 }
 
 function sheetIsAtTop() {
