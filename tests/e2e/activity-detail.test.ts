@@ -280,11 +280,7 @@ test("Mobile hiking data and detail show accumulated ascent", () =>
 			await detail.getByText("累计爬升", { exact: true }).waitFor();
 			await detail.getByText("345 米", { exact: true }).waitFor();
 			await detail.getByText("AQI 42").waitFor();
-			await detail
-				.locator(".activity-weather span")
-				.filter({ hasText: "AQI 42" })
-				.locator("svg")
-				.waitFor();
+			assert.equal(await detail.locator(".activity-weather svg").count(), 2);
 		},
 		{ reduced: true },
 	));
