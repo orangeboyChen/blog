@@ -195,7 +195,7 @@ export function activitySourceLabel(activity: Activity): string | undefined {
 	if (activity.source === "health") return "Apple健康";
 	if (activity.source === "zepp") {
 		const deviceName = activity.deviceName?.trim();
-		if (deviceName?.toUpperCase() === "A1609") return "Amazfit运动手表2";
+		if (deviceName?.toUpperCase() === "A1609") return "Amazfit 运动手表 2";
 		return deviceName || undefined;
 	}
 }

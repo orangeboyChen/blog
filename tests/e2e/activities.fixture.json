@@ -39,6 +39,7 @@
 		},
 		{
 			"id": "e2e-ride",
+			"source": "xiaomi",
 			"kind": "ride",
 			"title": "Fixture ride",
 			"place": "滨河绿道",

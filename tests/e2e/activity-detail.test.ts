@@ -720,6 +720,31 @@ test("Tapping the map keeps the mobile activity selected at the same zoom", () =
 		{ reduced: true },
 	));
 
+for (const width of [390, 1440]) {
+	test(`Mi Fitness activities show their source icon at ${width}px`, () =>
+		withPage(
+			width,
+			async (page) => {
+				await open(page, "/activities/e2e-ride/");
+				const source = page.locator(
+					width < 600
+						? ".focused-activity .detail-source"
+						: ".selected-route-popup .popup-activity-source",
+				);
+				await source.waitFor();
+				assert.equal((await source.innerText()).trim(), "小米运动健康");
+				const icon = source.locator("img");
+				assert(
+					await icon.evaluate(async (image: HTMLImageElement) => {
+						await image.decode();
+						return image.naturalWidth > 0;
+					}),
+				);
+			},
+			{ reduced: true },
+		));
+}
+
 test("Desktop cycling deep links show ride metrics in the map popup", () =>
 	withPage(
 		1440,

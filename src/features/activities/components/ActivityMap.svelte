@@ -11,7 +11,6 @@ import SiteMenu from "@/components/navigation/SiteMenu.svelte";
 import { siteConfig } from "@/config";
 import { pendingMapRendering } from "@/utils/navigation-animation";
 import { pathsEqual, url } from "@/utils/url-utils";
-import appleHealthIcon from "../assets/apple-health.jpg?url";
 import {
 	type Activity,
 	type ActivityKind,
@@ -44,6 +43,7 @@ import {
 	activityIndexDescription,
 	activityShareDetails,
 } from "../data/activity-sharing";
+import { activitySourceIcons } from "../data/activity-source-icons";
 import { activityWeather } from "../data/activity-weather";
 import {
 	detailRouteAtZoom,
@@ -1212,9 +1212,10 @@ function createActivityPopupContent(activity: Activity, name: string) {
 	if (sourceLabel) {
 		const source = document.createElement("span");
 		source.className = "popup-activity-source";
-		if (activity.source === "health") {
+		const iconUrl = activity.source && activitySourceIcons[activity.source];
+		if (iconUrl) {
 			const icon = document.createElement("img");
-			icon.src = appleHealthIcon;
+			icon.src = iconUrl;
 			icon.alt = "";
 			icon.width = 14;
 			icon.height = 14;
