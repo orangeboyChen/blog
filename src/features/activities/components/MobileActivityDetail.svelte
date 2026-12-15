@@ -1,6 +1,6 @@
 <script lang="ts">
 import Icon from "@iconify/svelte";
-import type { Activity } from "../data/activities";
+import { type Activity, activitySourceLabel } from "../data/activities";
 import { formatActivityMotion } from "../data/activity-format";
 
 export let activity: Activity;
@@ -9,6 +9,7 @@ export let dateLabel: string;
 export let standalone = false;
 export let onBack: () => void;
 
+$: sourceLabel = activitySourceLabel(activity);
 $: hasWeather =
 	activity.temperatureCelsius !== undefined ||
 	activity.humidityPercent !== undefined ||
@@ -18,7 +19,7 @@ $: hasWeather =
 <section class="mobile-activity-detail" aria-label="活动详情">
 	<div class="detail-content">
 	<div class="detail-heading">
-		<span>{dateLabel}</span>
+		<span>{dateLabel}{#if sourceLabel} · {sourceLabel}{/if}</span>
 		<svelte:element this={standalone ? "h1" : "h2"}>{title}</svelte:element>
 	</div>
 	<div class="detail-stats">

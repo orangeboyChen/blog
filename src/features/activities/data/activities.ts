@@ -30,6 +30,8 @@ export type Activity = {
 	kind: ActivityKind;
 	title: string;
 	date: string;
+	source?: "health" | "zepp" | "tcx";
+	deviceName?: string;
 	distanceKm: number;
 	durationMinutes: number;
 	temperatureCelsius?: number;
@@ -65,6 +67,11 @@ function isActivity(value: unknown): value is Activity {
 			"stair",
 		].includes(item.kind ?? "") &&
 		typeof item.title === "string" &&
+		(item.source === undefined ||
+			item.source === "health" ||
+			item.source === "zepp" ||
+			item.source === "tcx") &&
+		(item.deviceName === undefined || typeof item.deviceName === "string") &&
 		typeof item.date === "string" &&
 		Number.isFinite(Date.parse(item.date)) &&
 		typeof item.distanceKm === "number" &&
@@ -138,6 +145,20 @@ export function activityLabel(kind: ActivityKind): string {
 		stair: "爬楼机",
 	};
 	return labels[kind];
+}
+
+export function activitySourceLabel(activity: Activity): string | undefined {
+	if (activity.source === "health") return "Apple健康";
+	if (activity.source === "zepp")
+		return activity.deviceName?.trim() || undefined;
+}
+
+export function activityDisplayLabel(activity: Activity): string {
+	if (activity.source === "zepp") {
+		if (activity.title === "Workout") return "锻炼";
+		if (activity.title === "Tennis") return "网球";
+	}
+	return activityLabel(activity.kind);
 }
 
 export function formatActivityDate(value: string): string {

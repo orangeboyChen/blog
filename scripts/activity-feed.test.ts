@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { activitySourceLabel } from "../src/features/activities/data/activities.ts";
 import { fetchActivityFeed } from "../src/features/activities/data/activity-feed.ts";
 
 const url = "https://relay.example.test/activities.json";
@@ -34,6 +35,27 @@ test("fetches the read-only feed and preserves short TCX activities", async () =
 		return Response.json(feed);
 	};
 	assert.deepEqual(await fetchActivityFeed(url, token, request), feed);
+});
+
+test("shows Apple Health or a Zepp device when supplied by the relay", async () => {
+	const workout = feed.activities[0];
+	const request: typeof fetch = async () =>
+		Response.json({
+			...feed,
+			activities: [
+				{ ...workout, source: "health" },
+				{ ...workout, source: "zepp", deviceName: "Example watch" },
+				{ ...workout, source: "zepp" },
+				workout,
+			],
+		});
+	const result = await fetchActivityFeed(url, token, request);
+	assert.deepEqual(result.activities.map(activitySourceLabel), [
+		"Apple健康",
+		"Example watch",
+		undefined,
+		undefined,
+	]);
 });
 
 test("does not fetch with missing secrets or an insecure URL", async () => {
