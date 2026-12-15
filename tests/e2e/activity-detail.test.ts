@@ -190,6 +190,100 @@ test("A link to a workout without GPS preserves the All category", () =>
 		{ reduced: true },
 	));
 
+test("Desktop workout links open details without replacing the activity list", () =>
+	withPage(1440, async (page) => {
+		await open(page, "/activities/type/other/");
+		await mapPainted(page);
+		const list = page.locator(".activity-items");
+		const originalList = await list.elementHandle();
+		const rows = list.locator(".activity-item");
+		const count = await rows.count();
+		assert(count > 1);
+		const workout = rows.first();
+		const href = await workout.getAttribute("href");
+		assert(href);
+		await page.evaluate(() => {
+			window.swup.hooks.on("visit:start", () => {
+				document.documentElement.dataset.testWorkoutNavigation = "true";
+			});
+		});
+
+		await workout.click();
+		await page.waitForURL(url(href));
+		await page.locator(".workout-popup").waitFor();
+		assert.equal(await workout.getAttribute("aria-current"), "page");
+		assert.equal(await rows.count(), count);
+		assert(await originalList.evaluate((element) => element.isConnected));
+		assert.equal(
+			await page.locator("html").getAttribute("data-test-workout-navigation"),
+			null,
+		);
+	}));
+
+async function zoomMapToLimit(page: Page) {
+	const zoomIn = page.locator(".activity-map .maplibregl-ctrl-zoom-in");
+	for (let step = 0; step < 16 && (await zoomIn.isEnabled()); step++)
+		await zoomIn.click();
+	assert(await zoomIn.isDisabled());
+	return zoomIn;
+}
+
+test("Opening and closing a GPS-free workout keeps the mobile map at its zoom", () =>
+	withPage(
+		390,
+		async (page) => {
+			await open(page, "/activities/type/other/");
+			await mapPainted(page);
+			const canvas = await page
+				.locator(".activity-map .maplibregl-canvas")
+				.elementHandle();
+			const zoomIn = await zoomMapToLimit(page);
+			const workout = page.locator(".activity-items a").first();
+			await workout.click();
+			const detail = page.getByRole("region", { name: "活动详情" });
+			await detail.waitFor();
+			assert(await canvas.evaluate((element) => element.isConnected));
+			assert(await zoomIn.isDisabled());
+
+			await detail.getByRole("button", { name: "返回活动" }).click();
+			await page.waitForURL(url("/activities/type/other/"));
+			await detail.waitFor({ state: "hidden" });
+			assert(await canvas.evaluate((element) => element.isConnected));
+			assert(await zoomIn.isDisabled());
+		},
+		{ reduced: true },
+	));
+
+test("Loading overview data behind a GPS-free workout keeps the desktop zoom", () =>
+	withPage(
+		1440,
+		async (page) => {
+			const releaseOverview = Promise.withResolvers<void>();
+			await page.route(url("/data/activity-overview.json"), async (route) => {
+				await releaseOverview.promise;
+				await route.continue();
+			});
+			const rows = page.locator(".activity-items .activity-item");
+			try {
+				await open(page, "/activities/e2e-swim-2026/?category=all");
+				await mapPainted(page);
+				await page.locator(".workout-popup").waitFor();
+				assert.equal(await rows.count(), 1);
+				const zoomIn = await zoomMapToLimit(page);
+				releaseOverview.resolve();
+				await page.waitForFunction(
+					() =>
+						document.querySelectorAll(".activity-items .activity-item").length >
+						1,
+				);
+				assert(await zoomIn.isDisabled());
+			} finally {
+				releaseOverview.resolve();
+			}
+		},
+		{ reduced: true },
+	));
+
 test("An unknown activity link falls back to the All tab", () =>
 	withPage(
 		390,
@@ -549,6 +643,60 @@ test("Clicking a selected map finishes route playback, then toggles the AQI popu
 		await page.mouse.click(1050, 480);
 		await aqi.waitFor({ state: "visible", timeout: 1000 });
 	}));
+
+for (const width of [390, 1440]) {
+	test(`Clicking the selected route closes its details in place at ${width}px`, () =>
+		withPage(
+			width,
+			async (page) => {
+				await open(page, "/activities/e2e-hike/?category=all");
+				await mapPainted(page);
+				const canvas = page.locator(".activity-map .maplibregl-canvas");
+				const originalCanvas = await canvas.elementHandle();
+				const start = page.locator(".activity-endpoint-marker.start");
+				await start.waitFor();
+				const bounds = await start.boundingBox();
+				assert(bounds);
+				const point = {
+					x: Math.round(bounds.x + bounds.width / 2),
+					y: Math.round(bounds.y + bounds.height / 2),
+				};
+				const waitForRouteAtPoint = () =>
+					page.waitForFunction(({ x, y }) => {
+						const element =
+							document.querySelector<HTMLCanvasElement>(".activity-map .maplibregl-canvas");
+						element?.dispatchEvent(
+							new MouseEvent("mousemove", {
+								bubbles: true,
+								clientX: x,
+								clientY: y,
+							}),
+						);
+						return element?.style.cursor === "pointer";
+					}, point);
+				await waitForRouteAtPoint();
+
+				if (width < 600) await page.touchscreen.tap(point.x, point.y);
+				else await page.mouse.click(point.x, point.y);
+				await page.waitForURL(
+					url(width < 600 ? "/activities/?tab=activities" : "/activities/"),
+				);
+				await start.waitFor({ state: "detached" });
+				await page
+					.locator(".selected-route-popup")
+					.waitFor({ state: "hidden" });
+				assert(await originalCanvas.evaluate((element) => element.isConnected));
+
+				// The overview route must still be under the same pixel after dismissal.
+				await canvas.evaluate((element) => {
+					element.style.cursor = "";
+				});
+				await page.mouse.move(1, 200);
+				await waitForRouteAtPoint();
+			},
+			{ reduced: true },
+		));
+}
 
 test("Tapping the map keeps the mobile activity selected at the same zoom", () =>
 	withPage(

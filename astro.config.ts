@@ -68,7 +68,9 @@ export default defineConfig({
 			updateHead: { persistTags: "[data-transition-style]" },
 			updateBodyClass: true,
 			globalInstance: true,
-			ignore: (href) => {
+			ignore: (href, { event }) => {
+				// Some activity links update the current map without navigating.
+				if (event?.defaultPrevented) return true;
 				// A fresh Safari document restores painting behind the address bar.
 				if (
 					!CSS.supports("-webkit-touch-callout", "none") ||
