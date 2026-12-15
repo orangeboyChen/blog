@@ -262,6 +262,52 @@ test("The mobile activity return arrow is present in the initial HTML", () =>
 		assert.deepEqual(arrows, ["button"]);
 	}));
 
+test("Hiking records keep their all-time values while the activity year changes", () =>
+	withPage(1440, async (page) => {
+		await open(page, "/activities/type/hike/");
+		const records = page.getByRole("region", { name: "徒步数据" });
+		const distance = records.getByRole("button", { name: /最远距离.*6\.0 公里/ });
+		await distance.waitFor();
+		await page
+			.getByRole("group", { name: "筛选年份" })
+			.getByRole("button", { name: "2025", exact: true })
+			.click();
+		await distance.waitFor();
+		await records.getByRole("button", { name: /最多累计爬升.*345 米/ }).waitFor();
+		assert.equal(await page.locator(".activity-item[data-activity-id='e2e-hike']").count(), 0);
+	}));
+
+test("Mobile cycling data shows the longest ride", () =>
+	withPage(390, async (page) => {
+		await open(page, "/activities/type/ride/");
+		await page.getByRole("button", { name: "数据", exact: true }).click();
+		const records = page.getByRole("region", { name: "骑行数据" });
+		await records.getByText("最长骑行距离").waitFor();
+		await records.getByRole("button", { name: /最长骑行.*1\.5 公里/ }).waitFor();
+	}));
+
+for (const width of [390, 1440]) {
+	test(`All and scrollable year buttons share the same vertical position at ${width}px`, () =>
+		withPage(width, async (page) => {
+			await open(page, "/activities/type/other/");
+			const years = page.getByRole("group", { name: "筛选年份" });
+			const all = await years.getByRole("button", { name: "全部", exact: true }).boundingBox();
+			const year = await years.getByRole("button", { name: "2026", exact: true }).boundingBox();
+			assert(all && year);
+			assert(Math.abs(all.y - year.y) < 0.5);
+			assert(Math.abs(all.height - year.height) < 0.5);
+			assert(year.x > all.x + all.width);
+		}));
+}
+
+test("Running goals are 30 km per week and 120 km per month", () =>
+	withPage(1440, async (page) => {
+		await open(page, "/activities/type/run/");
+		const goals = page.getByRole("region", { name: "跑量" });
+		assert.equal(await goals.getByRole("progressbar", { name: "本周跑量目标" }).getAttribute("aria-valuemax"), "30");
+		assert.equal(await goals.getByRole("progressbar", { name: "本月跑量目标" }).getAttribute("aria-valuemax"), "120");
+	}));
+
 test("Desktop hiking data opens the route and shows its accumulated ascent", () =>
 	withPage(
 		1440,
