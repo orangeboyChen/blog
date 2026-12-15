@@ -38,6 +38,16 @@
 			"route": [[0.41, 0.41], [0.42, 0.42], [0.43, 0.43]]
 		},
 		{
+			"id": "e2e-ride",
+			"kind": "ride",
+			"title": "Fixture ride",
+			"place": "滨河绿道",
+			"date": "2026-01-01T01:00:00Z",
+			"distanceKm": 1.5,
+			"durationMinutes": 5,
+			"route": [[0.71, 0.71], [0.72, 0.72], [0.73, 0.73]]
+		},
+		{
 			"id": "e2e-hike",
 			"kind": "hike",
 			"title": "Fixture hike",

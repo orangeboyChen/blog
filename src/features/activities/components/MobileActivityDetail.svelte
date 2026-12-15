@@ -1,11 +1,11 @@
 <script lang="ts">
 import Icon from "@iconify/svelte";
 import type { Activity } from "../data/activities";
+import { formatActivityMotion } from "../data/activity-format";
 
 export let activity: Activity;
 export let title: string;
 export let dateLabel: string;
-export let pace: string;
 export let onBack: () => void;
 
 $: hasWeather =
@@ -22,8 +22,8 @@ $: hasWeather =
 	</div>
 	<div class="detail-stats">
 		<div><small>距离</small><strong>{activity.distanceKm.toFixed(1)} <span>公里</span></strong></div>
-		<div><small>时长</small><strong>{activity.durationMinutes} <span>分钟</span></strong></div>
-		<div><small>配速</small><strong>{pace}</strong></div>
+		<div><small>时长</small><strong>{Math.round(activity.durationMinutes)} <span>分钟</span></strong></div>
+		<div><small>{activity.kind === "ride" ? "均速" : "配速"}</small><strong>{formatActivityMotion(activity)}</strong></div>
 	</div>
 	{#if hasWeather}
 		<div class="detail-weather">

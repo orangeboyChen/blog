@@ -1,7 +1,12 @@
-import type { Activity } from "./activities";
+import {
+	type Activity,
+	isTrackKind,
+	type TrackKind,
+	trackKinds,
+} from "./activities";
 import { shanghaiDay } from "./activity-format";
 
-export type HeatmapGroup = "run" | "hike" | "walk" | "other";
+export type HeatmapGroup = TrackKind | "other";
 export type HeatmapSegment = { group: HeatmapGroup; level: number };
 
 export type HeatmapDay = {
@@ -46,12 +51,7 @@ export function createActivityHeatmap(
 			distanceKm: 0,
 			groups: new Map<HeatmapGroup, { count: number; distanceKm: number }>(),
 		};
-		const group =
-			activity.kind === "run" ||
-			activity.kind === "hike" ||
-			activity.kind === "walk"
-				? activity.kind
-				: "other";
+		const group = isTrackKind(activity.kind) ? activity.kind : "other";
 		const groupTotal = previous.groups.get(group) ?? {
 			count: 0,
 			distanceKm: 0,
@@ -85,7 +85,7 @@ export function createActivityHeatmap(
 			count,
 			distanceKm,
 			level: intensity(distanceKm, count),
-			segments: (["run", "hike", "walk", "other"] as const).flatMap((group) => {
+			segments: ([...trackKinds, "other"] as const).flatMap((group) => {
 				const total = value?.groups.get(group);
 				return total
 					? [{ group, level: intensity(total.distanceKm, total.count) }]

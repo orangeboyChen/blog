@@ -181,6 +181,22 @@ test("A desktop mouse wheel reaches older activity years", () =>
 			await page.waitForFunction(
 				() => (document.querySelector(".year-scroll")?.scrollLeft ?? 0) > 0,
 			);
+			const progress = page.locator(
+				".year-scroll-progress.os-scrollbar-horizontal",
+			);
+			await progress.locator(".os-scrollbar-handle").waitFor();
+			await page.waitForFunction(() => {
+				const bar = document.querySelector(
+					".year-scroll-progress.os-scrollbar-horizontal",
+				);
+				return bar && !bar.classList.contains("os-scrollbar-auto-hide-hidden");
+			});
+
+			await page.waitForFunction(() =>
+				document
+					.querySelector(".year-scroll-progress.os-scrollbar-horizontal")
+					?.classList.contains("os-scrollbar-auto-hide-hidden"),
+			);
 			const oldest = years.getByRole("button", { name: "2016", exact: true });
 			await oldest.click();
 			assert.equal(await oldest.getAttribute("aria-pressed"), "true");
@@ -232,41 +248,87 @@ test("A horizontal touch gesture scrolls the years without expanding the mobile 
 		{ reduced: true },
 	));
 
-test("Heatmap years can scroll to the card’s right inset", () =>
+test("Mobile horizontal scrollers reach their final item with an internal inset", () =>
 	withPage(
 		390,
 		async (page) => {
 			await open(page, "/activities/");
 			await showMobileList(page);
-			const yearScroll = page.locator(".year-scroll");
-			const years = await yearScroll.evaluate((scroller) => {
-				const card = scroller.closest(".activity-card");
-				const finalYear = scroller.lastElementChild;
-				if (!card || !finalYear)
-					throw new Error("The activity fixture must contain heatmap years.");
-				scroller.scrollLeft = scroller.scrollWidth;
-				const cardPadding = Number.parseFloat(
-					getComputedStyle(card).paddingRight,
-				);
-				return {
-					count: scroller.childElementCount,
-					scroll: scroller.scrollLeft,
-					cardPadding,
-					scrollPadding: Number.parseFloat(
-						getComputedStyle(scroller).paddingRight,
-					),
-					actualRight: finalYear.getBoundingClientRect().right,
-					targetRight: card.getBoundingClientRect().right - cardPadding,
-				};
-			});
-			assert(years.cardPadding > 0);
-			assert.equal(years.scrollPadding, years.cardPadding);
-			if (years.count > 8) assert(years.scroll > 0);
-			if (years.scroll > 0)
+			for (const [selector, lastItem] of [
+				[".toolbar-segment-content", "button:last-of-type"],
+				[".year-scroll", "button:last-of-type"],
+				[".heatmap-scroll", ".heatmap-calendar"],
+			]) {
+				const geometry = await page
+					.locator(selector)
+					.evaluate((scroller, itemSelector) => {
+						const item = scroller.querySelector(itemSelector);
+						if (!item) throw new Error("Missing scroll content");
+						scroller.scrollLeft = scroller.scrollWidth;
+						const style = getComputedStyle(scroller);
+						return {
+							leftPadding: Number.parseFloat(style.paddingLeft),
+							rightPadding: Number.parseFloat(style.paddingRight),
+							scroll: scroller.scrollLeft,
+							gap:
+								scroller.getBoundingClientRect().right -
+								item.getBoundingClientRect().right,
+						};
+					}, lastItem);
+				assert(geometry.leftPadding > 0 && geometry.rightPadding > 0, selector);
+				assert(geometry.scroll > 0, selector);
 				assert(
-					Math.abs(years.actualRight - years.targetRight) < 2,
-					JSON.stringify(years),
+					Math.abs(geometry.gap - geometry.rightPadding) < 2,
+					`${selector}: ${JSON.stringify(geometry)}`,
 				);
+			}
+		},
+		{ reduced: true },
+	));
+
+test("The cycling tab shows short outdoor rides with the route and average speed", () =>
+	withPage(
+		390,
+		async (page) => {
+			await open(page, "/activities/");
+			await mapPainted(page);
+			await kind(page, "骑行").click();
+			assert.equal(
+				await kind(page, "骑行").getAttribute("aria-pressed"),
+				"true",
+			);
+			const row = page.locator('[data-activity-id="e2e-ride"]');
+			await row.getByText("滨河绿道骑行").waitFor();
+			assert.equal(await page.locator(".activity-item").count(), 1);
+			assert.equal(await row.locator(".route-thumbnail.ride").count(), 1);
+			await row.click();
+			const detail = page.getByRole("region", { name: "活动详情" });
+			await detail.getByText("18.0 km/h").waitFor();
+			assert.equal(
+				new URL(page.url()).searchParams.get("activity"),
+				"e2e-ride",
+			);
+		},
+		{ reduced: true },
+	));
+
+test("A mobile cycling deep link scrolls the selected tab into view", () =>
+	withPage(
+		390,
+		async (page) => {
+			await open(page, "/activities/?activity=e2e-ride");
+			const tab = kind(page, "骑行");
+			await page.waitForFunction(() => {
+				const viewport = document.querySelector(".toolbar-segment-content");
+				return (viewport?.scrollLeft ?? 0) > 0;
+			});
+			assert.equal(await tab.getAttribute("aria-pressed"), "true");
+			const visible = await tab.evaluate(
+				(button) =>
+					button.getBoundingClientRect().right <=
+					(button.parentElement?.getBoundingClientRect().right ?? 0),
+			);
+			assert(visible);
 		},
 		{ reduced: true },
 	));
