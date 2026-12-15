@@ -89,6 +89,11 @@ for (const width of [390, 1440]) {
 						await page.waitForURL((target) =>
 							/^\/activities\/type\/[^/]+\/$/.test(target.pathname),
 						);
+						await page
+							.locator('.mobile-sheet-top button[aria-pressed="true"]')
+							.filter({ hasText: /^活动$/ })
+							.waitFor();
+						await page.locator(".activity-card").waitFor();
 					}
 					assert.equal(
 						(await page.request.get(url("/data/activities.json"))).status(),
@@ -300,6 +305,37 @@ test("Mobile hiking data and detail show accumulated ascent", () =>
 		},
 		{ reduced: true },
 	));
+
+test("Clicking a selected map finishes route playback, then toggles the AQI popup", () =>
+	withPage(1440, async (page) => {
+		const routeResponse = Promise.withResolvers<void>();
+		await page.route("**/data/activity-routes/e2e-hike.json", async (route) => {
+			await routeResponse.promise;
+			await route.continue();
+		});
+		await open(page, "/activities/e2e-hike/");
+		await mapPainted(page);
+		routeResponse.resolve();
+		const end = page.locator(".activity-endpoint-marker.finish");
+		const popup = page.locator(".selected-route-popup");
+		await page.locator(".activity-endpoint-marker.start").waitFor({ state: "attached" });
+		assert.equal(await end.count(), 0);
+		assert.equal(await popup.count(), 0);
+
+		await page.mouse.click(1050, 480);
+		await end.waitFor({ state: "attached", timeout: 1000 });
+		const aqi = popup.getByText("AQI 42", { exact: true });
+		await aqi.waitFor({ state: "visible", timeout: 1000 });
+		assert.equal(await aqi.locator("svg").count(), 0);
+
+		await page.mouse.click(1050, 480);
+		await popup.waitFor({ state: "hidden" });
+		assert.equal(await end.count(), 1);
+		assert.match(page.url(), /\/activities\/e2e-hike\/$/);
+
+		await page.mouse.click(1050, 480);
+		await aqi.waitFor({ state: "visible", timeout: 1000 });
+	}));
 
 test("Desktop cycling deep links show ride metrics in the map popup", () =>
 	withPage(

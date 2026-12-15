@@ -129,8 +129,9 @@ function activityAtLocation() {
 	);
 }
 
-function visitActivityIndex(kind: ActivityTab = "all") {
-	const destination = url(activityCategoryPath(kind));
+function visitActivityIndex(kind: ActivityTab = "all", showActivities = false) {
+	const destination =
+		url(activityCategoryPath(kind)) + (showActivities ? "?tab=activities" : "");
 	if (window.swup) void window.swup.navigate(destination);
 	else location.assign(destination);
 }
@@ -384,6 +385,8 @@ async function restoreActivityFromUrl() {
 			activityWithoutTrack
 		)
 			applyCategory(kind);
+		if (new URLSearchParams(location.search).get("tab") === "activities")
+			mobileSheetTab = "activities";
 		updateActivityTitle();
 		await tick();
 		kindScroller.querySelector('button[aria-pressed="true"]')?.scrollIntoView({
@@ -443,19 +446,24 @@ function mountMap(darkMap: boolean) {
 		mapContainer.dataset.mapPainted = "";
 		document.dispatchEvent(new Event("activity-map-painted"));
 	});
+	const isDesktopDetail = () =>
+		Boolean(selectedActivityId && window.innerWidth > 800);
 	instance.on("click", "city-hits", (event) => {
+		if (isDesktopDetail()) return;
 		const city = cities.find(
 			(item) => item.name === event.features?.[0]?.properties?.name,
 		);
 		if (city) focusCity(city);
 	});
 	instance.on("click", "region-single-city-hits", (event) => {
+		if (isDesktopDetail()) return;
 		const city = cities.find(
 			(item) => item.name === event.features?.[0]?.properties?.name,
 		);
 		if (city) focusCity(city);
 	});
 	instance.on("click", "region-count-circles", (event) => {
+		if (isDesktopDetail()) return;
 		const points = regionCities.get(event.features?.[0]?.properties?.shapeID);
 		if (!points?.length) return;
 		const bounds = new maplibregl.LngLatBounds(points[0], points[0]);
@@ -470,15 +478,18 @@ function mountMap(darkMap: boolean) {
 		instance.easeTo({ ...camera, duration: 650 });
 	});
 	instance.on("click", "activity-route-hits", (event) => {
+		if (isDesktopDetail()) return;
 		const id = event.features?.[0]?.properties?.id;
 		const activity = activities.find((item) => item.id === id);
 		if (activity) focusActivity(activity);
 	});
 	instance.on("click", "selected-route-hits", () => {
+		if (isDesktopDetail()) return;
 		const activity = activities.find((item) => item.id === selectedActivityId);
 		if (activity) focusActivity(activity);
 	});
 	instance.on("click", "selected-route-overview-hit", () => {
+		if (isDesktopDetail()) return;
 		const activity = activities.find((item) => item.id === selectedActivityId);
 		if (activity) focusActivity(activity);
 	});
@@ -492,6 +503,17 @@ function mountMap(darkMap: boolean) {
 	];
 	instance.on("click", (event) => {
 		if (!mapReady || !selectedActivityId) return;
+		if (isDesktopDetail()) {
+			if (finishSelectedAnimation) {
+				if (!focusCameraSettled && detailedActivity)
+					fitDetailedRoute(detailedActivity, 0);
+				finishSelectedAnimation();
+			} else if (selectionAnimationComplete && detailedActivity) {
+				if (selectionPopup) hideSelectionPopup();
+				else showSelectionPopup(detailedActivity);
+			}
+			return;
+		}
 		const hits = instance.queryRenderedFeatures(event.point, {
 			layers: interactiveLayers,
 		});
@@ -514,23 +536,12 @@ function mountMap(darkMap: boolean) {
 		for (const marker of endpointMarkers) {
 			marker.getElement().style.display = showRoutes ? "" : "none";
 		}
-		const selected = activities.find(
-			(activity) => activity.id === selectedActivityId,
-		);
 		if (
-			selected &&
-			selectionAnimationComplete &&
-			!showRoutes &&
-			(!selectionPopup || !selectionPopupIsOverview)
+			detailedActivity &&
+			selectionPopup &&
+			selectionPopupIsOverview === showRoutes
 		)
-			showSelectionPopup(selected);
-		if (
-			selected &&
-			selectionAnimationComplete &&
-			showRoutes &&
-			selectionPopupIsOverview
-		)
-			showSelectionPopup(selected);
+			showSelectionPopup(detailedActivity);
 	});
 	instance.on("zoomstart", (event) => {
 		if (event.originalEvent) setRegionalOverview(false);
@@ -963,9 +974,7 @@ function stopAnimation() {
 	animationFrame = undefined;
 	finishSelectedAnimation = undefined;
 	selectionAnimationComplete = false;
-	selectionPopup?.remove();
-	selectionPopup = undefined;
-	selectionPopupIsOverview = false;
+	hideSelectionPopup();
 	for (const marker of kilometerMarkers) marker.remove();
 	kilometerMarkers = [];
 	for (const marker of endpointMarkers) marker.remove();
@@ -1012,6 +1021,12 @@ function weatherPiece({
 	}
 	piece.append(document.createTextNode(label));
 	return piece;
+}
+
+function hideSelectionPopup() {
+	selectionPopup?.remove();
+	selectionPopup = undefined;
+	selectionPopupIsOverview = false;
 }
 
 function showSelectionPopup(activity: Activity) {
@@ -1446,15 +1461,15 @@ function showSelectedOverview(activity: Activity) {
 	});
 }
 
-function drawDetailedRoute(activity: Activity) {
-	if (!map) return;
+function fitDetailedRoute(activity: Activity, duration: number) {
 	const bounds = new maplibregl.LngLatBounds();
 	for (const point of activity.route) bounds.extend(point);
-	map.fitBounds(bounds, {
-		padding: mapPadding(),
-		maxZoom: 16,
-		duration: 850,
-	});
+	map?.fitBounds(bounds, { padding: mapPadding(), maxZoom: 16, duration });
+}
+
+function drawDetailedRoute(activity: Activity) {
+	if (!map) return;
+	fitDetailedRoute(activity, 850);
 	map.once("moveend", () => {
 		if (selectedActivityId === activity.id) focusCameraSettled = true;
 	});
@@ -1570,7 +1585,7 @@ async function selectHeatmapDay(day: string) {
 
 function returnToMobileActivities() {
 	if (detailActivityId) {
-		visitActivityIndex(selectedKind);
+		visitActivityIndex(selectedKind, true);
 		return;
 	}
 	clearSelection();
@@ -1941,7 +1956,7 @@ function finishSheetDrag(mode: SheetMode | null) {
 	:global(.selected-route-popup .popup-activity-metadata) { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .8rem; }
 	:global(.selected-route-popup .popup-activity-source) { justify-self: end; display: inline-flex; align-items: center; gap: .25rem; margin-top: .2rem; text-align: right; overflow-wrap: anywhere; }
 	:global(.popup-activity-source img) { flex: none; border-radius: .2rem; }
-	:global(.selected-route-popup .popup-weather) { display: flex; align-items: center; gap: .7rem; }
+	:global(.selected-route-popup .popup-weather) { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .7rem; }
 	:global(.selected-route-popup .popup-weather-piece) { display: inline-flex; align-items: center; gap: .18rem; white-space: nowrap; }
 	:global(.selected-route-popup .popup-weather-piece svg) { flex: none; color: var(--activity-faint); }
 	:global(.activity-km-marker) { --km-color: #c96643; display: grid; place-items: center; width: 1.4rem; height: 1.4rem; border: 2px solid #fff; border-radius: 50%; background: var(--km-color); box-shadow: 0 2px 7px #26303640; color: #fff; font-size: .68rem; font-weight: 800; line-height: 1; pointer-events: none; }
