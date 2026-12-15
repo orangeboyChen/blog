@@ -963,6 +963,7 @@ function showSelectionPopup(activity: Activity) {
 		}
 		metadata.append(weather);
 	}
+	if (metadata.childElementCount) content.append(metadata);
 	const sourceLabel = activitySourceLabel(activity);
 	if (sourceLabel) {
 		const source = document.createElement("span");
@@ -976,9 +977,8 @@ function showSelectionPopup(activity: Activity) {
 			source.append(icon);
 		}
 		source.append(document.createTextNode(sourceLabel));
-		metadata.append(source);
+		content.append(source);
 	}
-	if (metadata.childElementCount) content.append(metadata);
 	const point = overview
 		? routeCenter(activity.route)
 		: activity.route[Math.floor(activity.route.length / 2)];
@@ -1001,7 +1001,7 @@ function showSelectionPopup(activity: Activity) {
 		closeOnClick: false,
 		offset: 12,
 		anchor,
-		maxWidth: sourceLabel ? "20rem" : "180px",
+		maxWidth: "180px",
 		className: "activity-popup",
 	})
 		.setLngLat(point)
@@ -1833,7 +1833,7 @@ function finishSheetDrag(mode: SheetMode | null) {
 	:global(.selected-route-popup) { display: grid; gap: .2rem; font-size: .8rem; }
 	:global(.selected-route-popup span) { color: var(--activity-muted); font-size: .72rem; }
 	:global(.selected-route-popup .popup-activity-metadata) { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .8rem; }
-	:global(.selected-route-popup .popup-activity-source) { display: inline-flex; align-items: center; margin-inline-start: auto; gap: .25rem; text-align: right; white-space: nowrap; }
+	:global(.selected-route-popup .popup-activity-source) { justify-self: end; display: inline-flex; align-items: center; gap: .25rem; margin-top: .2rem; text-align: right; overflow-wrap: anywhere; }
 	:global(.popup-activity-source img) { flex: none; border-radius: .2rem; }
 	:global(.selected-route-popup .popup-weather) { display: flex; align-items: center; gap: .7rem; }
 	:global(.selected-route-popup .popup-weather-piece) { display: inline-flex; align-items: center; gap: .18rem; white-space: nowrap; }
