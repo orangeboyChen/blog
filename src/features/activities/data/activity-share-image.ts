@@ -42,6 +42,7 @@ const palettes: Record<
 	volleyball: { icon: "sports-volleyball-rounded", accent: "#b3d8ed" },
 	swim: { icon: "pool-rounded", accent: "#a1d8f5" },
 	strength: { icon: "fitness-center-rounded", accent: "#b3d8ed" },
+	workout: { icon: "fitness-center-rounded", accent: "#b3d8ed" },
 	yoga: { icon: "self-improvement-rounded", accent: "#c7b6f1" },
 	elliptical: { icon: "fitness-center-rounded", accent: "#b3d8ed" },
 	stair: { icon: "stairs-rounded", accent: "#d9b18b" },

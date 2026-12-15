@@ -36,6 +36,25 @@ test("fetches the read-only feed and preserves short TCX activities", async () =
 	assert.deepEqual(await fetchActivityFeed(url, token, request), feed);
 });
 
+test("accepts general workouts without distance or GPS", async () => {
+	const data = {
+		updatedAt: feed.updatedAt,
+		activities: [
+			{
+				id: "workout",
+				kind: "workout",
+				title: "Zepp Life workout (type 16)",
+				date: "2026-12-14T15:43:00Z",
+				distanceKm: 0,
+				durationMinutes: 8,
+				route: [],
+			},
+		],
+	};
+	const request: typeof fetch = async () => Response.json(data);
+	assert.deepEqual(await fetchActivityFeed(url, token, request), data);
+});
+
 test("does not fetch with missing secrets or an insecure URL", async () => {
 	const request: typeof fetch = async () => {
 		assert.fail("configuration should be rejected before a request");
