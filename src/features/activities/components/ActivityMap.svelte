@@ -146,8 +146,11 @@ function activityDetailHref(id: string, kind: ActivityTab) {
 }
 
 function visitActivityIndex(kind: ActivityTab = "all", showActivities = false) {
-	const destination =
-		url(activityCategoryPath(kind)) + (showActivities ? "?tab=activities" : "");
+	const query =
+		showActivities && (kind === "all" || kind === "run")
+			? "?tab=activities"
+			: "";
+	const destination = url(activityCategoryPath(kind)) + query;
 	if (window.swup) void window.swup.navigate(destination);
 	else location.assign(destination);
 }
@@ -201,7 +204,8 @@ function syncActivityUrl(
 	next.searchParams.delete("kind");
 	if (id && selectedKind === "all") next.searchParams.set("category", "all");
 	else next.searchParams.delete("category");
-	if (showActivities) next.searchParams.set("tab", "activities");
+	if (showActivities && (selectedKind === "all" || selectedKind === "run"))
+		next.searchParams.set("tab", "activities");
 	else next.searchParams.delete("tab");
 
 	if (next.href !== window.location.href) {
