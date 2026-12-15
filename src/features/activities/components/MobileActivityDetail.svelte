@@ -1,5 +1,6 @@
 <script lang="ts">
 import Icon from "@iconify/svelte";
+import NavbarIcon from "@/components/navigation/NavbarIcon.svelte";
 import type { Activity } from "../data/activities";
 import { formatActivityMotion } from "../data/activity-format";
 
@@ -34,7 +35,7 @@ $: hasWeather =
 		</div>
 	{/if}
 	</div>
-	<button class="activity-card-action" onclick={onBack}><Icon icon="material-symbols:arrow-back-rounded" width="18" height="18" />返回活动</button>
+	<button class="activity-card-action" onclick={onBack}><NavbarIcon name="back" class="shrink-0 text-[1.125rem]" />返回活动</button>
 </section>
 
 <style lang="scss">

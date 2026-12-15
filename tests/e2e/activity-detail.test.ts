@@ -222,6 +222,27 @@ test("Desktop heatmap opens a single activity without GPS and returns to its lis
 		{ reduced: true },
 	));
 
+test("Both activity return arrows are present in the initial HTML", () =>
+	withPage(1440, async (page) => {
+		const response = await page.request.get(url("/activities/e2e-ride/"));
+		assert(response.ok());
+		const arrows = await page.evaluate(
+			(html) => {
+				const initial = new DOMParser().parseFromString(html, "text/html");
+				return Array.from(initial.querySelectorAll(".activity-card-action"))
+					.filter(
+						(action) =>
+							action.textContent?.trim() === "返回活动" &&
+							action.querySelector('svg[aria-hidden="true"] > path'),
+					)
+					.map((action) => action.localName)
+					.sort();
+			},
+			await response.text(),
+		);
+		assert.deepEqual(arrows, ["a", "button"]);
+	}));
+
 test("Each activity has static link metadata and an independent share image outside the sitemap", () =>
 	withPage(
 		390,

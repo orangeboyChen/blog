@@ -7,6 +7,7 @@ import { onMount, tick } from "svelte";
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import LightDarkSwitch from "@/components/navigation/LightDarkSwitch.svelte";
+import NavbarIcon from "@/components/navigation/NavbarIcon.svelte";
 import SiteMenu from "@/components/navigation/SiteMenu.svelte";
 import { siteConfig } from "@/config";
 import { pendingMapRendering } from "@/utils/navigation-animation";
@@ -1676,7 +1677,7 @@ function finishSheetDrag(mode: SheetMode | null) {
 						{@render trackCardMeta(standaloneTrack)}
 					</div>
 				</div>
-				<a class="activity-card-action" href={url(`/activities/?kind=${selectedKind}`)}><Icon icon="material-symbols:arrow-back-rounded" width="18" height="18" />返回活动</a>
+				<a class="activity-card-action" href={url(`/activities/?kind=${selectedKind}`)}><NavbarIcon name="back" class="shrink-0 text-[1.125rem]" />返回活动</a>
 			</section>
 		{/if}
 		{#if !detailActivityId}<div class="mobile-sheet-top"><MobileSheetControls mode={mobileSheetMode} activeTab={mobileSheetTab} showGoals={selectedKind === "all" || selectedKind === "run"} showData={selectedKind === "run"} goalLabel={selectedKind === "run" ? "跑量" : "目标"} onModeChange={changeMobileSheetMode} onTabChange={changeMobileSheetTab} onDragHeight={updateSheetDragHeight} onDragEnd={finishSheetDrag} /></div>{/if}
