@@ -2165,9 +2165,9 @@ function finishSheetDrag(mode: SheetMode | null) {
 	:global(.popup-activity-metadata) { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .6rem; font-size: .72rem; color: var(--activity-muted); }
 	:global(.popup-activity-source) { display: inline-flex; align-items: center; justify-content: flex-end; gap: .25rem; margin-inline-start: auto; text-align: right; overflow-wrap: anywhere; }
 	:global(.popup-activity-source img) { flex: none; border-radius: .2rem; }
-	:global(.popup-weather) { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; }
-	:global(.popup-weather-piece) { display: inline-flex; align-items: center; gap: .15rem; white-space: nowrap; }
-	:global(.popup-weather-piece svg) { flex: none; color: var(--activity-faint); }
+	:global(.selected-route-popup .popup-weather) { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .7rem; }
+	:global(.selected-route-popup .popup-weather-piece) { display: inline-flex; align-items: center; gap: .18rem; white-space: nowrap; }
+	:global(.selected-route-popup .popup-weather-piece svg) { flex: none; color: var(--activity-faint); }
 	:global(.activity-km-marker) { --km-color: #c96643; display: grid; place-items: center; width: 1.4rem; height: 1.4rem; border: 2px solid #fff; border-radius: 50%; background: var(--km-color); box-shadow: 0 2px 7px #26303640; color: #fff; font-size: .68rem; font-weight: 800; line-height: 1; pointer-events: none; }
 	:global(.activity-km-marker.hike) { --km-color: #385a8d; }
 	:global(.activity-km-marker.ride) { --km-color: #388f77; }
