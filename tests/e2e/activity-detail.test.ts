@@ -152,7 +152,30 @@ test(
 				await page.locator(".selected-route-popup").waitFor();
 				await page
 					.locator(".activity-panel.standalone")
-					.waitFor({ state: "hidden" });
+					.waitFor({ state: "visible" });
+				await page
+					.locator(".activity-card")
+					.getByRole("heading", { name: "活动热力图" })
+					.waitFor();
+				await page
+					.locator(".goal-content")
+					.getByText("跑量", { exact: true })
+					.waitFor();
+				await page
+					.locator(".goal-content")
+					.getByText("数据", { exact: true })
+					.waitFor();
+				await page.waitForFunction(
+					() =>
+						document.querySelectorAll(".activity-items .activity-item")
+							.length === 4,
+				);
+				assert.equal(
+					await page
+						.locator('.activity-items .activity-item[aria-pressed="true"]')
+						.count(),
+					1,
+				);
 				await kind(page, "跑步").click();
 				await page.waitForURL(url("/activities/type/run/"));
 			},
@@ -254,7 +277,7 @@ test("Desktop hiking data opens the route and shows its accumulated ascent", () 
 			await popup.getByText("AQI 42").waitFor();
 			await page
 				.locator(".activity-panel.standalone")
-				.waitFor({ state: "hidden" });
+				.waitFor({ state: "visible" });
 		},
 		{ reduced: true },
 	));
@@ -293,7 +316,7 @@ test("Desktop cycling deep links show ride metrics in the map popup", () =>
 				.waitFor();
 			await page
 				.locator(".activity-panel.standalone")
-				.waitFor({ state: "hidden" });
+				.waitFor({ state: "visible" });
 		},
 		{ reduced: true },
 	));

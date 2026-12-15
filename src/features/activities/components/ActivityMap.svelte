@@ -73,6 +73,7 @@ export let initialKind: ActivityTab = "all";
 const initialDetail = activities.find(({ id }) => id === detailActivityId);
 const standaloneTrack =
 	initialDetail && initialDetail.route.length >= 2 ? initialDetail : undefined;
+const showOverview = !detailActivityId || Boolean(standaloneTrack);
 let selectedKind: ActivityTab = initialDetail
 	? isTrackKind(initialDetail.kind)
 		? initialDetail.kind
@@ -161,8 +162,14 @@ function updateActivityTitle(activity?: Activity) {
 	);
 }
 
+function usesStandaloneNavigation() {
+	return Boolean(
+		detailActivityId && (!standaloneTrack || window.innerWidth <= 800),
+	);
+}
+
 function syncActivityUrl(id: string | null, replace = false) {
-	if (detailActivityId) {
+	if (usesStandaloneNavigation()) {
 		if (!id) visitActivityIndex();
 		return;
 	}
@@ -301,6 +308,36 @@ onMount(() => {
 	});
 	window.addEventListener("popstate", restoreActivityFromUrl);
 	void restoreActivityFromUrl();
+
+	const desktop = window.matchMedia("(width > 800px)");
+	const overviewRequest = new AbortController();
+	let overviewRequested = false;
+	const loadDesktopOverview = async () => {
+		if (!standaloneTrack || !desktop.matches || overviewRequested) return;
+		overviewRequested = true;
+		try {
+			const response = await fetch(url("/data/activity-overview.json"), {
+				signal: overviewRequest.signal,
+			});
+			if (!response.ok) {
+				overviewRequested = false;
+				return;
+			}
+			const overview: {
+				activities: Activity[];
+				names: Record<string, string>;
+			} = await response.json();
+			if (!overviewRequest.signal.aborted) {
+				activities = overview.activities;
+				names = overview.names;
+			}
+		} catch {
+			overviewRequested = false;
+		}
+	};
+	desktop.addEventListener("change", loadDesktopOverview);
+	void loadDesktopOverview();
+
 	let cleanupMap: (() => void) | undefined;
 	const start = () => {
 		if (!mapContainer?.isConnected) return;
@@ -311,6 +348,8 @@ onMount(() => {
 	else start();
 	return () => {
 		themeObserver.disconnect();
+		desktop.removeEventListener("change", loadDesktopOverview);
+		overviewRequest.abort();
 		window.removeEventListener("popstate", restoreActivityFromUrl);
 		cleanupMap?.();
 	};
@@ -331,7 +370,7 @@ async function restoreActivityFromUrl() {
 			inline: "nearest",
 		});
 		focusActivity(activity, false, false);
-		if (!detailActivityId) syncActivityUrl(activity.id, true);
+		if (!usesStandaloneNavigation()) syncActivityUrl(activity.id, true);
 		await tick();
 	} else {
 		const kind =
@@ -1490,7 +1529,7 @@ async function resetActivityScroll() {
 }
 
 function selectKind(kind: ActivityTab) {
-	if (detailActivityId) {
+	if (usesStandaloneNavigation()) {
 		visitActivityIndex(kind);
 		return;
 	}
@@ -1752,8 +1791,8 @@ function finishSheetDrag(mode: SheetMode | null) {
 	<aside bind:this={activityPanel} class:sheet-expanded={mobileSheetMode === "expanded"} class:sheet-focused={mobileSheetMode === "focused"} class:sheet-goals={mobileSheetTab === "goals"} class:sheet-day-filtered={selectedDay !== null} class:sheet-dragging={sheetDragging} class:standalone={Boolean(detailActivityId)} class:track-detail={Boolean(standaloneTrack)} class="activity-panel transition-swup-fade" aria-label="轨迹详情" style:height={sheetDragHeight === null ? undefined : `${sheetDragHeight}px`} ontouchstart={onSheetTouchStart} ontouchmove={onSheetTouchMove} ontouchend={onSheetTouchEnd} ontouchcancel={() => (sheetTouch = null)} onwheel={onSheetWheel}>
 		{#if !detailActivityId}<div class="mobile-sheet-top"><MobileSheetControls mode={mobileSheetMode} activeTab={mobileSheetTab} showGoals={selectedKind === "all" || selectedKind === "run"} showData={selectedKind === "run" || selectedKind === "hike"} goalLabel={selectedKind === "run" ? "跑量" : "目标"} onModeChange={changeMobileSheetMode} onTabChange={changeMobileSheetTab} onDragHeight={updateSheetDragHeight} onDragEnd={finishSheetDrag} /></div>{/if}
 		{#if focusedActivity}<div class="focused-activity"><MobileActivityDetail activity={focusedActivity} title={names[focusedActivity.id] ?? focusedActivity.title} dateLabel={formatActivityDate(focusedActivity.date)} standalone={Boolean(detailActivityId)} onBack={returnToMobileActivities} /></div>{/if}
-		{#if !detailActivityId && (selectedKind === "all" || selectedKind === "run" || selectedKind === "hike")}<div class="goal-content" class:mobile-hidden={mobileSheetTab === "activities" || mobileSheetMode === "focused"}><ActivityGoalCards activities={selectedKind === "hike" ? selectedActivities : activities} kind={selectedKind} mobileSection={mobileSheetTab === "data" ? "data" : "goals"} onSelectActivity={selectBestEffortActivity} /></div>{/if}
-		{#if !detailActivityId}<section class="activity-card" class:mobile-hidden={mobileSheetTab !== "activities" || mobileSheetMode === "focused"} class:day-filtered={selectedDay !== null} aria-label="沿途记录">
+		{#if showOverview && (selectedKind === "all" || selectedKind === "run" || selectedKind === "hike")}<div class="goal-content" class:mobile-hidden={mobileSheetTab === "activities" || mobileSheetMode === "focused"}><ActivityGoalCards activities={selectedKind === "hike" ? selectedActivities : activities} kind={selectedKind} mobileSection={mobileSheetTab === "data" ? "data" : "goals"} onSelectActivity={selectBestEffortActivity} /></div>{/if}
+		{#if showOverview}<section class="activity-card" class:mobile-hidden={mobileSheetTab !== "activities" || mobileSheetMode === "focused"} class:day-filtered={selectedDay !== null} aria-label="沿途记录">
 			<div class="panel-intro"><h1>{activityCategoryTitle(selectedKind)}</h1></div>
 			<div class="heatmap-section">
 				<div class="heatmap-heading">
@@ -1815,13 +1854,6 @@ function finishSheetDrag(mode: SheetMode | null) {
 	.activity-stage.kind-other { --heat-1: #cfdeec; --heat-2: #9ebfdc; --heat-3: #6a9dc5; --heat-4: #3d759f; }
 	.mobile-sheet-top, .focused-activity { display: none; }
 	.activity-panel.standalone:not(.track-detail) .focused-activity { display: flex; border-radius: 1rem; background: var(--activity-surface); }
-
-
-
-
-	@media (width > 800px) {
-		.activity-panel.standalone.track-detail { display: none; }
-	}
 	.activity-item[href] { text-decoration: none; }
 	.activity-map { position: absolute; inset: 0; }
 	.activity-toolbar { position: absolute; z-index: 50; top: calc(var(--activity-edge) + env(safe-area-inset-top)); inset-inline: var(--activity-edge); display: flex; align-items: start; gap: .75rem; container: blog-toolbar / inline-size; }
