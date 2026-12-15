@@ -144,8 +144,14 @@ for (const width of [390, 1440]) {
 				await detail.waitFor();
 				if (width < 600) {
 					await detail.getByRole("button", { name: "返回活动" }).click();
-					await page.waitForURL(url("/activities/?tab=activities"));
+					const returnURL = url("/activities/?tab=activities");
+					await page.waitForURL(returnURL);
 					await allActive.waitFor();
+					await page
+						.getByRole("group", { name: "筛选年份" })
+						.getByRole("button", { name: "2026", exact: true })
+						.click();
+					assert.equal(page.url(), returnURL);
 					await page.reload();
 					await page
 						.getByRole("group", { name: "切换轨迹面板" })

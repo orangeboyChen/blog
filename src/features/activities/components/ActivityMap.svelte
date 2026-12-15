@@ -415,8 +415,11 @@ async function restoreActivityFromUrl() {
 			activityWithoutTrack
 		)
 			applyCategory(kind);
-		if (new URLSearchParams(location.search).get("tab") === "activities")
-			mobileSheetTab = "activities";
+		mobileSheetTab =
+			(kind !== "all" && kind !== "run") ||
+			new URLSearchParams(location.search).get("tab") === "activities"
+				? "activities"
+				: "goals";
 		updateActivityTitle();
 		await tick();
 		kindScroller.querySelector('button[aria-pressed="true"]')?.scrollIntoView({
@@ -1087,7 +1090,11 @@ function stopAnimation() {
 }
 
 function clearSelection(updateUrl = true, keepViewport = false) {
-	if (updateUrl) syncActivityUrl(null);
+	if (
+		updateUrl &&
+		(selectedActivityId || pendingActivity || activityWithoutTrack)
+	)
+		syncActivityUrl(null);
 	pendingActivity = undefined;
 	activityWithoutTrack = undefined;
 	selectedActivityId = null;
