@@ -372,6 +372,22 @@ test("A mobile cycling deep link scrolls the selected tab into view", () =>
 		{ reduced: true },
 	));
 
+test("Changing a tab after returning from a detail updates the tab on reload", () =>
+	withPage(
+		390,
+		async (page) => {
+			await open(page, "/activities/e2e-ride/");
+			await page.getByRole("button", { name: "返回活动" }).click();
+			await page.waitForURL(url("/activities/?kind=ride"));
+			await kind(page, "步行").click();
+			await page.reload();
+			await kind(page, "步行")
+				.and(page.locator('[aria-pressed="true"]'))
+				.waitFor();
+		},
+		{ reduced: true },
+	));
+
 test("The mobile sheet omits headings that would duplicate Goal, Mileage and Data tabs", () =>
 	withPage(
 		390,

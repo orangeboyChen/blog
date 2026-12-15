@@ -230,13 +230,20 @@ function titleRaster(text: string, spacing = 0) {
 }
 
 async function renderTitle(title: string) {
-	const full = titleRaster(title);
+	const trimmed = title.trim();
+	const singleLine = trimmed
+		.slice(0, 512)
+		.replace(/[\s\p{Cc}\p{Cs}\uFFFE\uFFFF]+/gu, " ")
+		.trim();
+	const displayTitle =
+		(singleLine || "活动") + (trimmed.length > 512 ? "…" : "");
+	const full = titleRaster(displayTitle);
 	const natural = await full.metadata();
 	if ((natural.width ?? 0) <= titleWidth)
 		return full.png().toBuffer({ resolveWithObject: true });
 
 	const characters = Array.from(
-		new Intl.Segmenter().segment(title),
+		new Intl.Segmenter().segment(displayTitle),
 		({ segment }) => segment,
 	);
 	let low = 0;

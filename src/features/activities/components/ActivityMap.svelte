@@ -1408,6 +1408,13 @@ function selectKind(kind: ActivityTab) {
 		return;
 	}
 	clearSelection();
+	const next = new URL(location.href);
+	const previous = next.searchParams.get("kind");
+	if (previous && previous !== kind) {
+		if (kind === "all") next.searchParams.delete("kind");
+		else next.searchParams.set("kind", kind);
+		history.replaceState(history.state, "", next);
+	}
 	selectedKind = kind;
 	selectedYear = "all";
 	selectedDay = null;
