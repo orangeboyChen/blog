@@ -6,6 +6,7 @@ import { formatActivityMotion } from "../data/activity-format";
 export let activity: Activity;
 export let title: string;
 export let dateLabel: string;
+export let standalone = false;
 export let onBack: () => void;
 
 $: hasWeather =
@@ -18,7 +19,7 @@ $: hasWeather =
 	<div class="detail-content">
 	<div class="detail-heading">
 		<span>{dateLabel}</span>
-		<h2>{title}</h2>
+		<svelte:element this={standalone ? "h1" : "h2"}>{title}</svelte:element>
 	</div>
 	<div class="detail-stats">
 		<div><small>距离</small><strong>{activity.distanceKm.toFixed(1)} <span>公里</span></strong></div>
@@ -43,7 +44,7 @@ $: hasWeather =
 	.detail-content::-webkit-scrollbar-thumb { border-radius: 1rem; background: var(--activity-scrollbar); }
 	.detail-heading { display: grid; flex: none; gap: .16rem; }
 	.detail-heading > span { color: var(--activity-faint); font-size: .7rem; }
-	h2 { margin: 0; overflow: hidden; color: var(--activity-text); font-size: 1rem; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+	h1, h2 { margin: 0; overflow: hidden; color: var(--activity-text); font-size: 1rem; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
 	.detail-stats { display: grid; flex: none; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; padding: .55rem .65rem; border-radius: .7rem; background: var(--activity-soft); }
 	.detail-stats div { display: grid; gap: .1rem; }
 	.detail-stats small { color: var(--activity-faint); font-size: .68rem; }

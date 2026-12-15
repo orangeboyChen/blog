@@ -7,6 +7,7 @@ import {
 	formatActivityDate,
 	formatActivityMotion,
 } from "../data/activity-format";
+import { activityDetailPath } from "../data/activity-links";
 import RouteThumbnail from "./RouteThumbnail.svelte";
 
 interface Props {
@@ -24,7 +25,7 @@ const { activities, names } = Astro.props;
 	<div class="activity-list">
 		{activities.length > 0
 			? activities.map((activity) => (
-				<a class="activity-card-row" href={url(`/activities/?activity=${encodeURIComponent(activity.id)}`)}>
+				<a class="activity-card-row" href={url(activityDetailPath(activity.id))}>
 					<RouteThumbnail client:load id={activity.id} route={activity.route} kind={activity.kind} />
 					<span class="activity-card-copy">
 						<strong class="activity-card-title">{names[activity.id] ?? activity.title}</strong>

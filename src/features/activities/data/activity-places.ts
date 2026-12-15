@@ -1,5 +1,9 @@
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
+import {
+	openFreeMapTileTemplate,
+	openFreeMapTileUrl,
+} from "./openfreemap-tiles";
 
 export type RoutePoint = [longitude: number, latitude: number];
 export type PlaceGeometry =
@@ -412,14 +416,7 @@ export async function addActivityPlaces<T extends RouteActivity>(
 	const tileKeys = tilesForActivities(unnamed);
 	if (tileKeys.length === 0) return activities;
 
-	const response = await fetcher("https://tiles.openfreemap.org/planet", {
-		signal: AbortSignal.timeout(5_000),
-	});
-	if (!response.ok)
-		throw new Error(`Map tile metadata returned HTTP ${response.status}`);
-	const tileJson = await response.json();
-	const tileTemplate = tileJson.tiles?.[0];
-	if (typeof tileTemplate !== "string") throw new Error("Missing map tile URL");
+	const tileTemplate = await openFreeMapTileTemplate(fetcher);
 
 	const budget = AbortSignal.timeout(45_000);
 	const places = new Map<string, Place>();
@@ -429,10 +426,7 @@ export async function addActivityPlaces<T extends RouteActivity>(
 			while (next < tileKeys.length && !budget.aborted) {
 				const key = tileKeys[next++];
 				const [x, y] = key.split("/").map(Number);
-				const tileUrl = tileTemplate
-					.replace("{z}", String(TILE_ZOOM))
-					.replace("{x}", String(x))
-					.replace("{y}", String(y));
+				const tileUrl = openFreeMapTileUrl(tileTemplate, TILE_ZOOM, x, y);
 				try {
 					const tileResponse = await fetcher(tileUrl, {
 						signal: AbortSignal.any([budget, AbortSignal.timeout(5_000)]),

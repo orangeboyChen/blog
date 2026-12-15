@@ -11,6 +11,7 @@ import {
 	parseActivityFeed,
 } from "./activities";
 import { fetchActivityFeed } from "./activity-feed";
+import { activityRouteKey } from "./activity-links";
 import { addActivityPlaces, specificRoutePlace } from "./activity-places";
 
 let activitiesSnapshot: Promise<Activity[]> | undefined;
@@ -79,6 +80,20 @@ export function activityNames(
 			];
 		}),
 	);
+}
+
+export async function activityShareEntries() {
+	const activities = await readActivities();
+	const names = activityNames(activities);
+	return activities.map((activity) => ({
+		params: { key: activityRouteKey(activity.id) },
+		props: {
+			activity,
+			title: isTrackKind(activity.kind)
+				? names[activity.id]
+				: activityLabel(activity.kind),
+		},
+	}));
 }
 
 export function activityPreview(activity: Activity): Activity {

@@ -345,10 +345,7 @@ test("The cycling tab shows short outdoor rides with the route and average speed
 			await row.click();
 			const detail = page.getByRole("region", { name: "活动详情" });
 			await detail.getByText("18.0 km/h").waitFor();
-			assert.equal(
-				new URL(page.url()).searchParams.get("activity"),
-				"e2e-ride",
-			);
+			assert.equal(new URL(page.url()).pathname, "/activities/e2e-ride/");
 		},
 		{ reduced: true },
 	));
@@ -358,6 +355,7 @@ test("A mobile cycling deep link scrolls the selected tab into view", () =>
 		390,
 		async (page) => {
 			await open(page, "/activities/?activity=e2e-ride");
+			await page.waitForURL(url("/activities/e2e-ride/"));
 			const tab = kind(page, "骑行");
 			await page.waitForFunction(() => {
 				const viewport = document.querySelector(".toolbar-segment-content");

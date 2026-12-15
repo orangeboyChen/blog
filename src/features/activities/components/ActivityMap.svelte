@@ -8,6 +8,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import LightDarkSwitch from "@/components/navigation/LightDarkSwitch.svelte";
 import SiteMenu from "@/components/navigation/SiteMenu.svelte";
+import { siteConfig } from "@/config";
 import { pendingMapRendering } from "@/utils/navigation-animation";
 import { url } from "@/utils/url-utils";
 import {
@@ -29,6 +30,12 @@ import {
 	type HeatmapGroup,
 	type HeatmapSegment,
 } from "../data/activity-heatmap";
+import { activityDetailPath, activityRouteKey } from "../data/activity-links";
+import {
+	activityIndexDescription,
+	activityIndexTitle,
+	activityShareDetails,
+} from "../data/activity-sharing";
 import { isLoopRoute } from "../map/activity-route";
 import { type CityVisit, collectCities, routeCenter } from "../map/city-visits";
 import { DARK_MAP_STYLE, LIGHT_MAP_STYLE } from "../map/map-styles";
@@ -52,13 +59,19 @@ let map: MapLibreMap | undefined;
 let mapReady = false;
 export let activities: Activity[];
 export let names: Record<string, string>;
+export let detailActivityId: string | undefined = undefined;
 type ActivityTab = "all" | TrackKind | "other";
 const tabs = ["all", ...trackKinds, "other"] as const;
-let selectedKind: ActivityTab = "all";
+const initialDetail = activities.find(({ id }) => id === detailActivityId);
+let selectedKind: ActivityTab = initialDetail
+	? isTrackKind(initialDetail.kind)
+		? initialDetail.kind
+		: "other"
+	: "all";
 let selectedYear = "all";
 let selectedDay: string | null = null;
-let mobileSheetMode: SheetMode = "short";
-let mobileSheetTab: SheetTab = "goals";
+let mobileSheetMode: SheetMode = detailActivityId ? "focused" : "short";
+let mobileSheetTab: SheetTab = detailActivityId ? "activities" : "goals";
 let sheetDragHeight: number | null = null;
 let sheetDragging = false;
 let sheetSettleFrame: number | undefined;
@@ -91,16 +104,68 @@ let selectionPopupIsOverview = false;
 let selectionAnimationComplete = false;
 let kilometerMarkers: maplibregl.Marker[] = [];
 let endpointMarkers: maplibregl.Marker[] = [];
-function syncActivityUrl(id: string | null) {
-	const next = new URL(window.location.href);
-	if (next.searchParams.get("activity") === id) return;
-	if (id) next.searchParams.set("activity", id);
-	else next.searchParams.delete("activity");
-	window.history.pushState(
-		window.history.state,
-		"",
-		`${next.pathname}${next.search}${next.hash}`,
+function activityAtLocation() {
+	const legacyID = new URLSearchParams(location.search).get("activity");
+	return activities.find(({ id }) =>
+		legacyID
+			? id === legacyID
+			: location.pathname === url(activityDetailPath(id)),
 	);
+}
+
+function visitActivityIndex(kind: ActivityTab = "all") {
+	const destination = url(
+		kind === "all" ? "/activities/" : `/activities/?kind=${kind}`,
+	);
+	if (window.swup) void window.swup.navigate(destination);
+	else location.assign(destination);
+}
+
+function updateActivityTitle(activity?: Activity) {
+	const title = activity
+		? (names[activity.id] ?? activity.title)
+		: activityIndexTitle;
+	document.title = `${title} · ${siteConfig.title}`;
+	const robotsTag = document.head.querySelector<HTMLMetaElement>(
+		"meta[data-activity-robots]",
+	);
+	if (activity && !robotsTag) {
+		const meta = document.createElement("meta");
+		meta.name = "robots";
+		meta.content = "noindex, noimageindex";
+		meta.dataset.activityRobots = "";
+		document.head.append(meta);
+	} else if (!activity) {
+		robotsTag?.remove();
+	}
+	document.head.querySelector('meta[name="description"]')?.setAttribute(
+		"content",
+		activity
+			? activityShareDetails(activity)
+					.map(({ text }) => text)
+					.join(" · ")
+			: activityIndexDescription,
+	);
+}
+
+function syncActivityUrl(id: string | null, replace = false) {
+	if (detailActivityId) {
+		if (!id) visitActivityIndex();
+		return;
+	}
+	const next = new URL(window.location.href);
+	const path = url(id ? activityDetailPath(id) : "/activities/");
+	if (next.pathname !== path || next.searchParams.has("activity")) {
+		next.pathname = path;
+		next.searchParams.delete("activity");
+		next.searchParams.delete("kind");
+		window.history[replace ? "replaceState" : "pushState"](
+			window.history.state,
+			"",
+			`${next.pathname}${next.search}${next.hash}`,
+		);
+	}
+	updateActivityTitle(activities.find((activity) => activity.id === id));
 }
 
 const CITY_DETAIL_ZOOM = 5.8;
@@ -159,7 +224,8 @@ $: cities = collectCities(filtered);
 $: displayedActivityId = pendingActivity?.id ?? selectedActivityId;
 $: focusedActivity =
 	activities.find((activity) => activity.id === displayedActivityId) ??
-	activityWithoutTrack;
+	activityWithoutTrack ??
+	initialDetail;
 
 $: heatmapYear = selectedYear === "all" ? years[0] : Number(selectedYear);
 $: heatmap = Number.isFinite(heatmapYear)
@@ -236,29 +302,30 @@ onMount(() => {
 });
 
 async function restoreActivityFromUrl() {
-	const id = new URLSearchParams(location.search).get("activity");
-	const activity = activities.find(
-		(item) => item.id === id && item.route.length >= 2,
-	);
-	if (activity && isTrackKind(activity.kind)) {
-		selectedKind = activity.kind;
+	const activity = activityAtLocation();
+	if (activity) {
+		selectedKind = isTrackKind(activity.kind) ? activity.kind : "other";
 		selectedYear = "all";
 		selectedDay = null;
 		mobileSheetTab = "activities";
 		await tick();
-		if (
-			!mapContainer?.isConnected ||
-			new URLSearchParams(location.search).get("activity") !== id
-		)
+		if (!mapContainer?.isConnected || activityAtLocation()?.id !== activity.id)
 			return;
 		kindScroller.querySelector('button[aria-pressed="true"]')?.scrollIntoView({
 			block: "nearest",
 			inline: "nearest",
 		});
 		focusActivity(activity, false, false);
+		if (!detailActivityId) syncActivityUrl(activity.id, true);
 		await tick();
-	} else if (selectedActivityId || pendingActivity) {
-		showAllRoutesAtCurrentZoom(false);
+	} else {
+		if (selectedActivityId || pendingActivity || activityWithoutTrack) {
+			clearSelection(false);
+			updateActivityTitle();
+		}
+		const requestedFilter = new URLSearchParams(location.search).get("kind");
+		const filter = tabs.find((tab) => tab === requestedFilter);
+		if (filter) selectKind(filter);
 	}
 	if (mapContainer?.isConnected)
 		document.documentElement.classList.remove("activity-link-pending");
@@ -1188,8 +1255,9 @@ function focusActivity(
 	updateUrl = true,
 ) {
 	if (activity.route.length < 2) {
-		clearSelection();
+		clearSelection(false);
 		activityWithoutTrack = activity;
+		if (updateUrl) syncActivityUrl(activity.id);
 		if (window.innerWidth <= 800) mobileSheetMode = "focused";
 		return;
 	}
@@ -1227,7 +1295,7 @@ function focusActivity(
 		let route = activity.route;
 		try {
 			const response = await fetch(
-				url(`/data/activity-routes/${encodeURIComponent(activity.id)}.json`),
+				url(`/data/activity-routes/${activityRouteKey(activity.id)}.json`),
 				{ signal: request.signal },
 			);
 			if (response.ok) route = await response.json();
@@ -1335,6 +1403,10 @@ async function resetActivityScroll() {
 }
 
 function selectKind(kind: ActivityTab) {
+	if (detailActivityId) {
+		visitActivityIndex(kind);
+		return;
+	}
 	clearSelection();
 	selectedKind = kind;
 	selectedYear = "all";
@@ -1362,12 +1434,14 @@ async function selectHeatmapDay(day: string) {
 	await tick();
 	if (selectedDay !== day || displayedActivities.length !== 1) return;
 	const [activity] = displayedActivities;
-	if (isTrackKind(activity.kind) && activity.route.length >= 2)
-		focusActivity(activity, false);
-	else activityWithoutTrack = activity;
+	focusActivity(activity, false);
 }
 
 function returnToMobileActivities() {
+	if (detailActivityId) {
+		visitActivityIndex(selectedKind);
+		return;
+	}
 	clearSelection();
 	mobileSheetMode = "short";
 	mobileSheetTab = "activities";
@@ -1574,17 +1648,17 @@ function finishSheetDrag(mode: SheetMode | null) {
 		</button>
 	{/snippet}
 	{#snippet otherActivityRow(activity: Activity)}
-		<div class="activity-item activity-card-row">
+		<a class="activity-item activity-card-row" href={url(activityDetailPath(activity.id))}>
 			<span class="other-symbol"><Icon icon={activity.kind === "volleyball" ? "material-symbols:sports-volleyball-rounded" : activity.kind === "swim" ? "material-symbols:pool-rounded" : activity.kind === "strength" ? "material-symbols:fitness-center-rounded" : activity.kind === "yoga" ? "material-symbols:self-improvement-rounded" : activity.kind === "elliptical" ? "iconoven:elliptical-trainer" : activity.kind === "stair" ? "mingcute:stair-stepper-line" : activity.kind === "indoor_walk" ? "material-symbols:directions-walk-rounded" : "material-symbols:directions-run-rounded"} width="23" height="23" /></span>
 			<span class="activity-card-copy"><strong class="activity-card-title">{activityLabel(activity.kind)}</strong><span class="activity-card-meta"><span class="activity-card-meta-piece"><Icon icon="material-symbols:schedule-rounded" width="15" height="15" /><span>{formatActivityDate(activity.date)}</span></span><span class="activity-card-meta-piece"><Icon icon="material-symbols:timer-rounded" width="15" height="15" /><span>{Math.round(activity.durationMinutes)} 分钟</span></span>{#if activity.distanceKm > 0}<span class="activity-card-meta-piece"><Icon icon="material-symbols:straighten-rounded" width="15" height="15" /><span>{activity.distanceKm.toFixed(1)} 公里</span></span>{/if}</span></span>
-		</div>
+		</a>
 	{/snippet}
 
-	<aside bind:this={activityPanel} class:sheet-expanded={mobileSheetMode === "expanded"} class:sheet-focused={mobileSheetMode === "focused"} class:sheet-goals={mobileSheetTab === "goals"} class:sheet-day-filtered={selectedDay !== null} class:sheet-dragging={sheetDragging} class="activity-panel transition-swup-fade" aria-label="轨迹详情" style:height={sheetDragHeight === null ? undefined : `${sheetDragHeight}px`} ontouchstart={onSheetTouchStart} ontouchmove={onSheetTouchMove} ontouchend={onSheetTouchEnd} ontouchcancel={() => (sheetTouch = null)} onwheel={onSheetWheel}>
-		<div class="mobile-sheet-top"><MobileSheetControls mode={mobileSheetMode} activeTab={mobileSheetTab} showGoals={selectedKind === "all" || selectedKind === "run"} showData={selectedKind === "run"} goalLabel={selectedKind === "run" ? "跑量" : "目标"} onModeChange={changeMobileSheetMode} onTabChange={changeMobileSheetTab} onDragHeight={updateSheetDragHeight} onDragEnd={finishSheetDrag} /></div>
-		{#if focusedActivity}<div class="focused-activity"><MobileActivityDetail activity={focusedActivity} title={names[focusedActivity.id] ?? focusedActivity.title} dateLabel={formatActivityDate(focusedActivity.date)} onBack={returnToMobileActivities} /></div>{/if}
-		{#if selectedKind === "all" || selectedKind === "run"}<div class="goal-content" class:mobile-hidden={mobileSheetTab === "activities" || mobileSheetMode === "focused"}><ActivityGoalCards activities={activities} kind={selectedKind} mobileSection={mobileSheetTab === "data" ? "data" : "goals"} onSelectActivity={selectBestEffortActivity} /></div>{/if}
-		<section class="activity-card" class:mobile-hidden={mobileSheetTab !== "activities" || mobileSheetMode === "focused"} class:day-filtered={selectedDay !== null} aria-label="沿途记录">
+	<aside bind:this={activityPanel} class:sheet-expanded={mobileSheetMode === "expanded"} class:sheet-focused={mobileSheetMode === "focused"} class:sheet-goals={mobileSheetTab === "goals"} class:sheet-day-filtered={selectedDay !== null} class:sheet-dragging={sheetDragging} class:standalone={Boolean(detailActivityId)} class="activity-panel transition-swup-fade" aria-label="轨迹详情" style:height={sheetDragHeight === null ? undefined : `${sheetDragHeight}px`} ontouchstart={onSheetTouchStart} ontouchmove={onSheetTouchMove} ontouchend={onSheetTouchEnd} ontouchcancel={() => (sheetTouch = null)} onwheel={onSheetWheel}>
+		{#if !detailActivityId}<div class="mobile-sheet-top"><MobileSheetControls mode={mobileSheetMode} activeTab={mobileSheetTab} showGoals={selectedKind === "all" || selectedKind === "run"} showData={selectedKind === "run"} goalLabel={selectedKind === "run" ? "跑量" : "目标"} onModeChange={changeMobileSheetMode} onTabChange={changeMobileSheetTab} onDragHeight={updateSheetDragHeight} onDragEnd={finishSheetDrag} /></div>{/if}
+		{#if focusedActivity}<div class="focused-activity"><MobileActivityDetail activity={focusedActivity} title={names[focusedActivity.id] ?? focusedActivity.title} dateLabel={formatActivityDate(focusedActivity.date)} standalone={Boolean(detailActivityId)} onBack={returnToMobileActivities} /></div>{/if}
+		{#if !detailActivityId && (selectedKind === "all" || selectedKind === "run")}<div class="goal-content" class:mobile-hidden={mobileSheetTab === "activities" || mobileSheetMode === "focused"}><ActivityGoalCards activities={activities} kind={selectedKind} mobileSection={mobileSheetTab === "data" ? "data" : "goals"} onSelectActivity={selectBestEffortActivity} /></div>{/if}
+		{#if !detailActivityId}<section class="activity-card" class:mobile-hidden={mobileSheetTab !== "activities" || mobileSheetMode === "focused"} class:day-filtered={selectedDay !== null} aria-label="沿途记录">
 			<div class="panel-intro"><h1>活动</h1></div>
 			<div class="heatmap-section">
 				<div class="heatmap-heading">
@@ -1618,7 +1692,7 @@ function finishSheetDrag(mode: SheetMode | null) {
 				<div class="activity-heading"><h2>{selectedKind === "other" ? "其他运动" : selectedKind === "all" && selectedDay ? "活动" : "活动轨迹"}{selectedDay ? ` · ${selectedDay}` : ""}</h2></div>
 				{#if activityWithoutTrack}
 					<div class="desktop-activity-detail">
-						<MobileActivityDetail activity={activityWithoutTrack} title={names[activityWithoutTrack.id] ?? activityWithoutTrack.title} dateLabel={formatActivityDate(activityWithoutTrack.date)} onBack={() => (activityWithoutTrack = undefined)} />
+						<MobileActivityDetail activity={activityWithoutTrack} title={names[activityWithoutTrack.id] ?? activityWithoutTrack.title} dateLabel={formatActivityDate(activityWithoutTrack.date)} onBack={() => { activityWithoutTrack = undefined; syncActivityUrl(null); }} />
 					</div>
 				{/if}
 				{#if displayedActivities.length > 0}
@@ -1631,7 +1705,7 @@ function finishSheetDrag(mode: SheetMode | null) {
 					<p class="empty">{activities.length ? "这个筛选下没有活动。" : "活动数据尚未接入。"}</p>
 				{/if}
 			</div>
-		</section>
+		</section>{/if}
 	</aside>
 </div>
 
@@ -1645,6 +1719,8 @@ function finishSheetDrag(mode: SheetMode | null) {
 	.activity-stage.kind-walk { --heat-1: #ddd6ee; --heat-2: #bdb0dc; --heat-3: #9985c6; --heat-4: #735ca7; }
 	.activity-stage.kind-other { --heat-1: #cfdeec; --heat-2: #9ebfdc; --heat-3: #6a9dc5; --heat-4: #3d759f; }
 	.mobile-sheet-top, .focused-activity { display: none; }
+	.activity-panel.standalone .focused-activity { display: flex; border-radius: 1rem; background: var(--activity-surface); }
+	.activity-item[href] { text-decoration: none; }
 	.activity-map { position: absolute; inset: 0; }
 	.activity-toolbar { position: absolute; z-index: 50; top: calc(var(--activity-edge) + env(safe-area-inset-top)); inset-inline: var(--activity-edge); display: flex; align-items: start; gap: .75rem; container: blog-toolbar / inline-size; }
 	.activity-toolbar :global(.theme-control) { flex: none; margin-inline-start: auto; }

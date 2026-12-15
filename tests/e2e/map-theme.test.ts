@@ -131,8 +131,8 @@ test(
 					await waitForInk(page, clip, selectedRun);
 					assert.equal(await row.getAttribute("aria-pressed"), "true");
 					assert.equal(
-						new URL(page.url()).searchParams.get("activity"),
-						activityId,
+						new URL(page.url()).pathname,
+						`/activities/${activityId}/`,
 					);
 					assert(await page.locator(".selected-route-popup").isVisible());
 				}
@@ -163,7 +163,7 @@ test(
 					.locator('.activity-item[aria-pressed="true"]')
 					.getAttribute("data-activity-id");
 				assert(id);
-				assert.equal(new URL(page.url()).searchParams.get("activity"), id);
+				assert.equal(new URL(page.url()).pathname, `/activities/${id}/`);
 			},
 			{ reduced: true, colorScheme: "light" },
 		),
@@ -221,8 +221,8 @@ test(
 						.waitFor({ state: "attached" });
 					await waitForInk(page, await mapClip(page), selectedRun);
 					assert.equal(
-						new URL(page.url()).searchParams.get("activity"),
-						activityId,
+						new URL(page.url()).pathname,
+						`/activities/${activityId}/`,
 					);
 				} finally {
 					releaseRoute.resolve();

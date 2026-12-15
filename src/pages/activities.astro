@@ -7,9 +7,14 @@ import {
 	readActivities,
 } from "@/features/activities/data/activities-server";
 
+import {
+	activityIndexDescription,
+	activityIndexTitle,
+} from "@/features/activities/data/activity-sharing";
+
 const activities = await readActivities();
 ---
 
-<MapLayout title="活动" description="orangeboy 的跑步、徒步、步行与骑行记录">
+<MapLayout title={activityIndexTitle} description={activityIndexDescription}>
     <ActivityMap client:after-navigation activities={activities.map(activityPreview)} names={activityNames(activities)} />
 </MapLayout>

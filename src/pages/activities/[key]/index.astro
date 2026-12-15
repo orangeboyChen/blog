@@ -1,0 +1,23 @@
+---
+import MapLayout from "@layouts/MapLayout.astro";
+import type { GetStaticPaths } from "astro";
+import ActivityMap from "@/features/activities/components/ActivityMap.svelte";
+import {
+	activityPreview,
+	activityShareEntries,
+} from "@/features/activities/data/activities-server";
+import { activityImagePath } from "@/features/activities/data/activity-links";
+import { activityShareDetails } from "@/features/activities/data/activity-sharing";
+
+export const getStaticPaths = (async () =>
+	activityShareEntries()) satisfies GetStaticPaths;
+type Props = Awaited<ReturnType<typeof activityShareEntries>>[number]["props"];
+const { activity, title } = Astro.props;
+const description = activityShareDetails(activity)
+	.map(({ text }) => text)
+	.join(" · ");
+---
+
+<MapLayout title={title} description={description} image={activityImagePath(activity.id)} imageAlt={title} noindex>
+    <ActivityMap client:after-navigation activities={[activityPreview(activity)]} names={{ [activity.id]: title }} detailActivityId={activity.id} />
+</MapLayout>

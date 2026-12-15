@@ -22,6 +22,7 @@ import remarkSectionize from "remark-sectionize";
 import tailwindcss from "tailwindcss";
 import postcssNesting from "tailwindcss/nesting/index.js";
 import { expressiveCodeConfig } from "./src/config.ts";
+import { isActivityDetailPath } from "./src/features/activities/data/activity-links.ts";
 import { pluginCustomCopyButton } from "./src/plugins/expressive-code/custom-copy-button.ts";
 import { pluginLanguageBadge } from "./src/plugins/expressive-code/language-badge.ts";
 import { AdmonitionComponent } from "./src/plugins/rehype-component-admonition.ts";
@@ -77,7 +78,10 @@ export default defineConfig({
 					return false;
 				}
 				const { pathname } = new URL(href, location.href);
-				return /^\/(?:activities|articles)\/?$/.test(pathname);
+				return (
+					/^\/(?:activities|articles)\/?$/.test(pathname) ||
+					isActivityDetailPath(pathname)
+				);
 			},
 		}),
 		icon({
@@ -138,7 +142,9 @@ export default defineConfig({
 			},
 		}),
 		svelte({ preprocess: [vitePreprocess({ script: true })] }),
-		sitemap(),
+		sitemap({
+			filter: (page) => !isActivityDetailPath(new URL(page).pathname),
+		}),
 		react(),
 		yeskunallumami({
 			id: "def16e6c-7bca-4f71-b536-00d4a88c6d61",
