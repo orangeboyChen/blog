@@ -27,6 +27,8 @@ jobs:
         run: bun install --frozen-lockfile
       - name: Install Chromium and WebKit
         run: bunx playwright install --with-deps chromium webkit
+      - name: Install Chinese typeface for activity share images
+        run: sudo apt-get update && sudo apt-get install -y fonts-noto-cjk
       - name: Run Astro Build for E2E
         env:
           ACTIVITY_FIXTURE_PATH: tests/e2e/activities.fixture.json

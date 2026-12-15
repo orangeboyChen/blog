@@ -4,12 +4,15 @@ import Layout from "./Layout.astro";
 interface Props {
 	title: string;
 	description?: string;
+	image?: string;
+	imageAlt?: string;
+	noindex?: boolean;
 }
 
-const { title, description } = Astro.props;
+const { title, description, image, imageAlt, noindex } = Astro.props;
 ---
 
-<Layout title={title} description={description} showBanner={false} bodyClass="map-page">
+<Layout title={title} description={description} image={image} imageAlt={imageAlt} noindex={noindex} showBanner={false} bodyClass="map-page">
     <meta slot="head" name="theme-color" content="#f2f2ef" />
     <div id="page-shell" class="map-page-shell">
     <main id="swup-container" class="map-content"><slot /></main>

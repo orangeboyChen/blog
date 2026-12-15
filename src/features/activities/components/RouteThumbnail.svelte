@@ -53,13 +53,17 @@ function routePath(points: Activity["route"]): string {
 
 const path = routePath(route);
 const colors = {
-	hike: { wash: "#65ad8e", light: "#388f77", dark: "#88c9ae" },
+	hike: { wash: "#a98868", light: "#875d3d", dark: "#d4ac88" },
+	ride: { wash: "#65ad8e", light: "#388f77", dark: "#88c9ae" },
 	walk: { wash: "#a395d0", light: "#8069c2", dark: "#bbaae8" },
 	run: { wash: "#e79868", light: "#d5693f", dark: "#edaa87" },
 };
 
 function renderThumbnail(cacheKey: string, dark: boolean) {
-	const palette = colors[kind === "hike" || kind === "walk" ? kind : "run"];
+	const palette =
+		colors[
+			kind === "hike" || kind === "walk" || kind === "ride" ? kind : "run"
+		];
 	let mounted = true;
 	let observer: IntersectionObserver | undefined;
 	let cancelRender: (() => void) | undefined;
@@ -209,7 +213,7 @@ onMount(() => {
 });
 </script>
 
-<div bind:this={thumbnail} class="route-thumbnail activity-card-thumbnail" class:hike={kind === "hike"} class:walk={kind === "walk"} aria-hidden="true">
+<div bind:this={thumbnail} class="route-thumbnail activity-card-thumbnail" class:hike={kind === "hike"} class:walk={kind === "walk"} class:ride={kind === "ride"} aria-hidden="true">
 	{#if route.length >= 2}
 		<svg class="route-fallback" viewBox="0 0 48 48" fill="none" aria-hidden="true"><path d={path} stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
 		<div bind:this={container} class="render-target"></div>
@@ -221,10 +225,12 @@ onMount(() => {
 
 <style lang="scss">
 	.route-thumbnail { background: #f4eee9; color: #d5693f; }
-	.route-thumbnail.hike { background: #eaf3ef; color: #388f77; }
+	.route-thumbnail.hike { background: #f3ece4; color: #875d3d; }
+	.route-thumbnail.ride { background: #eaf3ef; color: #388f77; }
 	.route-thumbnail.walk { background: #efecf7; color: #8069c2; }
 	:global(.dark) .route-thumbnail { background: #49352f; color: #edaa87; }
-	:global(.dark) .route-thumbnail.hike { background: #29453c; color: #88c9ae; }
+	:global(.dark) .route-thumbnail.hike { background: #47392c; color: #d4ac88; }
+	:global(.dark) .route-thumbnail.ride { background: #29453c; color: #88c9ae; }
 	:global(.dark) .route-thumbnail.walk { background: #39334b; color: #bbaae8; }
 	.route-fallback, .render-target, img { position: absolute; inset: 0; width: 100%; height: 100%; }
 	.route-fallback { padding: .2rem; }

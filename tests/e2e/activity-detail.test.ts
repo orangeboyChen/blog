@@ -28,7 +28,7 @@ for (const width of [390, 1440]) {
 						.first();
 					const link = await first.getAttribute("href");
 					assert(link);
-					const id = new URL(link, page.url()).searchParams.get("activity");
+					const id = new URL(link, page.url()).pathname.split("/").at(-2);
 					assert(id);
 					await page.addInitScript(() => {
 						const sample = () => {
@@ -79,16 +79,15 @@ for (const width of [390, 1440]) {
 					const visibleTabs = await page
 						.locator("html")
 						.getAttribute("data-visible-activity-tabs");
-					assert.match(visibleTabs ?? "", /^(跑步|徒步|步行)$/);
+					assert.match(visibleTabs ?? "", /^(跑步|徒步|步行|骑行)$/);
 					if (width < 600) {
 						await page.getByRole("region", { name: "活动详情" }).waitFor();
 						await page.getByRole("button", { name: "返回活动" }).click();
 						await page
 							.getByRole("region", { name: "活动详情" })
 							.waitFor({ state: "hidden" });
-						assert.equal(
-							new URL(page.url()).searchParams.get("activity"),
-							null,
+						await page.waitForURL(
+							(target) => target.pathname === "/activities/",
 						);
 					}
 					assert.equal(
@@ -132,9 +131,7 @@ test(
 				const label = await day.getAttribute("aria-label");
 				assert(label);
 				await day.click();
-				await page.waitForFunction(() =>
-					Boolean(new URLSearchParams(location.search).get("activity")),
-				);
+				await page.waitForFunction(() => location.pathname !== "/activities/");
 				await page.locator(".selected-route-popup").waitFor();
 				assert.equal(
 					await page.locator(".activity-items .activity-item").count(),
@@ -166,7 +163,7 @@ test("Desktop heatmap keeps the list for days with several activities", () =>
 			);
 			assert(count >= 2);
 			await day.click();
-			assert.equal(new URL(page.url()).searchParams.get("activity"), null);
+			assert.equal(new URL(page.url()).pathname, "/activities/");
 			assert.equal(
 				await page.locator(".activity-items .activity-item").count(),
 				count,
@@ -193,13 +190,63 @@ test("Desktop heatmap opens a single activity without GPS and returns to its lis
 				.click();
 			const detail = page.getByRole("region", { name: "活动详情" });
 			await detail.waitFor();
-			assert.equal(new URL(page.url()).searchParams.get("activity"), null);
+			assert.match(new URL(page.url()).pathname, /^\/activities\/e2e-swim/);
 			await detail.getByRole("button", { name: "返回活动" }).click();
 			await detail.waitFor({ state: "hidden" });
 			assert.equal(
 				await page.locator(".activity-items .activity-item:visible").count(),
 				1,
 			);
+		},
+		{ reduced: true },
+	));
+
+test("Each activity has static link metadata and an independent share image outside the sitemap", () =>
+	withPage(
+		390,
+		async (page) => {
+			const rideURL = url("/activities/e2e-ride/");
+			const html = await (await page.request.get(rideURL)).text();
+			assert.match(html, /<title>滨河绿道骑行 · /);
+			assert.match(html, /content="noindex, noimageindex"/);
+			assert.match(html, /property="og:description" content="2026-01-01/);
+			assert.doesNotMatch(html, /property="og:description" content="[^"]*分钟/);
+			assert.match(
+				html,
+				/property="og:description" content="[^"]*1.5 公里[^"]*18.0 km\/h"/,
+			);
+			assert.match(
+				html,
+				/property="og:image" content="https:\/\/blog.nowcent.cn\/activities\/e2e-ride\/preview.png"/,
+			);
+			await open(page, rideURL);
+			await page
+				.getByRole("heading", { name: "滨河绿道骑行", exact: true })
+				.waitFor();
+			const image = await page.request.get(
+				url("/activities/e2e-ride/preview.png"),
+			);
+			const hike = await page.request.get(
+				url("/activities/e2e-hike/preview.png"),
+			);
+			const other = await page.request.get(
+				url("/activities/e2e-swim-2026/preview.png"),
+			);
+			assert(image.ok() && hike.ok() && other.ok());
+			assert.equal(image.headers()["content-type"], "image/png");
+			const bytes = await image.body();
+			assert.equal(bytes.readUInt32BE(16), 1000);
+			assert.equal(bytes.readUInt32BE(20), 360);
+			assert(!bytes.equals(await hike.body()));
+			assert.equal(
+				await page.getByRole("button", { name: "分享", exact: true }).count(),
+				0,
+			);
+			const sitemap = await (
+				await page.request.get(url("/sitemap-0.xml"))
+			).text();
+			assert(sitemap.includes("https://blog.nowcent.cn/activities/"));
+			assert(!sitemap.includes("/activities/e2e-ride/"));
 		},
 		{ reduced: true },
 	));

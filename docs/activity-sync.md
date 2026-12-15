@@ -28,3 +28,5 @@ Astro 在构建进程内复用同一份 feed，生成活动列表和本站的单
 地图缩小到省级视角时，按活动位置高亮到过的地区并隐藏路线；放大后隐藏面高亮，显示路线。省界数据取自 [running_page 的中国省界数据](https://github.com/yihong0618/running_page/blob/master/src/assets/china-provinces.json)，保留了 34 个省级地区的完整多边形，仅将属性转为页面所用的 `shapeID` 和 `shapeName`。原项目采用 MIT 许可，许可文本见 [china-provinces.LICENSE.txt](../public/data/china-provinces.LICENSE.txt)。
 
 飞行记录的数据结构样例见 [flights.example.json](flights.example.json)。等确定实际来源后再实现飞行导入和展示。
+
+每条已发布活动在构建时有独立的 `/activities/<id>/` 页面和中文 `preview.png`。iMessage 等客户端直接读取页面里的 Open Graph 元数据。GitHub Pages 静态发布无法按请求语言切换元数据。详情页用 `noindex` 排除搜索索引，也不会列入 sitemap。活动数据保留可用的 `placeEn` 与 `city.nameEn`，供日后的英文活动页面使用。分享图使用 OpenFreeMap 的 OpenStreetMap 底图。瓦片不可用时，图片仍会生成并保留已有轨迹。含中文的 Linux 构建需要 Noto CJK 字体，GitHub Actions 已安装 `fonts-noto-cjk`。

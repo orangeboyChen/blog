@@ -27,6 +27,8 @@ interface Props {
 	title?: string;
 	banner?: string;
 	image?: string;
+	imageAlt?: string;
+	noindex?: boolean;
 	description?: string;
 	lang?: string;
 	setOGTypeArticle?: boolean;
@@ -38,6 +40,8 @@ let {
 	title,
 	banner,
 	image,
+	imageAlt,
+	noindex,
 	description,
 	lang,
 	setOGTypeArticle,
@@ -63,6 +67,9 @@ const ogSourceUrl =
 			? ogSource
 			: url(ogSource)
 		: undefined;
+const pageUrl = Astro.site
+	? new URL(Astro.url.pathname, Astro.site)
+	: Astro.url;
 const ogImageUrl =
 	ogSourceUrl && Astro.site
 		? new URL(ogSourceUrl, Astro.site).toString()
@@ -105,10 +112,11 @@ const bannerImagePosition = { top: "0%", center: "50%", bottom: "100%" }[
 
 		<meta charset="UTF-8" />
 		<meta name="description" content={description || pageTitle}>
+		{noindex && <meta name="robots" content="noindex, noimageindex" />}
 		<meta name="author" content={profileConfig.name}>
 
 		<meta property="og:site_name" content={siteConfig.title}>
-		<meta property="og:url" content={Astro.url}>
+		<meta property="og:url" content={noindex ? pageUrl : Astro.url}>
 		<meta property="og:title" content={pageTitle}>
 		<meta property="og:description" content={description || pageTitle}>
 		{setOGTypeArticle ? (
@@ -117,12 +125,14 @@ const bannerImagePosition = { top: "0%", center: "50%", bottom: "100%" }[
         <meta property="og:type" content="website" />
         )}
 		{ogImageUrl && <meta property="og:image" content={ogImageUrl} />}
+		{ogImageUrl && imageAlt && <meta property="og:image:alt" content={imageAlt} />}
 
 		<meta name="twitter:card" content="summary_large_image">
-		<meta property="twitter:url" content={Astro.url}>
+		<meta property="twitter:url" content={noindex ? pageUrl : Astro.url}>
 		<meta name="twitter:title" content={pageTitle}>
 		<meta name="twitter:description" content={description || pageTitle}>
 		{ogImageUrl && <meta name="twitter:image" content={ogImageUrl} />}
+		{ogImageUrl && imageAlt && <meta name="twitter:image:alt" content={imageAlt} />}
 
 		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 		<meta name="google-site-verification" content="bey8YpvItGutIgFBvc495TegrmPbv0tu2gIBkruBpzo" />

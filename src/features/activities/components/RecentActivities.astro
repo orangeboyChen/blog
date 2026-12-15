@@ -3,9 +3,11 @@ import { url } from "@utils/url-utils";
 import { Icon } from "astro-icon/components";
 import type { Activity } from "../data/activities";
 import {
+	activityTrackIcon,
 	formatActivityDate,
-	formatActivityPace,
+	formatActivityMotion,
 } from "../data/activity-format";
+import { activityDetailPath } from "../data/activity-links";
 import RouteThumbnail from "./RouteThumbnail.svelte";
 
 interface Props {
@@ -23,14 +25,14 @@ const { activities, names } = Astro.props;
 	<div class="activity-list">
 		{activities.length > 0
 			? activities.map((activity) => (
-				<a class="activity-card-row" href={url(`/activities/?activity=${encodeURIComponent(activity.id)}`)}>
+				<a class="activity-card-row" href={url(activityDetailPath(activity.id))}>
 					<RouteThumbnail client:load id={activity.id} route={activity.route} kind={activity.kind} />
 					<span class="activity-card-copy">
 						<strong class="activity-card-title">{names[activity.id] ?? activity.title}</strong>
 						<span class="activity-card-meta">
 							<span class="activity-card-meta-piece"><Icon name="material-symbols:schedule-outline-rounded" width="15" height="15" aria-hidden="true" />{formatActivityDate(activity.date)}</span>
-							<span class="activity-card-meta-piece"><Icon name={activity.kind === "run" ? "material-symbols:directions-run-outline-rounded" : activity.kind === "hike" ? "material-symbols:hiking-outline-rounded" : "material-symbols:directions-walk-outline-rounded"} width="15" height="15" aria-hidden="true" />{activity.distanceKm.toFixed(1)} 公里</span>
-							<span class="activity-card-meta-piece"><Icon name="material-symbols:speed-outline-rounded" width="15" height="15" aria-hidden="true" />{formatActivityPace(activity)}</span>
+							<span class="activity-card-meta-piece"><Icon name={activityTrackIcon(activity.kind)} width="15" height="15" aria-hidden="true" />{activity.distanceKm.toFixed(1)} 公里</span>
+							<span class="activity-card-meta-piece"><Icon name="material-symbols:speed-outline-rounded" width="15" height="15" aria-hidden="true" />{formatActivityMotion(activity)}</span>
 						</span>
 					</span>
 				</a>

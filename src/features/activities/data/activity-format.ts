@@ -1,5 +1,10 @@
 import { formatDateToYYYYMMDD as shanghaiDay } from "../../../utils/date-utils";
-import type { Activity } from "./activities";
+import {
+	type Activity,
+	type ActivityKind,
+	isTrackKind,
+	type TrackKind,
+} from "./activities";
 
 export { shanghaiDay };
 
@@ -9,8 +14,22 @@ export function formatActivityDate(date: string): string {
 	return day.startsWith(currentYear) ? day.slice(5) : day;
 }
 
-export function formatActivityPace(activity: Activity): string {
+const trackIcons: Record<TrackKind, string> = {
+	run: "material-symbols:directions-run-rounded",
+	hike: "material-symbols:hiking-rounded",
+	walk: "material-symbols:directions-walk-rounded",
+	ride: "material-symbols:directions-bike-rounded",
+};
+
+export function activityTrackIcon(kind: ActivityKind): string {
+	return trackIcons[isTrackKind(kind) ? kind : "walk"];
+}
+
+export function formatActivityMotion(activity: Activity): string {
 	if (activity.distanceKm <= 0 || activity.durationMinutes <= 0) return "—";
+	if (activity.kind === "ride") {
+		return `${((activity.distanceKm * 60) / activity.durationMinutes).toFixed(1)} km/h`;
+	}
 	const seconds = Math.round(
 		(activity.durationMinutes * 60) / activity.distanceKm,
 	);

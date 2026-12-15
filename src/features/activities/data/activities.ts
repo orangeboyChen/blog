@@ -1,9 +1,10 @@
 import { SITE_TIME_ZONE } from "../../../utils/date-utils";
 
+export const trackKinds = ["run", "hike", "walk", "ride"] as const;
+export type TrackKind = (typeof trackKinds)[number];
+
 export type ActivityKind =
-	| "run"
-	| "hike"
-	| "walk"
+	| TrackKind
 	| "indoor_walk"
 	| "treadmill"
 	| "volleyball"
@@ -13,14 +14,13 @@ export type ActivityKind =
 	| "elliptical"
 	| "stair";
 
-export type TrackKind = "run" | "hike" | "walk";
-
 export function isTrackKind(kind: ActivityKind): kind is TrackKind {
-	return kind === "run" || kind === "hike" || kind === "walk";
+	return trackKinds.some((track) => track === kind);
 }
 
 export type ActivityCity = {
 	name: string;
+	nameEn?: string;
 	longitude: number;
 	latitude: number;
 };
@@ -38,6 +38,7 @@ export type Activity = {
 	ascentMeters?: number;
 	city?: ActivityCity;
 	place?: string | null;
+	placeEn?: string;
 	bestEfforts?: Partial<Record<"5k" | "10k" | "half" | "full", number>>;
 	route: [longitude: number, latitude: number][];
 };
@@ -53,9 +54,7 @@ function isActivity(value: unknown): value is Activity {
 	return (
 		typeof item.id === "string" &&
 		[
-			"run",
-			"hike",
-			"walk",
+			...trackKinds,
 			"indoor_walk",
 			"treadmill",
 			"volleyball",
@@ -90,6 +89,7 @@ function isActivity(value: unknown): value is Activity {
 		(item.place === undefined ||
 			item.place === null ||
 			typeof item.place === "string") &&
+		(item.placeEn === undefined || typeof item.placeEn === "string") &&
 		(item.bestEfforts === undefined ||
 			(item.bestEfforts !== null &&
 				typeof item.bestEfforts === "object" &&
@@ -102,6 +102,8 @@ function isActivity(value: unknown): value is Activity {
 		(item.city === undefined ||
 			(item.city !== null &&
 				typeof item.city.name === "string" &&
+				(item.city.nameEn === undefined ||
+					typeof item.city.nameEn === "string") &&
 				Number.isFinite(item.city.longitude) &&
 				Number.isFinite(item.city.latitude)))
 	);
@@ -125,6 +127,7 @@ export function activityLabel(kind: ActivityKind): string {
 		run: "跑步",
 		hike: "徒步",
 		walk: "步行",
+		ride: "骑行",
 		indoor_walk: "室内步行",
 		treadmill: "跑步机",
 		volleyball: "排球",

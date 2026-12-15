@@ -45,6 +45,6 @@ jobs:
       - name: Install Chromium for Mermaid rendering
         run: bunx playwright install --with-deps chromium
       - name: Test activity data, place names, and timezone handling
-        run: bun test scripts/activity-feed.test.ts scripts/activity-places.test.ts scripts/date-utils.test.ts
+        run: bun test scripts/activity-feed.test.ts scripts/activity-places.test.ts scripts/activity-share-image.test.ts scripts/date-utils.test.ts
       - name: Run Astro Build
         run: bun run build
