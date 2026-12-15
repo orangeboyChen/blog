@@ -12,7 +12,8 @@ import {
 } from "./openfreemap-tiles";
 
 export const shareImageWidth = 1000;
-export const shareImageHeight = 640;
+export const shareImageHeight = 360;
+const centerY = shareImageHeight / 2;
 const palettes: Record<
 	ActivityKind,
 	{ icon: string; accent: string; background?: string }
@@ -131,8 +132,8 @@ async function mapArtwork(route: Activity["route"], basemap: boolean) {
 	const minY = Math.min(...ys);
 	const maxY = Math.max(...ys);
 	const scale = Math.min(
-		840 / Math.max(maxX - minX, 0.00002),
-		480 / Math.max(maxY - minY, 0.00002),
+		(shareImageWidth - 160) / Math.max(maxX - minX, 0.00002),
+		(shareImageHeight - 64) / Math.max(maxY - minY, 0.00002),
 	);
 	const left = (minX + maxX - shareImageWidth / scale) / 2;
 	const top = (minY + maxY - shareImageHeight / scale) / 2;
@@ -199,7 +200,7 @@ function shareMetadata(activity: Activity) {
 	let x = 224;
 	const subtitle = metrics
 		.map(({ icon, text }) => {
-			const piece = `${shareIcon(icon, x, 351, 24, "#bdbdbd")}<text x="${x + 34}" y="372" fill="#b4c1c1" font-size="24">${escapeXml(text)}</text>`;
+			const piece = `${shareIcon(icon, x, centerY + 37, 24, "#bdbdbd")}<text x="${x + 34}" y="${centerY + 58}" fill="#b4c1c1" font-size="24">${escapeXml(text)}</text>`;
 			x +=
 				55 +
 				Array.from(text).reduce(
@@ -209,8 +210,8 @@ function shareMetadata(activity: Activity) {
 			return piece;
 		})
 		.join("");
-	return `${shareIcon(date.icon, 224, 313, 22, "#bdbdbd")}
-		<text x="256" y="331" fill="#cad5d2" font-size="21">${escapeXml(date.text)}</text>
+	return `${shareIcon(date.icon, 224, centerY + 3, 22, "#bdbdbd")}
+		<text x="256" y="${centerY + 21}" fill="#cad5d2" font-size="21">${escapeXml(date.text)}</text>
 		${subtitle}`;
 }
 
@@ -247,14 +248,14 @@ export async function renderActivityShareImage(
 		<polyline points="${trace}" fill="none" stroke="${accent}" stroke-opacity=".53" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>`
 				: ""
 		}
-		<rect x="75" y="259" width="116" height="116" rx="24" fill="${background}"/>
-		${shareIcon(icon, 102, 286, 62, accent)}
+		<rect x="75" y="${centerY - 56}" width="112" height="112" rx="24" fill="${background}"/>
+		${shareIcon(icon, 100, centerY - 31, 62, accent)}
 		<g font-family="Roboto, Noto Sans CJK SC, Hiragino Sans GB, sans-serif">
-			<text x="224" y="290" fill="#edf2f0" font-size="48" font-weight="700">${heading}</text>
+			<text x="224" y="${centerY - 15}" fill="#edf2f0" font-size="48" font-weight="700">${heading}</text>
 			${shareMetadata(activity)}
 		</g>
-		${tiles ? '<text x="40" y="602" fill="#e7ece9" fill-opacity=".74" font-family="sans-serif" font-size="11">© OpenStreetMap · OpenMapTiles</text>' : ""}
-		<image x="911" y="554" width="48" height="48" href="data:image/svg+xml;base64,${logo}"/>
+		${tiles ? `<text x="40" y="${shareImageHeight - 28}" fill="#e7ece9" fill-opacity=".74" font-family="sans-serif" font-size="11">© OpenStreetMap · OpenMapTiles</text>` : ""}
+		<image x="${shareImageWidth - 88}" y="${shareImageHeight - 72}" width="48" height="48" href="data:image/svg+xml;base64,${logo}"/>
 	</svg>`;
 	return sharp(Buffer.from(svg)).png().toBuffer();
 }

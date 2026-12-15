@@ -236,7 +236,7 @@ test("Each activity has static link metadata and an independent share image outs
 			assert.equal(image.headers()["content-type"], "image/png");
 			const bytes = await image.body();
 			assert.equal(bytes.readUInt32BE(16), 1000);
-			assert.equal(bytes.readUInt32BE(20), 640);
+			assert.equal(bytes.readUInt32BE(20), 360);
 			assert(!bytes.equals(await hike.body()));
 			const sitemap = await (
 				await page.request.get(url("/sitemap-0.xml"))
