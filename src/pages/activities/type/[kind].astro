@@ -1,0 +1,16 @@
+---
+import type { GetStaticPaths } from "astro";
+import ActivityIndex from "@/features/activities/components/ActivityIndex.astro";
+import { activityTabs } from "@/features/activities/data/activity-links";
+
+export const getStaticPaths = (() =>
+	activityTabs
+		.filter((kind) => kind !== "all")
+		.map((kind) => ({
+			params: { kind },
+			props: { kind },
+		}))) satisfies GetStaticPaths;
+const { kind } = Astro.props;
+---
+
+<ActivityIndex kind={kind} />

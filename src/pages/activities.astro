@@ -1,20 +1,5 @@
 ---
-import MapLayout from "@layouts/MapLayout.astro";
-import ActivityMap from "@/features/activities/components/ActivityMap.svelte";
-import {
-	activityNames,
-	activityPreview,
-	readActivities,
-} from "@/features/activities/data/activities-server";
-
-import {
-	activityIndexDescription,
-	activityIndexTitle,
-} from "@/features/activities/data/activity-sharing";
-
-const activities = await readActivities();
+import ActivityIndex from "@/features/activities/components/ActivityIndex.astro";
 ---
 
-<MapLayout title={activityIndexTitle} description={activityIndexDescription}>
-    <ActivityMap client:after-navigation activities={activities.map(activityPreview)} names={activityNames(activities)} />
-</MapLayout>
+<ActivityIndex />

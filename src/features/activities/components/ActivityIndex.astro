@@ -1,0 +1,25 @@
+---
+import MapLayout from "@layouts/MapLayout.astro";
+import {
+	activityNames,
+	activityPreview,
+	readActivities,
+} from "../data/activities-server";
+import {
+	type ActivityTab,
+	activityCategoryTitle,
+} from "../data/activity-links";
+import { activityIndexDescription } from "../data/activity-sharing";
+import ActivityMap from "./ActivityMap.svelte";
+
+interface Props {
+	kind?: ActivityTab;
+}
+
+const { kind = "all" } = Astro.props;
+const activities = await readActivities();
+---
+
+<MapLayout title={activityCategoryTitle(kind)} description={activityIndexDescription}>
+	<ActivityMap client:after-navigation activities={activities.map(activityPreview)} names={activityNames(activities)} initialKind={kind} />
+</MapLayout>

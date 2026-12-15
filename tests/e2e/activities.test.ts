@@ -378,8 +378,9 @@ test("Changing a tab after returning from a detail updates the tab on reload", (
 		async (page) => {
 			await open(page, "/activities/e2e-ride/");
 			await page.getByRole("button", { name: "返回活动" }).click();
-			await page.waitForURL(url("/activities/?kind=ride"));
+			await page.waitForURL(url("/activities/type/ride/"));
 			await kind(page, "步行").click();
+			await page.waitForURL(url("/activities/type/walk/"));
 			await page.reload();
 			await kind(page, "步行")
 				.and(page.locator('[aria-pressed="true"]'))
@@ -387,6 +388,25 @@ test("Changing a tab after returning from a detail updates the tab on reload", (
 		},
 		{ reduced: true },
 	));
+
+test("A category is rendered as selected before browser scripts run", () =>
+	withPage(1440, async (page) => {
+		const response = await page.request.get(url("/activities/type/run/"));
+		assert(response.ok());
+		const initial = await page.evaluate(
+			(html) => {
+				const doc = new DOMParser().parseFromString(html, "text/html");
+				return {
+					title: doc.title,
+					category: doc.querySelector('.activity-switch [aria-pressed="true"]')
+						?.textContent,
+				};
+			},
+			await response.text(),
+		);
+		assert.match(initial.title, /^跑步活动 · /);
+		assert.equal(initial.category?.trim(), "跑步");
+	}));
 
 test("The mobile sheet omits headings that would duplicate Goal, Mileage and Data tabs", () =>
 	withPage(

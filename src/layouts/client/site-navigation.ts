@@ -15,7 +15,11 @@ import {
 import { getArticlesSection, pathsEqual, url } from "@utils/url-utils";
 import type { Visit } from "swup";
 import { getSectionNavigation } from "@/components/navigation/section-navigation";
-import { isActivityDetailPath } from "@/features/activities/data/activity-links";
+import {
+	activityCategoryPath,
+	activityTabs,
+	isActivityDetailPath,
+} from "@/features/activities/data/activity-links";
 import {
 	initCustomScrollbar,
 	initHomeNavbar,
@@ -281,8 +285,9 @@ const setup = () => {
 		const toHome = pathsEqual(pathname, url("/"));
 		const fromHome = pathsEqual(fromPath, url("/"));
 		const toMap =
-			pathsEqual(pathname, url("/activities/")) ||
-			isActivityDetailPath(pathname);
+			activityTabs.some((kind) =>
+				pathsEqual(pathname, url(activityCategoryPath(kind))),
+			) || isActivityDetailPath(pathname);
 		const fromMap = Boolean(document.querySelector(".map-page-shell"));
 		const changesMap = toMap !== fromMap;
 		const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;

@@ -11,19 +11,18 @@ import NavbarIcon from "@/components/navigation/NavbarIcon.svelte";
 import SiteMenu from "@/components/navigation/SiteMenu.svelte";
 import { siteConfig } from "@/config";
 import { pendingMapRendering } from "@/utils/navigation-animation";
-import { url } from "@/utils/url-utils";
+import { pathsEqual, url } from "@/utils/url-utils";
 import {
 	type Activity,
 	type ActivityKind,
 	activityLabel,
 	isTrackKind,
-	type TrackKind,
-	trackKinds,
 } from "../data/activities";
 import {
 	activityTrackIcon,
 	formatActivityDate,
 	formatActivityMotion,
+	formatHikingAscent,
 	shanghaiDay,
 } from "../data/activity-format";
 import {
@@ -31,12 +30,19 @@ import {
 	type HeatmapGroup,
 	type HeatmapSegment,
 } from "../data/activity-heatmap";
-import { activityDetailPath, activityRouteKey } from "../data/activity-links";
+import {
+	type ActivityTab,
+	activityCategoryPath,
+	activityCategoryTitle,
+	activityDetailPath,
+	activityRouteKey,
+	activityTabs,
+} from "../data/activity-links";
 import {
 	activityIndexDescription,
-	activityIndexTitle,
 	activityShareDetails,
 } from "../data/activity-sharing";
+import { activityWeather } from "../data/activity-weather";
 import { isLoopRoute } from "../map/activity-route";
 import { type CityVisit, collectCities, routeCenter } from "../map/city-visits";
 import { DARK_MAP_STYLE, LIGHT_MAP_STYLE } from "../map/map-styles";
@@ -46,6 +52,7 @@ import {
 	type RegionCollection,
 } from "../map/region-highlights";
 import ActivityGoalCards from "./ActivityGoalCards.svelte";
+import ActivityWeather from "./ActivityWeather.svelte";
 import MobileActivityDetail from "./MobileActivityDetail.svelte";
 import MobileSheetControls, {
 	type SheetMode,
@@ -61,8 +68,7 @@ let mapReady = false;
 export let activities: Activity[];
 export let names: Record<string, string>;
 export let detailActivityId: string | undefined = undefined;
-type ActivityTab = "all" | TrackKind | "other";
-const tabs = ["all", ...trackKinds, "other"] as const;
+export let initialKind: ActivityTab = "all";
 const initialDetail = activities.find(({ id }) => id === detailActivityId);
 const standaloneTrack =
 	initialDetail && initialDetail.route.length >= 2 ? initialDetail : undefined;
@@ -70,11 +76,14 @@ let selectedKind: ActivityTab = initialDetail
 	? isTrackKind(initialDetail.kind)
 		? initialDetail.kind
 		: "other"
-	: "all";
+	: initialKind;
 let selectedYear = "all";
 let selectedDay: string | null = null;
 let mobileSheetMode: SheetMode = detailActivityId ? "focused" : "short";
-let mobileSheetTab: SheetTab = detailActivityId ? "activities" : "goals";
+let mobileSheetTab: SheetTab =
+	!detailActivityId && (initialKind === "all" || initialKind === "run")
+		? "goals"
+		: "activities";
 let sheetDragHeight: number | null = null;
 let sheetDragging = false;
 let sheetSettleFrame: number | undefined;
@@ -86,6 +95,8 @@ let sheetTouch: {
 	pullFrom: number | null;
 } | null = null;
 let boundaries: RegionCollection | null = null;
+const regionCities = new Map<string, MapPoint[]>();
+let expandedRegionalOverview = false;
 let selectedActivityId: string | null = null;
 let activityWithoutTrack: Activity | undefined;
 let preserveViewport = false;
@@ -117,9 +128,7 @@ function activityAtLocation() {
 }
 
 function visitActivityIndex(kind: ActivityTab = "all") {
-	const destination = url(
-		kind === "all" ? "/activities/" : `/activities/?kind=${kind}`,
-	);
+	const destination = url(activityCategoryPath(kind));
 	if (window.swup) void window.swup.navigate(destination);
 	else location.assign(destination);
 }
@@ -127,7 +136,7 @@ function visitActivityIndex(kind: ActivityTab = "all") {
 function updateActivityTitle(activity?: Activity) {
 	const title = activity
 		? (names[activity.id] ?? activity.title)
-		: activityIndexTitle;
+		: activityCategoryTitle(selectedKind);
 	document.title = `${title} · ${siteConfig.title}`;
 	const robotsTag = document.head.querySelector<HTMLMetaElement>(
 		"meta[data-activity-robots]",
@@ -157,7 +166,9 @@ function syncActivityUrl(id: string | null, replace = false) {
 		return;
 	}
 	const next = new URL(window.location.href);
-	const path = url(id ? activityDetailPath(id) : "/activities/");
+	const path = url(
+		id ? activityDetailPath(id) : activityCategoryPath(selectedKind),
+	);
 	if (next.pathname !== path || next.searchParams.has("activity")) {
 		next.pathname = path;
 		next.searchParams.delete("activity");
@@ -173,6 +184,7 @@ function syncActivityUrl(id: string | null, replace = false) {
 
 const CITY_DETAIL_ZOOM = 5.8;
 const ROUTE_DETAIL_ZOOM = 8.5;
+const cityLayers = ["city-highlights", "city-dots", "city-hits"];
 
 function formatTotalTime(minutes: number): string {
 	const rounded = Math.round(minutes);
@@ -322,13 +334,23 @@ async function restoreActivityFromUrl() {
 		if (!detailActivityId) syncActivityUrl(activity.id, true);
 		await tick();
 	} else {
-		if (selectedActivityId || pendingActivity || activityWithoutTrack) {
-			clearSelection(false);
-			updateActivityTitle();
-		}
-		const requestedFilter = new URLSearchParams(location.search).get("kind");
-		const filter = tabs.find((tab) => tab === requestedFilter);
-		if (filter) selectKind(filter);
+		const kind =
+			activityTabs.find((tab) =>
+				pathsEqual(location.pathname, url(activityCategoryPath(tab))),
+			) ?? "all";
+		if (
+			kind !== selectedKind ||
+			selectedActivityId ||
+			pendingActivity ||
+			activityWithoutTrack
+		)
+			applyCategory(kind);
+		updateActivityTitle();
+		await tick();
+		kindScroller.querySelector('button[aria-pressed="true"]')?.scrollIntoView({
+			block: "nearest",
+			inline: "nearest",
+		});
 	}
 	if (mapContainer?.isConnected)
 		document.documentElement.classList.remove("activity-link-pending");
@@ -394,6 +416,20 @@ function mountMap(darkMap: boolean) {
 		);
 		if (city) focusCity(city);
 	});
+	instance.on("click", "region-count-circles", (event) => {
+		const points = regionCities.get(event.features?.[0]?.properties?.shapeID);
+		if (!points?.length) return;
+		const bounds = new maplibregl.LngLatBounds(points[0], points[0]);
+		for (const point of points) bounds.extend(point);
+		const padding = mapPadding();
+		const camera = instance.cameraForBounds(bounds, {
+			padding,
+			maxZoom: ROUTE_DETAIL_ZOOM - 0.1,
+		});
+		if (!camera) return;
+		setRegionalOverview((camera.zoom ?? CITY_DETAIL_ZOOM) < CITY_DETAIL_ZOOM);
+		instance.easeTo({ ...camera, duration: 650 });
+	});
 	instance.on("click", "activity-route-hits", (event) => {
 		const id = event.features?.[0]?.properties?.id;
 		const activity = activities.find((item) => item.id === id);
@@ -413,6 +449,7 @@ function mountMap(darkMap: boolean) {
 		"selected-route-overview-hit",
 		"city-hits",
 		"region-single-city-hits",
+		"region-count-circles",
 	];
 	instance.on("click", (event) => {
 		if (!mapReady || !selectedActivityId) return;
@@ -456,7 +493,8 @@ function mountMap(darkMap: boolean) {
 		)
 			showSelectionPopup(selected);
 	});
-	instance.on("zoomstart", () => {
+	instance.on("zoomstart", (event) => {
+		if (event.originalEvent) setRegionalOverview(false);
 		if (selectedActivityId && focusCameraSettled) selectionZoomChanged = true;
 	});
 	instance.on("dragstart", () => {
@@ -470,6 +508,7 @@ function mountMap(darkMap: boolean) {
 	});
 	let hasLoadedStyle = false;
 	instance.on("style.load", () => {
+		expandedRegionalOverview = false;
 		map?.addSource("visited-regions", {
 			type: "geojson",
 			data: { type: "FeatureCollection", features: [] },
@@ -824,6 +863,11 @@ function renderRoutes(items: Activity[], cityVisits: CityVisit[]) {
 	const visitedRegions = boundaries
 		? highlightVisitedRegions(boundaries, cityLocations)
 		: { type: "FeatureCollection", features: [] };
+	regionCities.clear();
+	for (const region of visitedRegions.features) {
+		if (region.properties.cityPoints)
+			regionCities.set(region.properties.shapeID, region.properties.cityPoints);
+	}
 	regionSource.setData(visitedRegions);
 	countSource.setData({
 		type: "FeatureCollection",
@@ -835,6 +879,7 @@ function renderRoutes(items: Activity[], cityVisits: CityVisit[]) {
 								{
 									type: "Feature" as const,
 									properties: {
+										shapeID: region.properties.shapeID,
 										cityCount: region.properties.cityCount,
 										name:
 											region.properties.cityCount === 1
@@ -905,26 +950,28 @@ function clearSelection(updateUrl = true) {
 	renderRoutes(filtered, cities);
 }
 
-const weatherIconPaths = {
-	temperature:
-		"M14 11q-.425 0-.712-.288T13 10t.288-.712T14 9h3q.425 0 .713.288T18 10t-.288.713T17 11zm0-4q-.425 0-.712-.288T13 6t.288-.712T14 5h6q.425 0 .713.288T21 6t-.288.713T20 7zM4.463 19.538Q3 18.075 3 16q0-1.2.525-2.238T5 12V6q0-1.25.875-2.125T8 3t2.125.875T11 6v6q.95.725 1.475 1.763T13 16q0 2.075-1.463 3.538T8 21t-3.537-1.463M5 16h6q0-.725-.312-1.35T9.8 13.6L9 13V6q0-.425-.288-.712T8 5t-.712.288T7 6v7l-.8.6q-.575.425-.888 1.05T5 16",
-	humidity:
-		"M6.288 19.65Q4 17.3 4 13.8q0-1.55.7-3.1t1.75-2.975T8.725 5.05T11 2.875q.2-.2.463-.287T12 2.5t.538.088t.462.287q1.05.925 2.275 2.175t2.275 2.675T19.3 10.7t.7 3.1q0 3.5-2.287 5.85T12 22t-5.712-2.35m9.275-2.087Q16 17.125 16 16.5t-.437-1.062T14.5 15t-1.062.438T13 16.5t.438 1.063T14.5 18t1.063-.437M9.45 17.55q.4 0 .7-.3l5.1-5.1q.3-.3.3-.7t-.3-.7t-.712-.3t-.713.3L8.75 15.825q-.3.3-.3.713t.3.712t.7.3m1.113-4.988Q11 12.126 11 11.5t-.437-1.062T9.5 10t-1.062.438T8 11.5t.438 1.063T9.5 13t1.063-.437",
-};
-
-function weatherPiece(kind: keyof typeof weatherIconPaths, value: string) {
+function weatherPiece({
+	label,
+	path,
+}: ReturnType<typeof activityWeather>[number]) {
 	const piece = document.createElement("span");
 	piece.className = "popup-weather-piece";
-	const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-	icon.setAttribute("viewBox", "0 0 24 24");
-	icon.setAttribute("width", "15");
-	icon.setAttribute("height", "15");
-	icon.setAttribute("aria-hidden", "true");
-	const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-	path.setAttribute("fill", "currentColor");
-	path.setAttribute("d", weatherIconPaths[kind]);
-	icon.append(path);
-	piece.append(icon, document.createTextNode(value));
+	if (path) {
+		const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+		icon.setAttribute("viewBox", "0 0 24 24");
+		icon.setAttribute("width", "15");
+		icon.setAttribute("height", "15");
+		icon.setAttribute("aria-hidden", "true");
+		const shape = document.createElementNS(
+			"http://www.w3.org/2000/svg",
+			"path",
+		);
+		shape.setAttribute("fill", "currentColor");
+		shape.setAttribute("d", path);
+		icon.append(shape);
+		piece.append(icon);
+	}
+	piece.append(document.createTextNode(label));
 	return piece;
 }
 
@@ -938,27 +985,19 @@ function showSelectionPopup(activity: Activity) {
 	const title = document.createElement("strong");
 	title.textContent = names[activity.id] ?? activity.title;
 	const details = document.createElement("span");
-	details.textContent = `${activity.distanceKm.toFixed(1)} km · ${activity.durationMinutes} 分钟`;
+	details.textContent = `${activity.distanceKm.toFixed(1)} km · ${Math.round(activity.durationMinutes)} 分钟`;
 	content.append(title, details);
-	if (
-		activity.temperatureCelsius !== undefined ||
-		activity.humidityPercent !== undefined ||
-		activity.airQualityIndex !== undefined
-	) {
+	const ascent = formatHikingAscent(activity);
+	if (ascent !== undefined) {
+		const climb = document.createElement("span");
+		climb.textContent = `累计爬升 ${ascent}`;
+		content.append(climb);
+	}
+	const metrics = activityWeather(activity);
+	if (metrics.length) {
 		const weather = document.createElement("span");
 		weather.className = "popup-weather";
-		if (activity.temperatureCelsius !== undefined)
-			weather.append(
-				weatherPiece("temperature", `${activity.temperatureCelsius}°C`),
-			);
-		if (activity.humidityPercent !== undefined)
-			weather.append(weatherPiece("humidity", `${activity.humidityPercent}%`));
-		if (activity.airQualityIndex !== undefined) {
-			const aqi = document.createElement("span");
-			aqi.className = "popup-weather-piece";
-			aqi.textContent = `AQI ${activity.airQualityIndex}`;
-			weather.append(aqi);
-		}
+		weather.append(...metrics.map(weatherPiece));
 		content.append(weather);
 	}
 	const point = overview
@@ -1166,6 +1205,7 @@ function fitToActivities(
 	visitedRegions?: RegionCollection,
 ) {
 	if (!map) return;
+	setRegionalOverview(false);
 	const bounds = new maplibregl.LngLatBounds();
 	for (const activity of items) {
 		for (const point of activity.route) bounds.extend(point);
@@ -1186,6 +1226,19 @@ function fitToActivities(
 		maxZoom: items.length === 1 ? 15 : 12,
 		duration: 500,
 	});
+}
+
+function setRegionalOverview(expanded: boolean) {
+	if (!map || !mapReady || expandedRegionalOverview === expanded) return;
+	expandedRegionalOverview = expanded;
+	for (const layer of cityLayers)
+		map.setLayerZoomRange(
+			layer,
+			expanded ? 0 : CITY_DETAIL_ZOOM,
+			ROUTE_DETAIL_ZOOM,
+		);
+	for (const layer of ["region-count-circles", "region-count-labels"])
+		map.setLayoutProperty(layer, "visibility", expanded ? "none" : "visible");
 }
 
 function mapPadding() {
@@ -1339,7 +1392,7 @@ function drawDetailedRoute(activity: Activity) {
 }
 
 async function selectBestEffortActivity(activity: Activity) {
-	selectedYear = "all";
+	if (activity.kind === "run") selectedYear = "all";
 	selectedDay = null;
 	await tick();
 	focusActivity(activity, false);
@@ -1410,14 +1463,12 @@ function selectKind(kind: ActivityTab) {
 		visitActivityIndex(kind);
 		return;
 	}
-	clearSelection();
-	const next = new URL(location.href);
-	const previous = next.searchParams.get("kind");
-	if (previous && previous !== kind) {
-		if (kind === "all") next.searchParams.delete("kind");
-		else next.searchParams.set("kind", kind);
-		history.replaceState(history.state, "", next);
-	}
+	applyCategory(kind);
+	syncActivityUrl(null);
+}
+
+function applyCategory(kind: ActivityTab) {
+	clearSelection(false);
 	selectedKind = kind;
 	selectedYear = "all";
 	selectedDay = null;
@@ -1635,7 +1686,7 @@ function finishSheetDrag(mode: SheetMode | null) {
 			<SiteMenu currentPath="/activities/" currentLabel="活动" />
 			<div class="activity-switch toolbar-secondary" role="group" aria-label="筛选活动类型">
 				<div bind:this={kindScroller} class="toolbar-segment-content">
-					{#each tabs as tab}
+					{#each activityTabs as tab}
 						<button class:active={selectedKind === tab} aria-pressed={selectedKind === tab} onclick={() => selectKind(tab)}>{tab === "all" ? "全部" : tab === "other" ? "其他运动" : activityLabel(tab)}</button>
 					{/each}
 				</div>
@@ -1675,16 +1726,19 @@ function finishSheetDrag(mode: SheetMode | null) {
 					<div class="activity-card-copy">
 						<h1 class="activity-card-title">{names[standaloneTrack.id] ?? standaloneTrack.title}</h1>
 						{@render trackCardMeta(standaloneTrack)}
+						{#if formatHikingAscent(standaloneTrack)}<span class="activity-card-meta">累计爬升 {formatHikingAscent(standaloneTrack)}</span>{/if}
+						{#if standaloneTrack.kind === "ride"}<span class="activity-card-meta">总骑行时间 {Math.round(standaloneTrack.durationMinutes)} 分钟</span>{/if}
 					</div>
 				</div>
-				<a class="activity-card-action" href={url(`/activities/?kind=${selectedKind}`)}><NavbarIcon name="back" class="shrink-0 text-[1.125rem]" />返回活动</a>
+				<ActivityWeather activity={standaloneTrack} />
+				<a class="activity-card-action" href={url(activityCategoryPath(selectedKind))}><NavbarIcon name="back" class="shrink-0 text-[1.125rem]" />返回活动</a>
 			</section>
 		{/if}
-		{#if !detailActivityId}<div class="mobile-sheet-top"><MobileSheetControls mode={mobileSheetMode} activeTab={mobileSheetTab} showGoals={selectedKind === "all" || selectedKind === "run"} showData={selectedKind === "run"} goalLabel={selectedKind === "run" ? "跑量" : "目标"} onModeChange={changeMobileSheetMode} onTabChange={changeMobileSheetTab} onDragHeight={updateSheetDragHeight} onDragEnd={finishSheetDrag} /></div>{/if}
+		{#if !detailActivityId}<div class="mobile-sheet-top"><MobileSheetControls mode={mobileSheetMode} activeTab={mobileSheetTab} showGoals={selectedKind === "all" || selectedKind === "run"} showData={selectedKind === "run" || selectedKind === "hike"} goalLabel={selectedKind === "run" ? "跑量" : "目标"} onModeChange={changeMobileSheetMode} onTabChange={changeMobileSheetTab} onDragHeight={updateSheetDragHeight} onDragEnd={finishSheetDrag} /></div>{/if}
 		{#if focusedActivity}<div class="focused-activity"><MobileActivityDetail activity={focusedActivity} title={names[focusedActivity.id] ?? focusedActivity.title} dateLabel={formatActivityDate(focusedActivity.date)} standalone={Boolean(detailActivityId)} onBack={returnToMobileActivities} /></div>{/if}
-		{#if !detailActivityId && (selectedKind === "all" || selectedKind === "run")}<div class="goal-content" class:mobile-hidden={mobileSheetTab === "activities" || mobileSheetMode === "focused"}><ActivityGoalCards activities={activities} kind={selectedKind} mobileSection={mobileSheetTab === "data" ? "data" : "goals"} onSelectActivity={selectBestEffortActivity} /></div>{/if}
+		{#if !detailActivityId && (selectedKind === "all" || selectedKind === "run" || selectedKind === "hike")}<div class="goal-content" class:mobile-hidden={mobileSheetTab === "activities" || mobileSheetMode === "focused"}><ActivityGoalCards activities={selectedKind === "hike" ? selectedActivities : activities} kind={selectedKind} mobileSection={mobileSheetTab === "data" ? "data" : "goals"} onSelectActivity={selectBestEffortActivity} /></div>{/if}
 		{#if !detailActivityId}<section class="activity-card" class:mobile-hidden={mobileSheetTab !== "activities" || mobileSheetMode === "focused"} class:day-filtered={selectedDay !== null} aria-label="沿途记录">
-			<div class="panel-intro"><h1>活动</h1></div>
+			<div class="panel-intro"><h1>{activityCategoryTitle(selectedKind)}</h1></div>
 			<div class="heatmap-section">
 				<div class="heatmap-heading">
 					<h2>活动热力图</h2>

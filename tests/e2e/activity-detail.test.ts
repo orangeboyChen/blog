@@ -90,8 +90,8 @@ for (const width of [390, 1440]) {
 						await page
 							.getByRole("region", { name: "活动详情" })
 							.waitFor({ state: "hidden" });
-						await page.waitForURL(
-							(target) => target.pathname === "/activities/",
+						await page.waitForURL((target) =>
+							/^\/activities\/type\/[^/]+\/$/.test(target.pathname),
 						);
 					}
 					assert.equal(
@@ -135,7 +135,9 @@ test(
 				const label = await day.getAttribute("aria-label");
 				assert(label);
 				await day.click();
-				await page.waitForFunction(() => location.pathname !== "/activities/");
+				await page.waitForFunction(() =>
+					/^\/activities\/[^/]+\/$/.test(location.pathname),
+				);
 				await page.locator(".selected-route-popup").waitFor();
 				assert.equal(
 					await page.locator(".activity-items .activity-item").count(),
@@ -159,11 +161,7 @@ test(
 				);
 				await page.locator(".selected-route-popup").waitFor();
 				await detail.getByRole("link", { name: "返回活动" }).click();
-				await page.waitForURL(
-					(target) =>
-						target.pathname === "/activities/" &&
-						target.searchParams.get("kind") === "run",
-				);
+				await page.waitForURL(url("/activities/type/run/"));
 			},
 			{ reduced: true },
 		),
@@ -184,7 +182,7 @@ test("Desktop heatmap keeps the list for days with several activities", () =>
 			);
 			assert(count >= 2);
 			await day.click();
-			assert.equal(new URL(page.url()).pathname, "/activities/");
+			assert.equal(new URL(page.url()).pathname, "/activities/type/run/");
 			assert.equal(
 				await page.locator(".activity-items .activity-item").count(),
 				count,
@@ -242,6 +240,65 @@ test("Both activity return arrows are present in the initial HTML", () =>
 		);
 		assert.deepEqual(arrows, ["a", "button"]);
 	}));
+
+test("Desktop hiking data opens the route and shows its accumulated ascent", () =>
+	withPage(
+		1440,
+		async (page) => {
+			await open(page, "/activities/type/hike/");
+			const records = page.getByRole("region", { name: "徒步数据" });
+			await records
+				.getByRole("button", { name: /最远距离.*6\.0 公里/ })
+				.waitFor();
+			await records
+				.getByRole("button", { name: /最多累计爬升.*345 米/ })
+				.click();
+			const popup = page.locator(".selected-route-popup");
+			await popup.getByText("累计爬升 345 米").waitFor();
+			await popup.getByText("AQI 42").waitFor();
+			await page.reload();
+			const detail = page.getByRole("region", { name: "活动详情" });
+			await detail.getByText("累计爬升 345 米").waitFor();
+			await detail.getByText("AQI 42").waitFor();
+		},
+		{ reduced: true },
+	));
+
+test("Mobile hiking data and detail show accumulated ascent", () =>
+	withPage(
+		390,
+		async (page) => {
+			await open(page, "/activities/type/hike/");
+			const tabs = page.getByRole("group", { name: "切换轨迹面板" });
+			assert.equal(await tabs.getByRole("button").first().innerText(), "活动");
+			await page.getByRole("button", { name: "数据", exact: true }).click();
+			const records = page.getByRole("region", { name: "徒步数据" });
+			await records.getByRole("button", { name: /最多累计爬升/ }).click();
+			const detail = page.getByRole("region", { name: "活动详情" });
+			await detail.getByText("累计爬升", { exact: true }).waitFor();
+			await detail.getByText("345 米", { exact: true }).waitFor();
+			await detail.getByText("AQI 42").waitFor();
+			assert.equal(await detail.locator(".activity-weather svg").count(), 2);
+		},
+		{ reduced: true },
+	));
+
+test("Desktop cycling popup and detail show whole minutes", () =>
+	withPage(
+		1440,
+		async (page) => {
+			await open(page, "/activities/e2e-ride/");
+			await page
+				.locator(".selected-route-popup")
+				.getByText("1.5 km · 5 分钟")
+				.waitFor();
+			await page
+				.getByRole("region", { name: "活动详情" })
+				.getByText("总骑行时间 5 分钟")
+				.waitFor();
+		},
+		{ reduced: true },
+	));
 
 test("Each activity has static link metadata and an independent share image outside the sitemap", () =>
 	withPage(
