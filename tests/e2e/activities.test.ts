@@ -134,15 +134,21 @@ for (const width of [390, 1440]) {
 					width < 600 ? ".activity-card" : ".activity-items",
 				);
 				const geometry = await scroller.evaluate((element) => {
-					const last = element.querySelector(".activity-item:last-child");
-					if (!last)
+					const entries = element.querySelectorAll(
+						".activity-items > .activity-entry",
+					);
+					if (!entries.length)
 						throw new Error("The activity fixture must contain list rows.");
 					element.scrollTop = element.scrollHeight;
+					const lastBottom = Math.max(
+						...Array.from(
+							entries,
+							(entry) => entry.getBoundingClientRect().bottom,
+						),
+					);
 					return {
 						scroll: element.scrollTop,
-						gap:
-							element.getBoundingClientRect().bottom -
-							last.getBoundingClientRect().bottom,
+						gap: element.getBoundingClientRect().bottom - lastBottom,
 						padding: Number.parseFloat(getComputedStyle(element).paddingBottom),
 						border: Number.parseFloat(
 							getComputedStyle(element).borderBottomWidth,
@@ -526,3 +532,104 @@ test(
 		}),
 	14_000,
 );
+
+test("Running record and race badges appear beside their activities", () =>
+	withPage(
+		1440,
+		async (page) => {
+			const raceUrl = "https://race.example.test/bay";
+			await page.context().route(raceUrl, (route) =>
+				route.fulfill({
+					contentType: "text/html",
+					body: "<title>Fixture race</title>",
+				}),
+			);
+			await open(page, "/activities/type/run/");
+			const list = page.locator(".activity-items");
+			const fastest = list
+				.locator('[data-activity-id="e2e-run"]')
+				.locator("..");
+			const longest = list
+				.locator('[data-activity-id="e2e-run-4"]')
+				.locator("..");
+			const anotherRace = list
+				.locator('[data-activity-id="e2e-run-2"]')
+				.locator("..");
+			const fastestBadge = fastest.locator(".record-badge");
+			const longestBadge = longest.locator(".record-badge");
+			await fastestBadge.waitFor();
+			await longestBadge.waitFor();
+			assert.equal((await fastestBadge.innerText()).trim(), "5 km 最快");
+			assert.equal((await longestBadge.innerText()).trim(), "最长距离");
+			await anotherRace.getByText("秋季公路赛", { exact: true }).waitFor();
+			const milestoneBadge = anotherRace.locator(".record-badge");
+			assert.equal((await milestoneBadge.innerText()).trim(), "首次 5 km");
+			assert.notEqual(
+				await milestoneBadge.locator("svg path").getAttribute("d"),
+				await fastestBadge.locator("svg path").getAttribute("d"),
+			);
+			const meta = await fastest.locator(".activity-card-meta").boundingBox();
+			const badges = await fastest
+				.getByRole("group", { name: "赛事与成就" })
+				.boundingBox();
+			assert(meta && badges);
+			const gap = badges.y - meta.y - meta.height;
+			assert(gap >= 0 && gap <= 6, `Activity badge gap was ${gap}px`);
+			assert.equal(await anotherRace.getByRole("link").count(), 0);
+			assert.equal(
+				await anotherRace.getByText("5 km 最快", { exact: true }).count(),
+				0,
+			);
+			for (const badge of await fastest.locator(".activity-badge").all()) {
+				const offset = await badge.evaluate((pill) => {
+					const bounds = pill.getBoundingClientRect();
+					const middle = bounds.top + bounds.height / 2;
+					return Math.max(
+						...Array.from(pill.children, (part) => {
+							const child = part.getBoundingClientRect();
+							return Math.abs(child.top + child.height / 2 - middle);
+						}),
+					);
+				});
+				assert(
+					offset <= 1,
+					`Badge content is ${offset}px off its vertical center`,
+				);
+			}
+			const race = fastest.getByRole("link", { name: /海湾公路赛/ });
+			assert.equal(
+				await race.evaluate(
+					(element) => getComputedStyle(element).borderTopWidth,
+				),
+				"0px",
+			);
+			const [popup] = await Promise.all([
+				page.waitForEvent("popup"),
+				race.click(),
+			]);
+			await popup.waitForURL(raceUrl);
+			await popup.close();
+			assert.equal(page.url(), url("/activities/type/run/"));
+		},
+		{ reduced: true },
+	));
+
+test("A mobile activity deep link keeps its all-time badges", () =>
+	withPage(
+		390,
+		async (page) => {
+			await open(page, "/activities/e2e-run/");
+			const badges = page
+				.getByRole("region", { name: "活动详情" })
+				.getByRole("group", { name: "赛事与成就" });
+			await badges.getByRole("link", { name: /海湾公路赛/ }).waitFor();
+			const recordBadge = badges.locator(".record-badge");
+			await recordBadge.waitFor();
+			assert.equal((await recordBadge.innerText()).trim(), "5 km 最快");
+			assert.equal(
+				await badges.getByText("最长距离", { exact: true }).count(),
+				0,
+			);
+		},
+		{ reduced: true },
+	));

@@ -11,6 +11,7 @@ import {
 	formatHikingAscent,
 } from "../data/activity-format";
 import { activitySourceIcons } from "../data/activity-source-icons";
+import ActivityBadges from "./ActivityBadges.svelte";
 import ActivityWeather from "./ActivityWeather.svelte";
 
 export let activity: Activity;
@@ -33,6 +34,7 @@ $: sourceIcon = activity.source && activitySourceIcons[activity.source];
 		<span>{dateLabel}</span>
 		<svelte:element this={standalone ? "h1" : "h2"}>{isTrackKind(activity.kind) ? title : activityDisplayLabel(activity)}</svelte:element>
 	</div>
+	<ActivityBadges {activity} />
 	{#if hasDistance || hasDuration || ascent !== undefined}
 		<div class="detail-stats">
 			{#if hasDistance}<div><small>距离</small><strong>{activity.distanceKm.toFixed(1)} <span>公里</span></strong></div>{/if}

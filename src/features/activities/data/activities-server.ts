@@ -14,6 +14,7 @@ import {
 import { fetchActivityFeed } from "./activity-feed";
 import { activityRouteKey } from "./activity-links";
 import { addActivityPlaces, specificRoutePlace } from "./activity-places";
+import { withRunningRecords } from "./activity-records";
 
 let activitiesSnapshot: Promise<Activity[]> | undefined;
 
@@ -48,7 +49,7 @@ async function loadActivities(): Promise<Activity[]> {
 }
 
 export function readActivities(): Promise<Activity[]> {
-	activitiesSnapshot ??= loadActivities();
+	activitiesSnapshot ??= loadActivities().then(withRunningRecords);
 	return activitiesSnapshot;
 }
 
