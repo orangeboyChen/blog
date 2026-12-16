@@ -2,8 +2,16 @@ import { createHmac } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { activityDisplayLabel, parseActivityFeed } from "./activities";
 
-async function validateFeed(response: Response, token: string) {
-	const data: unknown = await response.json().catch(() => null);
+const feedTimeoutMs = 120_000;
+const maxAttempts = 3;
+
+function validateFeed(body: string, token: string) {
+	let data: unknown;
+	try {
+		data = JSON.parse(body);
+	} catch {
+		throw new Error("Activity relay returned malformed JSON.");
+	}
 	if (
 		!data ||
 		typeof data !== "object" ||
@@ -43,7 +51,8 @@ export async function fetchActivityFeed(
 	token: string | undefined,
 	fetcher: typeof fetch = fetch,
 ) {
-	if (!endpoint || !token?.trim()) {
+	const readToken = token?.trim();
+	if (!endpoint || !readToken) {
 		throw new Error(
 			"Set ACTIVITY_FEED_URL and ACTIVITY_FEED_TOKEN to sync activities.",
 		);
@@ -62,20 +71,32 @@ export async function fetchActivityFeed(
 	}
 
 	for (let attempt = 1; ; attempt++) {
+		const signal = AbortSignal.timeout(feedTimeoutMs);
 		const response = await fetcher(url, {
-			headers: { Authorization: `Bearer ${token.trim()}` },
+			headers: { Authorization: `Bearer ${readToken}` },
 			redirect: "error",
-			signal: AbortSignal.timeout(30_000),
+			signal,
 		}).catch(() => null);
 
-		if (response?.ok) return validateFeed(response, token.trim());
-
-		const retryable =
-			!response || response.status === 429 || response.status >= 500;
-		if (!retryable || attempt === 3) {
+		if (response?.ok) {
+			const body = await response.text().catch(() => undefined);
+			if (body !== undefined) return validateFeed(body, readToken);
+			if (attempt === maxAttempts) {
+				throw new Error(
+					signal.aborted
+						? "Timed out reading the activity relay response body."
+						: "Could not read the activity relay response body.",
+				);
+			}
+		} else if (response) {
+			const retryable = response.status === 429 || response.status >= 500;
+			if (!retryable || attempt === maxAttempts) {
+				throw new Error(`Activity relay returned HTTP ${response.status}.`);
+			}
+		} else if (attempt === maxAttempts) {
 			throw new Error(
-				response
-					? `Activity relay returned HTTP ${response.status}.`
+				signal.aborted
+					? "Timed out waiting for the activity relay response."
 					: "Could not reach the activity relay.",
 			);
 		}

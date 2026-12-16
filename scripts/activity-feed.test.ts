@@ -122,6 +122,40 @@ test("retries a transient error and accepts an empty feed", async () => {
 	assert.equal(attempts, 2);
 });
 
+test("retries when a successful response body is interrupted", async () => {
+	let attempts = 0;
+	const request: typeof fetch = async () =>
+		++attempts === 1
+			? new Response(
+					new ReadableStream({
+						pull(controller) {
+							controller.error(
+								new DOMException("Download aborted", "AbortError"),
+							);
+						},
+					}),
+				)
+			: Response.json(feed);
+
+	const result = await fetchActivityFeed(url, token, request);
+	assert.equal(result.activities.length, 1);
+	assert.equal(attempts, 2);
+});
+
+test("reports malformed JSON immediately without retrying the response", async () => {
+	let attempts = 0;
+	const request: typeof fetch = async () => {
+		attempts++;
+		return new Response("<html>Bad response</html>");
+	};
+
+	await assert.rejects(
+		fetchActivityFeed(url, token, request),
+		/malformed JSON/,
+	);
+	assert.equal(attempts, 1);
+});
+
 test("rejects unauthorized and malformed responses", async () => {
 	const unauthorized: typeof fetch = async () =>
 		new Response(null, { status: 401 });
