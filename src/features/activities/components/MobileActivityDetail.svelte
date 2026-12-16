@@ -1,6 +1,11 @@
 <script lang="ts">
 import NavbarIcon from "@/components/navigation/NavbarIcon.svelte";
-import { type Activity, activitySourceLabel } from "../data/activities";
+import {
+	type Activity,
+	activityDisplayLabel,
+	activitySourceLabel,
+	isTrackKind,
+} from "../data/activities";
 import {
 	formatActivityMotion,
 	formatHikingAscent,
@@ -15,6 +20,9 @@ export let standalone = false;
 export let onBack: () => void;
 
 $: ascent = formatHikingAscent(activity);
+$: motion = formatActivityMotion(activity);
+$: hasDistance = activity.distanceKm > 0;
+$: hasDuration = activity.durationMinutes > 0;
 $: sourceLabel = activitySourceLabel(activity);
 $: sourceIcon = activity.source && activitySourceIcons[activity.source];
 </script>
@@ -23,14 +31,16 @@ $: sourceIcon = activity.source && activitySourceIcons[activity.source];
 	<div class="detail-content">
 	<div class="detail-heading">
 		<span>{dateLabel}</span>
-		<svelte:element this={standalone ? "h1" : "h2"}>{title}</svelte:element>
+		<svelte:element this={standalone ? "h1" : "h2"}>{isTrackKind(activity.kind) ? title : activityDisplayLabel(activity)}</svelte:element>
 	</div>
-	<div class="detail-stats" class:with-ascent={ascent !== undefined}>
-		<div><small>距离</small><strong>{activity.distanceKm.toFixed(1)} <span>公里</span></strong></div>
-		<div><small>时长</small><strong>{Math.round(activity.durationMinutes)} <span>分钟</span></strong></div>
-		<div><small>{activity.kind === "ride" ? "均速" : "配速"}</small><strong>{formatActivityMotion(activity)}</strong></div>
-		{#if ascent !== undefined}<div><small>累计爬升</small><strong>{ascent}</strong></div>{/if}
-	</div>
+	{#if hasDistance || hasDuration || ascent !== undefined}
+		<div class="detail-stats">
+			{#if hasDistance}<div><small>距离</small><strong>{activity.distanceKm.toFixed(1)} <span>公里</span></strong></div>{/if}
+			{#if hasDuration}<div><small>时长</small><strong>{Math.round(activity.durationMinutes)} <span>分钟</span></strong></div>{/if}
+			{#if motion !== "—"}<div><small>{activity.kind === "ride" ? "均速" : "配速"}</small><strong>{motion}</strong></div>{/if}
+			{#if ascent !== undefined}<div><small>累计爬升</small><strong>{ascent}</strong></div>{/if}
+		</div>
+	{/if}
 	<div class="detail-metadata">
 		<ActivityWeather {activity} />
 		{#if sourceLabel}
@@ -56,8 +66,7 @@ $: sourceIcon = activity.source && activitySourceIcons[activity.source];
 	.detail-source { display: inline-flex; align-items: center; max-width: 55%; margin-inline-start: auto; gap: .25rem; color: var(--activity-faint); font-size: .7rem; text-align: right; overflow-wrap: anywhere; }
 	.detail-source img { flex: none; border-radius: .2rem; }
 	h1, h2 { margin: 0; overflow: hidden; color: var(--activity-text); font-size: 1rem; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
-	.detail-stats { display: grid; flex: none; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; padding: .55rem .65rem; border-radius: .7rem; background: var(--activity-soft); }
-	.detail-stats.with-ascent { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+	.detail-stats { display: grid; flex: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .5rem; padding: .55rem .65rem; border-radius: .7rem; background: var(--activity-soft); }
 	.detail-stats div { display: grid; gap: .1rem; }
 	.detail-stats small { color: var(--activity-faint); font-size: .68rem; }
 	.detail-stats strong { color: var(--activity-text); font-size: .9rem; white-space: nowrap; }
