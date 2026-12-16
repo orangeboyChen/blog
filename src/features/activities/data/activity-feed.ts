@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { activityDisplayLabel, parseActivityFeed } from "./activities";
 
-const feedTimeoutMs = 60_000;
+const feedTimeoutMs = 120_000;
 const maxAttempts = 3;
 
 function validateFeed(body: string, token: string) {
