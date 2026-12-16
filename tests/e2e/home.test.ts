@@ -169,10 +169,10 @@ for (const colorScheme of ["light", "dark"] as const) {
 					);
 					assert.deepEqual(await hoveredSurface(post), hover);
 					await open(page, "/activities/");
-					const listRow = page
-						.locator(".activity-items .activity-item")
+					const listEntry = page
+						.locator(".activity-items .activity-entry")
 						.first();
-					assert.deepEqual(await hoveredSurface(listRow), hover);
+					assert.deepEqual(await hoveredSurface(listEntry), hover);
 				},
 				{ reduced: true, colorScheme },
 			),
