@@ -203,12 +203,12 @@ test("Overlapping route strokes and kilometer markers keep travel order", () =>
 				try {
 					return [1, 2].map((kilometer) => {
 						const marker = svg.querySelector(
-							'[aria-label="第 ' + kilometer + ' 公里"]',
+							`[aria-label="第 ${kilometer} 公里"]`,
 						);
 						const circle = marker
 							?.querySelector("circle")
 							?.getBoundingClientRect();
-						if (!marker || !circle) return;
+						if (!marker || !circle) return null;
 						const hits = document.elementsFromPoint(
 							circle.x + circle.width / 2,
 							circle.y + circle.height / 2,
@@ -235,7 +235,9 @@ test("Overlapping route strokes and kilometer markers keep travel order", () =>
 		const oldPosition = await overlay
 			.locator('[aria-label="第 1 公里"]')
 			.getAttribute("transform");
-		await page.locator(".maplibregl-ctrl-zoom-in").click();
+		// Keep both markers in view and sample the completed camera change.
+		await page.emulateMedia({ reducedMotion: "reduce" });
+		await page.locator(".maplibregl-ctrl-zoom-out").click();
 		await page.waitForFunction((position) => {
 			const marker = document.querySelector('[aria-label="第 1 公里"]');
 			return marker && marker.getAttribute("transform") !== position;
