@@ -2206,6 +2206,7 @@ function finishSheetDrag(mode: SheetMode | null) {
 	.activity-items::-webkit-scrollbar-thumb { border-radius: 1rem; background: var(--activity-scrollbar); }
 	.activity-entry { min-width: 0; align-self: start; border-radius: .8rem; }
 	.activity-entry > .activity-item { width: 100%; }
+	.activity-entry:has(.activity-entry-badges) > .activity-item { padding-block-end: 0; }
 	.activity-entry:has(.activity-entry-badges):has(.activity-item.selected) { background: var(--activity-selected); }
 	.activity-entry:has(.activity-entry-badges) > .activity-item.selected { background: transparent; }
 	.activity-entry-badges { margin-inline: calc(var(--thumbnail-size) + 1.05rem) .45rem; padding-bottom: .35rem; }

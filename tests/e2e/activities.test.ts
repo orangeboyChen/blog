@@ -562,10 +562,19 @@ test("Running record and race badges appear beside their activities", () =>
 			assert.equal((await fastestBadge.innerText()).trim(), "5 km 最快");
 			assert.equal((await longestBadge.innerText()).trim(), "最长距离");
 			await anotherRace.getByText("秋季公路赛", { exact: true }).waitFor();
-			assert.equal(
-				(await anotherRace.locator(".record-badge").innerText()).trim(),
-				"首次 5 km",
+			const milestoneBadge = anotherRace.locator(".record-badge");
+			assert.equal((await milestoneBadge.innerText()).trim(), "首次 5 km");
+			assert.notEqual(
+				await milestoneBadge.locator("svg path").getAttribute("d"),
+				await fastestBadge.locator("svg path").getAttribute("d"),
 			);
+			const meta = await fastest.locator(".activity-card-meta").boundingBox();
+			const badges = await fastest
+				.getByRole("group", { name: "赛事与成就" })
+				.boundingBox();
+			assert(meta && badges);
+			const gap = badges.y - meta.y - meta.height;
+			assert(gap >= 0 && gap <= 6, `Activity badge gap was ${gap}px`);
 			assert.equal(await anotherRace.getByRole("link").count(), 0);
 			assert.equal(
 				await anotherRace.getByText("5 km 最快", { exact: true }).count(),
