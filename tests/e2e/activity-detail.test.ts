@@ -601,6 +601,28 @@ test("Hiking records keep their all-time values while the activity year changes"
 		{ reduced: true },
 	));
 
+for (const [colorScheme, expected] of [
+	["light", "rgb(39, 122, 97)"],
+	["dark", "rgb(135, 200, 171)"],
+] as const) {
+	test(`The longest cycling distance uses the cycling accent in ${colorScheme} mode`, () =>
+		withPage(
+			1440,
+			async (page) => {
+				await open(page, "/activities/type/ride/");
+				const link = page
+					.getByRole("region", { name: "骑行数据" })
+					.getByRole("button", { name: /查看最长骑行/ });
+				await link.waitFor();
+				const color = (element: Element) => getComputedStyle(element).color;
+				assert.equal(await link.evaluate(color), expected);
+				await link.hover();
+				assert.equal(await link.evaluate(color), expected);
+			},
+			{ colorScheme, reduced: true },
+		));
+}
+
 test("Mobile cycling data shows the longest ride", () =>
 	withPage(
 		390,

@@ -97,7 +97,7 @@ $: bestEfforts = runningBests(activities).efforts;
 	{:else if kind === "ride"}
 		<section class="data-card" class:mobile-hidden={mobileSection !== "data"} aria-label="骑行数据">
 			<div class="card-heading desktop-heading"><h1>数据</h1></div>
-			<div class="effort-metrics">
+			<div class="effort-metrics cycling-records">
 				<div><span>最长骑行距离</span>
 					{#if longestRide}
 						{#if longestRide.route.length > 1}
@@ -158,6 +158,9 @@ $: bestEfforts = runningBests(activities).efforts;
 	.hiking-records { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 	.hiking-records .effort-link { color: #34527e; }
 	:global(.dark) .hiking-records .effort-link { color: #abc3ea; }
+	.cycling-records .effort-link { color: #277a61; }
+	:global(.dark) .cycling-records .effort-link { color: #87c8ab; }
+	.cycling-records .effort-link:focus-visible { outline-color: currentColor; }
 	@media (max-width: 800px) {
 		.mobile-hidden, .desktop-heading { display: none; }
 		.mobile-heading { display: block; }
