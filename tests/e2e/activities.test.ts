@@ -563,6 +563,22 @@ test("Running record and race badges appear beside their activities", () =>
 				await anotherRace.getByText("5 km 最快", { exact: true }).count(),
 				0,
 			);
+			for (const badge of await fastest.locator(".activity-badge").all()) {
+				const offset = await badge.evaluate((pill) => {
+					const bounds = pill.getBoundingClientRect();
+					const middle = bounds.top + bounds.height / 2;
+					return Math.max(
+						...Array.from(pill.children, (part) => {
+							const child = part.getBoundingClientRect();
+							return Math.abs(child.top + child.height / 2 - middle);
+						}),
+					);
+				});
+				assert(
+					offset <= 1,
+					`Badge content is ${offset}px off its vertical center`,
+				);
+			}
 			const race = fastest.getByRole("link", { name: /海湾公路赛/ });
 			assert.equal(
 				await race.evaluate(

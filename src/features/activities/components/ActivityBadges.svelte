@@ -24,7 +24,7 @@ const icons = {
 </script>
 
 {#snippet icon(name: keyof typeof icons)}
-	<svg class:external-icon={name === "external"} width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={icons[name]} /></svg>
+	<svg class:external-icon={name === "external"} width="14" height="14" viewBox={name === "trophy" ? "0 -.5 24 24" : "0 0 24 24"} fill="currentColor" aria-hidden="true"><path d={icons[name]} /></svg>
 {/snippet}
 
 {#if activity.race || activity.runningRecords?.length}
@@ -56,16 +56,16 @@ const icons = {
 
 <style>
 	.activity-badges { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; min-width: 0; }
-	.activity-badge { display: inline-flex; align-items: center; gap: .25rem; max-width: 100%; min-height: 1.25rem; padding: .09rem .4rem; border-radius: .35rem; font-size: .685rem; font-weight: 600; line-height: 1.3; }
+	.activity-badge { display: inline-flex; align-items: center; gap: .25rem; max-width: 100%; min-height: 1.25rem; padding: .125rem .4rem; border-radius: .35rem; font-size: .685rem; font-weight: 600; line-height: 1; }
 	.activity-badge svg {
 		display: block;
 		flex: none;
 		inline-size: 1.25em;
 		block-size: 1.25em;
-		/* Center the icon ink beside the compact badge text. */
-		transform: translateY(-.05em);
 	}
 	.activity-badge .external-icon { inline-size: 1em; block-size: 1em; }
+	/* The compact label glyphs sit slightly above the middle of their line box. */
+	.activity-badge > :is(span, strong) { transform: translateY(.075em); }
 	.activity-badge > span { overflow-wrap: anywhere; }
 	.activity-badge strong { font-weight: 750; white-space: nowrap; font-variant-numeric: tabular-nums; }
 	.race-badge { background: #eef4fc; color: #315881; }
