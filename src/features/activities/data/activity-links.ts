@@ -1,6 +1,7 @@
 import { activityLabel, trackKinds } from "./activities";
 
 const ACTIVITY_INDEX_PATH = "/activities/";
+export const ACTIVITY_OVERVIEW_PATH = "/data/activity-overview.json";
 export const activityTabs = ["all", ...trackKinds, "other"] as const;
 export type ActivityTab = (typeof activityTabs)[number];
 
