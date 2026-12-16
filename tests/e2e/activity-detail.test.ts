@@ -179,7 +179,7 @@ test("Playback crosses earlier kilometer markers on the foreground layer", () =>
 		await mapPainted(page);
 		await page.locator('[data-activity-id="e2e-run"]').click();
 
-		await page.waitForFunction(() => {
+		const overlap = await page.waitForFunction(() => {
 			const head = document.querySelector<HTMLElement>(
 				".activity-progress-marker",
 			);
@@ -194,26 +194,34 @@ test("Playback crosses earlier kilometer markers on the foreground layer", () =>
 				!second ||
 				!stroke?.getAttribute("points")?.includes(" ")
 			)
-				return false;
+				return null;
 
-			const marker = first.getBoundingClientRect();
 			const cursor = head.getBoundingClientRect();
-			const x = marker.x + marker.width / 2;
-			const y = marker.y + marker.height / 2;
-			if (
-				Math.abs(x - cursor.x - cursor.width / 2) >= 5 ||
-				Math.abs(y - cursor.y - cursor.height / 2) >= 5
-			)
-				return false;
+			const marker = first.getBoundingClientRect();
+			if (!cursor.width || !marker.width) return null;
 
-			// Temporarily participate in hit testing to verify the paint order.
-			head.style.pointerEvents = "auto";
-			first.style.pointerEvents = "auto";
-			const top = document.elementFromPoint(x, y);
-			head.style.removeProperty("pointer-events");
-			first.style.removeProperty("pointer-events");
-			return top === head;
+			const x = cursor.x + cursor.width / 2;
+			const y = cursor.y + cursor.height / 2;
+			const dx = x - marker.x - marker.width / 2;
+			const dy = y - marker.y - marker.height / 2;
+			const translation = first.style.translate;
+			const headPointerEvents = head.style.pointerEvents;
+			const markerPointerEvents = first.style.pointerEvents;
+			try {
+				// Overlap the actual markers without depending on a specific playback frame.
+				first.style.translate = `${dx}px ${dy}px`;
+				head.style.pointerEvents = "auto";
+				first.style.pointerEvents = "auto";
+				return [...new Set(document.elementsFromPoint(x, y))]
+					.filter((element) => element === head || element === first)
+					.map((element) => (element === head ? "head" : "kilometer marker"));
+			} finally {
+				first.style.translate = translation;
+				first.style.pointerEvents = markerPointerEvents;
+				head.style.pointerEvents = headPointerEvents;
+			}
 		});
+		assert.deepEqual(await overlap.jsonValue(), ["head", "kilometer marker"]);
 
 		await page.locator(".activity-endpoint-marker.finish").waitFor();
 		assert.equal(await page.locator(".activity-progress-marker").count(), 0);
