@@ -4,7 +4,10 @@ import {
 	type Activity,
 	parseActivityFeed,
 } from "../src/features/activities/data/activities.ts";
-import { withRunningRecords } from "../src/features/activities/data/activity-records.ts";
+import {
+	activityRecord,
+	withRunningRecords,
+} from "../src/features/activities/data/activity-records.ts";
 
 function activity(id: string, values: Partial<Activity> = {}): Activity {
 	return {
@@ -106,4 +109,22 @@ test("accepts optional race metadata and drops unsupported race links without dr
 			undefined,
 		],
 	);
+});
+
+test("missing distances cannot set a record and zero hiking ascent is valid", () => {
+	const unmeasuredRide = activity("no-distance", {
+		kind: "ride",
+		distanceKm: 0,
+	});
+	const ride = activity("ride", { kind: "ride", distanceKm: 2 });
+	const hike = activity("hike", { kind: "hike", ascentMeters: 0 });
+	assert.equal(
+		activityRecord([unmeasuredRide], "ride", "distanceKm"),
+		undefined,
+	);
+	assert.equal(
+		activityRecord([unmeasuredRide, ride], "ride", "distanceKm"),
+		ride,
+	);
+	assert.equal(activityRecord([hike], "hike", "ascentMeters"), hike);
 });

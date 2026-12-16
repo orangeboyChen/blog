@@ -41,8 +41,8 @@ export function formatActivityMotion(activity: Activity): string {
 	if (activity.kind === "ride") {
 		return `${((activity.distanceKm * 60) / activity.durationMinutes).toFixed(1)} km/h`;
 	}
-	const seconds = Math.round(
-		(activity.durationMinutes * 60) / activity.distanceKm,
-	);
-	return `${Math.floor(seconds / 60)}'${String(seconds % 60).padStart(2, "0")}''`;
+	const distance = activity.distanceKm * (activity.kind === "swim" ? 10 : 1);
+	const seconds = Math.round((activity.durationMinutes * 60) / distance);
+	const pace = `${Math.floor(seconds / 60)}'${String(seconds % 60).padStart(2, "0")}''`;
+	return activity.kind === "swim" ? `${pace} / 100 米` : pace;
 }

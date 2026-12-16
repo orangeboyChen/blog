@@ -1,5 +1,26 @@
 import type { Activity, RunningEffort, RunningRecord } from "./activities";
 
+export function activityRecord(
+	activities: Activity[],
+	kind: "hike" | "ride",
+	metric: "distanceKm" | "ascentMeters",
+): Activity | undefined {
+	let best: { activity: Activity; value: number } | undefined;
+	for (const activity of activities) {
+		if (activity.kind !== kind) continue;
+		const value = activity[metric];
+		if (
+			value !== undefined &&
+			Number.isFinite(value) &&
+			value >= 0 &&
+			(metric !== "distanceKm" || value > 0) &&
+			(!best || value > best.value)
+		)
+			best = { activity, value };
+	}
+	return best?.activity;
+}
+
 export const runningEffortLabels = {
 	"5k": "5 km 最快",
 	"10k": "10 km 最快",
