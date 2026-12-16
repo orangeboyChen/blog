@@ -555,9 +555,17 @@ test("Running record and race badges appear beside their activities", () =>
 			const anotherRace = list
 				.locator('[data-activity-id="e2e-run-2"]')
 				.locator("..");
-			await fastest.getByText("23:41", { exact: true }).waitFor();
-			await longest.getByText("最长距离", { exact: true }).waitFor();
+			const fastestBadge = fastest.locator(".record-badge");
+			const longestBadge = longest.locator(".record-badge");
+			await fastestBadge.waitFor();
+			await longestBadge.waitFor();
+			assert.equal((await fastestBadge.innerText()).trim(), "5 km 最快");
+			assert.equal((await longestBadge.innerText()).trim(), "最长距离");
 			await anotherRace.getByText("秋季公路赛", { exact: true }).waitFor();
+			assert.equal(
+				(await anotherRace.locator(".record-badge").innerText()).trim(),
+				"首次 5 km",
+			);
 			assert.equal(await anotherRace.getByRole("link").count(), 0);
 			assert.equal(
 				await anotherRace.getByText("5 km 最快", { exact: true }).count(),
@@ -606,7 +614,9 @@ test("A mobile activity deep link keeps its all-time badges", () =>
 				.getByRole("region", { name: "活动详情" })
 				.getByRole("group", { name: "赛事与成就" });
 			await badges.getByRole("link", { name: /海湾公路赛/ }).waitFor();
-			await badges.getByText("5 km 最快", { exact: true }).waitFor();
+			const recordBadge = badges.locator(".record-badge");
+			await recordBadge.waitFor();
+			assert.equal((await recordBadge.innerText()).trim(), "5 km 最快");
 			assert.equal(
 				await badges.getByText("最长距离", { exact: true }).count(),
 				0,

@@ -1,9 +1,6 @@
 <script lang="ts">
 import type { Activity } from "../data/activities";
-import {
-	formatBestEffort,
-	runningEffortLabels,
-} from "../data/activity-records";
+import { runningRecordLabels } from "../data/activity-records";
 
 interface Props {
 	activity: Activity;
@@ -44,11 +41,7 @@ const icons = {
 		{#each activity.runningRecords ?? [] as record (record)}
 			<span class="activity-badge record-badge">
 				{@render icon(record === "longest" ? "route" : "trophy")}
-				{#if record === "longest"}
-					<span>最长距离</span><strong>{activity.distanceKm.toFixed(1)} km</strong>
-				{:else}
-					<span>{runningEffortLabels[record]}</span><strong>{formatBestEffort(activity.bestEfforts?.[record])}</strong>
-				{/if}
+				<span>{runningRecordLabels[record]}</span>
 			</span>
 		{/each}
 	</div>
@@ -65,9 +58,7 @@ const icons = {
 	}
 	.activity-badge .external-icon { inline-size: 1em; block-size: 1em; }
 	/* The compact label glyphs sit slightly above the middle of their line box. */
-	.activity-badge > :is(span, strong) { transform: translateY(.075em); }
-	.activity-badge > span { overflow-wrap: anywhere; }
-	.activity-badge strong { font-weight: 750; white-space: nowrap; font-variant-numeric: tabular-nums; }
+	.activity-badge > span { overflow-wrap: anywhere; transform: translateY(.075em); }
 	.race-badge { background: #eef4fc; color: #315881; }
 	.record-badge { background: #faf1df; color: #744919; }
 	a.race-badge { text-decoration: none; }

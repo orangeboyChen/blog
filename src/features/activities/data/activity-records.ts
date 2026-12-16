@@ -9,6 +9,22 @@ export const runningEffortLabels = {
 
 export const runningEfforts = ["5k", "10k", "half", "full"] as const;
 
+export const runningRecordLabels = {
+	...runningEffortLabels,
+	longest: "最长距离",
+	"first-5k": "首次 5 km",
+	"first-10k": "首次 10 km",
+	"first-half": "首次半马",
+	"first-full": "首次全马",
+} satisfies Record<RunningRecord, string>;
+
+const firstRunDistances = [
+	["first-5k", 5],
+	["first-10k", 10],
+	["first-half", 21.0975],
+	["first-full", 42.195],
+] as const;
+
 export function formatBestEffort(seconds: number | undefined): string {
 	if (seconds === undefined) return "暂无记录";
 	const rounded = Math.round(seconds);
@@ -39,21 +55,29 @@ export function runningBests(activities: Activity[]) {
 	return { efforts, longest };
 }
 
-export function withRunningRecords(activities: Activity[]): Activity[] {
-	const { efforts, longest } = runningBests(activities);
+export function withRunningRecords(newestFirst: Activity[]): Activity[] {
+	const { efforts, longest } = runningBests(newestFirst);
 	const records = new Map<string, RunningRecord[]>();
+	const add = (id: string, record: RunningRecord) => {
+		const existing = records.get(id) ?? [];
+		existing.push(record);
+		records.set(id, existing);
+	};
 	for (const key of runningEfforts) {
 		const best = efforts[key];
-		if (!best) continue;
-		const id = best.activity.id;
-		const existing = records.get(id) ?? [];
-		existing.push(key);
-		records.set(id, existing);
+		if (best) add(best.activity.id, key);
 	}
-	if (longest) {
-		records.set(longest.id, [...(records.get(longest.id) ?? []), "longest"]);
+	if (longest) add(longest.id, "longest");
+
+	// The normalized feed already orders activities within each day.
+	for (const [record, distanceKm] of firstRunDistances) {
+		const first = newestFirst.findLast(
+			(activity) =>
+				activity.kind === "run" && activity.distanceKm >= distanceKm,
+		);
+		if (first) add(first.id, record);
 	}
-	return activities.map((activity) => {
+	return newestFirst.map((activity) => {
 		const runningRecords = records.get(activity.id);
 		return runningRecords ? { ...activity, runningRecords } : activity;
 	});

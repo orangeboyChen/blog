@@ -30,7 +30,10 @@ export type ActivityCity = {
 };
 
 export type RunningEffort = "5k" | "10k" | "half" | "full";
-export type RunningRecord = RunningEffort | "longest";
+export type RunningRecord =
+	| RunningEffort
+	| `first-${RunningEffort}`
+	| "longest";
 export type ActivityRace = { name: string; url?: string };
 
 export type Activity = {
