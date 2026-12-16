@@ -614,6 +614,46 @@ test("Running record and race badges appear beside their activities", () =>
 		{ reduced: true },
 	));
 
+test("Hover and selection highlight the complete activity entry with badges", () =>
+	withPage(
+		1440,
+		async (page) => {
+			await open(page, "/activities/type/run/");
+			await mapPainted(page);
+			const row = page.locator('[data-activity-id="e2e-run"]');
+			const entry = row.locator("..");
+			const race = entry.getByRole("link", { name: /海湾公路赛/ });
+			const transparent = "rgba(0, 0, 0, 0)";
+			const background = (element: Element) =>
+				getComputedStyle(element).backgroundColor;
+			const handle = await entry.elementHandle();
+			assert(handle);
+			assert.equal(await entry.evaluate(background), transparent);
+
+			await row.hover();
+			await page.waitForFunction(
+				(element) =>
+					getComputedStyle(element).backgroundColor !== "rgba(0, 0, 0, 0)",
+				handle,
+			);
+			assert.equal(await row.evaluate(background), transparent);
+			await race.hover();
+			assert.notEqual(await entry.evaluate(background), transparent);
+
+			await row.click();
+			await page.mouse.move(1320, 400);
+			assert.equal(await row.getAttribute("aria-pressed"), "true");
+			assert(
+				await entry.evaluate((element) =>
+					element.classList.contains("selected"),
+				),
+			);
+			assert.notEqual(await entry.evaluate(background), transparent);
+			assert.equal(await row.evaluate(background), transparent);
+		},
+		{ reduced: true },
+	));
+
 test("A mobile activity deep link keeps its all-time badges", () =>
 	withPage(
 		390,
