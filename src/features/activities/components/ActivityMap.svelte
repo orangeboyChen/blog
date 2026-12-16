@@ -32,6 +32,7 @@ import {
 	type HeatmapSegment,
 } from "../data/activity-heatmap";
 import {
+	ACTIVITY_OVERVIEW_PATH,
 	type ActivityTab,
 	activityCategoryPath,
 	activityCategoryTitle,
@@ -78,6 +79,8 @@ export let detailActivityId: string | undefined = undefined;
 export let initialKind: ActivityTab = "all";
 const initialDetail = activities.find(({ id }) => id === detailActivityId);
 let standalone = Boolean(detailActivityId);
+let overviewStatus: "pending" | "loading" | "ready" | "failed" =
+	detailActivityId ? "pending" : "ready";
 let loadActivityOverview: (() => Promise<void>) | undefined;
 let keepViewportOnOverviewLoad = false;
 let selectedKind: ActivityTab = initialDetail
@@ -328,33 +331,34 @@ onMount(() => {
 
 	const desktop = window.matchMedia("(width > 800px)");
 	const overviewRequest = new AbortController();
-	let overviewRequested = false;
 	loadActivityOverview = async () => {
-		if (!detailActivityId || overviewRequested) return;
-		overviewRequested = true;
+		if (overviewStatus !== "pending" && overviewStatus !== "failed") return;
+		const retry = overviewStatus === "failed";
+		overviewStatus = "loading";
 		try {
-			const response = await fetch(url("/data/activity-overview.json"), {
+			const response = await fetch(url(ACTIVITY_OVERVIEW_PATH), {
 				signal: overviewRequest.signal,
+				cache: retry ? "reload" : "default",
 			});
-			if (!response.ok) {
-				overviewRequested = false;
-				return;
-			}
+			if (!response.ok) throw new Error("Activity overview unavailable");
 			const overview: {
 				activities: Activity[];
 				names: Record<string, string>;
 			} = await response.json();
 			if (overviewRequest.signal.aborted) return;
+			if (!Array.isArray(overview?.activities) || !overview.names)
+				throw new Error("Invalid activity overview");
 			const keepViewport = keepViewportOnOverviewLoad;
 			if (keepViewport) preserveViewport = true;
 			activities = overview.activities;
 			names = overview.names;
-			if (keepViewport) {
-				await tick();
-				preserveViewport = false;
-			}
+			overviewStatus = "ready";
+			await tick();
+			if (keepViewport) preserveViewport = false;
+			if (desktop.matches && displayedActivityId)
+				void scrollActivityIntoView(displayedActivityId, "instant");
 		} catch {
-			overviewRequested = false;
+			if (!overviewRequest.signal.aborted) overviewStatus = "failed";
 		}
 	};
 	const loadDesktopOverview = () => {
@@ -1756,7 +1760,10 @@ function openWorkout(event: MouseEvent, activity: Activity) {
 	focusActivity(activity);
 }
 
-async function scrollActivityIntoView(id: string) {
+async function scrollActivityIntoView(
+	id: string,
+	behavior: ScrollBehavior = "smooth",
+) {
 	await tick();
 	const row = [
 		...activityPanel.querySelectorAll<HTMLElement>(
@@ -1775,7 +1782,7 @@ async function scrollActivityIntoView(id: string) {
 			rowRect.top -
 			listRect.top -
 			(listRect.height - rowRect.height) / 2,
-		behavior: "smooth",
+		behavior,
 	});
 }
 
@@ -2067,6 +2074,16 @@ function finishSheetDrag(mode: SheetMode | null) {
 	<aside bind:this={activityPanel} class:sheet-expanded={mobileSheetMode === "expanded"} class:sheet-focused={mobileSheetMode === "focused"} class:sheet-goals={mobileSheetTab === "goals"} class:sheet-day-filtered={selectedDay !== null} class:sheet-dragging={sheetDragging} class:standalone class="activity-panel transition-swup-fade" aria-label="轨迹详情" style:height={sheetDragHeight === null ? undefined : `${sheetDragHeight}px`} ontouchstart={onSheetTouchStart} ontouchmove={onSheetTouchMove} ontouchend={onSheetTouchEnd} ontouchcancel={() => (sheetTouch = null)} onwheel={onSheetWheel}>
 		{#if !standalone}<div class="mobile-sheet-top"><MobileSheetControls mode={mobileSheetMode} activeTab={mobileSheetTab} showGoals={selectedKind === "all" || selectedKind === "run"} showData={selectedKind === "run" || selectedKind === "hike" || selectedKind === "ride"} goalLabel={selectedKind === "run" ? "跑量" : "目标"} onModeChange={changeMobileSheetMode} onTabChange={changeMobileSheetTab} onDragHeight={updateSheetDragHeight} onDragEnd={finishSheetDrag} /></div>{/if}
 		{#if focusedActivity}<div class="focused-activity"><MobileActivityDetail activity={focusedActivity} title={names[focusedActivity.id] ?? focusedActivity.title} dateLabel={formatActivityDate(focusedActivity.date)} {standalone} onBack={returnToMobileActivities} /></div>{/if}
+		{#if overviewStatus !== "ready"}
+			<section class="activity-card overview-status" aria-label="沿途记录">
+				{#if overviewStatus === "failed"}
+					<p class="empty" role="status">活动列表加载失败。</p>
+					<button type="button" class="btn-plain" onclick={() => void loadActivityOverview?.()}>重试</button>
+				{:else}
+					<p class="empty" role="status">正在加载活动列表…</p>
+				{/if}
+			</section>
+		{:else}
 		{#if selectedKind === "all" || selectedKind === "run" || selectedKind === "hike" || selectedKind === "ride"}<div class="goal-content" class:mobile-hidden={mobileSheetTab === "activities" || mobileSheetMode === "focused"}><ActivityGoalCards {activities} kind={selectedKind} mobileSection={mobileSheetTab === "data" ? "data" : "goals"} onSelectActivity={selectBestEffortActivity} /></div>{/if}
 		<section class="activity-card" class:mobile-hidden={mobileSheetTab !== "activities" || mobileSheetMode === "focused"} class:day-filtered={selectedDay !== null} aria-label="沿途记录">
 			<div class="panel-intro"><h1>{activityCategoryTitle(selectedKind)}</h1></div>
@@ -2116,6 +2133,7 @@ function finishSheetDrag(mode: SheetMode | null) {
 				{/if}
 			</div>
 		</section>
+		{/if}
 	</aside>
 </div>
 
@@ -2151,6 +2169,8 @@ function finishSheetDrag(mode: SheetMode | null) {
 	.activity-panel { --thumbnail-size: 3rem; position: absolute; top: 5.5rem; left: var(--activity-edge); display: flex; flex-direction: column; gap: .75rem; width: var(--panel-width); height: min(48rem, calc(100svh - 6.75rem)); }
 	.activity-card { border-radius: 1rem; background: var(--activity-surface); }
 	.activity-card { @include sharedCard.shell; --activity-card-inline-padding: 1.1rem; display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: hidden; padding-inline: 0; padding-bottom: 0; }
+	.activity-card.overview-status { align-items: start; gap: .55rem; padding-inline: var(--activity-card-inline-padding); }
+	.overview-status .empty { margin: 0; }
 	.activity-card.day-filtered { flex: none; }
 	.activity-card.day-filtered .activity-section { flex: none; }
 	.panel-intro, .heatmap-legend, .heatmap-summary, .activity-section { padding-inline: var(--activity-card-inline-padding); }

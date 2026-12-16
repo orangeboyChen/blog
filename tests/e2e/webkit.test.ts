@@ -97,6 +97,37 @@ test("iPhone WebKit keeps the wallpaper fixed during scroll after navigating bac
 		{ ...options, reduced: true },
 	));
 
+test("iPhone WebKit opens a direct activity link without the desktop overview", () =>
+	withPage(
+		width,
+		async (page) => {
+			let overviewRequests = 0;
+			await page.route(url("/data/activity-overview.json"), (route) => {
+				overviewRequests += 1;
+				return route.abort();
+			});
+			await open(page, "/activities/e2e-run/");
+			const detail = page.getByRole("region", { name: "活动详情" });
+			await detail.waitFor();
+			await page
+				.locator(".activity-endpoint-marker.finish")
+				.waitFor({ state: "attached" });
+			assert.equal(
+				await page.getByText("正在加载活动列表…").isVisible(),
+				false,
+			);
+
+			await detail.getByRole("button", { name: "返回活动" }).click();
+			await page.waitForURL(url("/activities/type/run/"));
+			await detail.waitFor({ state: "hidden" });
+			const rows = page.locator(".activity-items .activity-item");
+			await rows.first().waitFor();
+			assert.equal(await rows.count(), 4);
+			assert.equal(overviewRequests, 0);
+		},
+		{ ...options, reduced: true },
+	));
+
 test("The iPhone WebKit short sheet covers the lower edge and has one list scroller", () =>
 	withPage(
 		width,

@@ -52,6 +52,11 @@ for (const width of [390, 1440]) {
 						`/data/activity-routes/${encodeURIComponent(id)}.json`,
 					);
 					const routeResponses: { status: number; pathname: string }[] = [];
+					let requestedOverview = false;
+					page.on("request", (request) => {
+						if (request.url() === url("/data/activity-overview.json"))
+							requestedOverview = true;
+					});
 					page.on("response", (response) => {
 						const pathname = new URL(response.url()).pathname;
 						if (pathname.startsWith("/data/activity-routes/"))
@@ -82,6 +87,7 @@ for (const width of [390, 1440]) {
 					assert.match(visibleTabs ?? "", /^(跑步|徒步|步行|骑行)$/);
 					if (width < 600) {
 						await page.getByRole("region", { name: "活动详情" }).waitFor();
+						assert.equal(requestedOverview, false);
 						await page.getByRole("button", { name: "返回活动" }).click();
 						await page
 							.getByRole("region", { name: "活动详情" })
@@ -361,7 +367,8 @@ test("Loading overview data behind a GPS-free workout keeps the desktop zoom", (
 				await open(page, "/activities/e2e-swim-2026/?category=all");
 				await mapPainted(page);
 				await page.locator(".workout-popup").waitFor();
-				assert.equal(await rows.count(), 1);
+				await page.getByText("正在加载活动列表…").waitFor();
+				assert.equal(await rows.count(), 0);
 				const zoomIn = await zoomMapToLimit(page);
 				releaseOverview.resolve();
 				await page.waitForFunction(
@@ -373,6 +380,90 @@ test("Loading overview data behind a GPS-free workout keeps the desktop zoom", (
 			} finally {
 				releaseOverview.resolve();
 			}
+		},
+		{ reduced: true },
+	));
+
+test("The first desktop activity list on a direct link has the complete category", () =>
+	withPage(
+		1440,
+		async (page) => {
+			const releaseOverview = Promise.withResolvers<void>();
+			await page.route(url("/data/activity-overview.json"), async (route) => {
+				await releaseOverview.promise;
+				await route.continue();
+			});
+			await page.addInitScript(() => {
+				const sample = () => {
+					const firstRows = document.querySelectorAll(
+						".activity-items .activity-item",
+					);
+					if (firstRows.length) {
+						document.documentElement.dataset.firstActivityRows = String(
+							firstRows.length,
+						);
+						return;
+					}
+					requestAnimationFrame(sample);
+				};
+				requestAnimationFrame(sample);
+			});
+			try {
+				await open(page, "/activities/e2e-run/");
+				assert.equal(
+					await page
+						.locator('head link[rel="preload"][as="fetch"]')
+						.getAttribute("href"),
+					"/data/activity-overview.json",
+				);
+				await page.getByText("正在加载活动列表…").waitFor();
+				await page.locator(".selected-route-popup").waitFor();
+				const rows = page.locator(".activity-items .activity-item");
+				assert.equal(await rows.count(), 0);
+				assert.equal(
+					await kind(page, "跑步").getAttribute("aria-pressed"),
+					"true",
+				);
+				releaseOverview.resolve();
+				await page.waitForFunction(
+					() =>
+						document.documentElement.dataset.firstActivityRows !== undefined,
+				);
+				assert.equal(
+					await page.locator("html").getAttribute("data-first-activity-rows"),
+					"4",
+				);
+				assert.equal(
+					await rows
+						.and(page.locator('[data-activity-id="e2e-run"]'))
+						.getAttribute("aria-pressed"),
+					"true",
+				);
+			} finally {
+				releaseOverview.resolve();
+			}
+		},
+		{ reduced: true },
+	));
+
+test("A desktop deep link keeps the selected activity when retrying its overview", () =>
+	withPage(
+		1440,
+		async (page) => {
+			let overviewAvailable = false;
+			await page.route(url("/data/activity-overview.json"), async (route) => {
+				if (overviewAvailable) await route.continue();
+				else await route.fulfill({ status: 503 });
+			});
+			await open(page, "/activities/e2e-run/");
+			const popup = page.locator(".selected-route-popup");
+			await popup.waitFor();
+			await page.getByText("活动列表加载失败。").waitFor();
+			assert.equal(await page.locator(".activity-items").count(), 0);
+			overviewAvailable = true;
+			await page.getByRole("button", { name: "重试" }).click();
+			await page.locator('[data-activity-id="e2e-run-4"]').waitFor();
+			assert(await popup.isVisible());
 		},
 		{ reduced: true },
 	));
