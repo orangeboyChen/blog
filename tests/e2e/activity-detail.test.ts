@@ -270,6 +270,19 @@ test("A link to a workout without GPS preserves the All category", () =>
 		{ reduced: true },
 	));
 
+for (const width of [390, 1440]) {
+	test(`Swimming shows pace per 100 metres at ${width}px`, () =>
+		withPage(
+			width,
+			async (page) => {
+				await open(page, "/activities/e2e-swim-2012/");
+				const detail = page.getByRole("region", { name: "活动详情" });
+				await detail.getByText("2'00'' / 100 米", { exact: true }).waitFor();
+			},
+			{ reduced: true },
+		));
+}
+
 test("Desktop workout links open details without replacing the activity list", () =>
 	withPage(1440, async (page) => {
 		await open(page, "/activities/type/other/");

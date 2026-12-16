@@ -2,6 +2,7 @@
 import type { Activity } from "../data/activities";
 import { formatHikingAscent, shanghaiDay } from "../data/activity-format";
 import {
+	activityRecord,
 	formatBestEffort,
 	runningBests,
 	runningEffortLabels,
@@ -21,41 +22,9 @@ const currentYear = today.slice(0, 4);
 const currentMonth = today.slice(0, 7);
 const currentWeekStart = weekStart(today);
 
-function activityRecord(
-	items: Activity[],
-	kind: "hike" | "ride",
-	metric: (activity: Activity) => number | undefined,
-) {
-	let best: { activity: Activity; value: number } | undefined;
-	for (const activity of items) {
-		if (activity.kind !== kind) continue;
-		const value = metric(activity);
-		if (
-			value !== undefined &&
-			Number.isFinite(value) &&
-			value >= 0 &&
-			(!best || value > best.value)
-		)
-			best = { activity, value };
-	}
-	return best?.activity;
-}
-
-$: longestHike = activityRecord(
-	activities,
-	"hike",
-	(activity) => activity.distanceKm,
-);
-$: mostAscent = activityRecord(
-	activities,
-	"hike",
-	(activity) => activity.ascentMeters,
-);
-$: longestRide = activityRecord(
-	activities,
-	"ride",
-	(activity) => activity.distanceKm,
-);
+$: longestHike = activityRecord(activities, "hike", "distanceKm");
+$: mostAscent = activityRecord(activities, "hike", "ascentMeters");
+$: longestRide = activityRecord(activities, "ride", "distanceKm");
 
 function weekStart(day: string): string {
 	const date = new Date(`${day}T00:00:00Z`);
