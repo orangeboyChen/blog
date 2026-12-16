@@ -169,7 +169,7 @@ for (const width of [390, 1440]) {
 		));
 }
 
-test("Playback crosses earlier kilometer markers on the foreground layer", () =>
+test("Overlapping route strokes and kilometer markers keep travel order", () =>
 	withPage(1440, async (page) => {
 		await page.route(url("/data/activity-routes/e2e-run.json"), (route) =>
 			route.fulfill({
@@ -185,54 +185,64 @@ test("Playback crosses earlier kilometer markers on the foreground layer", () =>
 		await mapPainted(page);
 		await page.locator('[data-activity-id="e2e-run"]').click();
 
-		const overlap = await page.waitForFunction(() => {
-			const head = document.querySelector<HTMLElement>(
-				".activity-progress-marker",
-			);
-			const first = document.querySelector<HTMLElement>(
-				'[aria-label="第 1 公里"]',
-			);
-			const second = document.querySelector('[aria-label="第 2 公里"]');
-			const stroke = head?.querySelector("polyline");
-			if (
-				!head ||
-				!first ||
-				!second ||
-				!stroke?.getAttribute("points")?.includes(" ")
-			)
-				return null;
-
-			const cursor = head.getBoundingClientRect();
-			const marker = first.getBoundingClientRect();
-			if (!cursor.width || !marker.width) return null;
-
-			const x = cursor.x + cursor.width / 2;
-			const y = cursor.y + cursor.height / 2;
-			const dx = x - marker.x - marker.width / 2;
-			const dy = y - marker.y - marker.height / 2;
-			const translation = first.style.translate;
-			const headPointerEvents = head.style.pointerEvents;
-			const markerPointerEvents = first.style.pointerEvents;
-			try {
-				// Overlap the actual markers without depending on a specific playback frame.
-				first.style.translate = `${dx}px ${dy}px`;
-				head.style.pointerEvents = "auto";
-				first.style.pointerEvents = "auto";
-				return [...new Set(document.elementsFromPoint(x, y))]
-					.filter((element) => element === head || element === first)
-					.map((element) => (element === head ? "head" : "kilometer marker"));
-			} finally {
-				first.style.translate = translation;
-				first.style.pointerEvents = markerPointerEvents;
-				head.style.pointerEvents = headPointerEvents;
-			}
-		});
-		assert.deepEqual(await overlap.jsonValue(), ["head", "kilometer marker"]);
-
+		const overlay = page.locator(".activity-selected-route");
+		await overlay.locator(".activity-progress-marker").waitFor();
+		await overlay.locator('[aria-label="第 1 公里"]').waitFor();
 		await page.locator(".activity-endpoint-marker.finish").waitFor();
-		assert.equal(await page.locator(".activity-progress-marker").count(), 0);
-		assert.equal(await page.locator(".activity-km-marker").count(), 5);
-		assert(await page.locator('[aria-label="第 1 公里"]').isVisible());
+
+		assert.equal(await overlay.locator(".activity-progress-marker").count(), 0);
+		assert.equal(await overlay.locator(".activity-km-marker").count(), 5);
+		assert.equal(
+			await overlay.evaluate((svg) => getComputedStyle(svg).pointerEvents),
+			"none",
+		);
+		const coverage = () =>
+			overlay.evaluate((element) => {
+				const svg = element as SVGSVGElement;
+				svg.style.pointerEvents = "auto";
+				try {
+					return [1, 2].map((kilometer) => {
+						const marker = svg.querySelector(
+							`[aria-label="第 ${kilometer} 公里"]`,
+						);
+						const circle = marker
+							?.querySelector("circle")
+							?.getBoundingClientRect();
+						if (!marker || !circle) return null;
+						const hits = document.elementsFromPoint(
+							circle.x + circle.width / 2,
+							circle.y + circle.height / 2,
+						);
+						const top = hits.find(
+							(hit) =>
+								hit.matches(".activity-km-marker *") ||
+								hit.matches(".activity-selected-route polyline"),
+						);
+						return top?.closest(".activity-km-marker") === marker
+							? "marker"
+							: top?.matches("polyline") &&
+									(marker.compareDocumentPosition(top) &
+										Node.DOCUMENT_POSITION_FOLLOWING) !==
+										0
+								? "later stroke"
+								: null;
+					});
+				} finally {
+					svg.style.removeProperty("pointer-events");
+				}
+			});
+		assert.deepEqual(await coverage(), ["later stroke", "marker"]);
+		const oldPosition = await overlay
+			.locator('[aria-label="第 1 公里"]')
+			.getAttribute("transform");
+		// Keep both markers in view and sample the completed camera change.
+		await page.emulateMedia({ reducedMotion: "reduce" });
+		await page.locator(".maplibregl-ctrl-zoom-out").click();
+		await page.waitForFunction((position) => {
+			const marker = document.querySelector('[aria-label="第 1 公里"]');
+			return marker && marker.getAttribute("transform") !== position;
+		}, oldPosition);
+		assert.deepEqual(await coverage(), ["later stroke", "marker"]);
 	}));
 
 test("A link to a workout without GPS preserves the All category", () =>
