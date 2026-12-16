@@ -163,6 +163,72 @@ for (const width of [390, 1440]) {
 		));
 }
 
+test("Playback crosses earlier kilometer markers on the foreground layer", () =>
+	withPage(1440, async (page) => {
+		await page.route(url("/data/activity-routes/e2e-run.json"), (route) =>
+			route.fulfill({
+				json: [
+					[0.01, 0.01],
+					[0.03, 0.01],
+					[0.01, 0.01],
+					[0.03, 0.02],
+				],
+			}),
+		);
+		await open(page, "/activities/type/run/");
+		await mapPainted(page);
+		await page.locator('[data-activity-id="e2e-run"]').click();
+
+		const overlap = await page.waitForFunction(() => {
+			const head = document.querySelector<HTMLElement>(
+				".activity-progress-marker",
+			);
+			const first = document.querySelector<HTMLElement>(
+				'[aria-label="第 1 公里"]',
+			);
+			const second = document.querySelector('[aria-label="第 2 公里"]');
+			const stroke = head?.querySelector("polyline");
+			if (
+				!head ||
+				!first ||
+				!second ||
+				!stroke?.getAttribute("points")?.includes(" ")
+			)
+				return null;
+
+			const cursor = head.getBoundingClientRect();
+			const marker = first.getBoundingClientRect();
+			if (!cursor.width || !marker.width) return null;
+
+			const x = cursor.x + cursor.width / 2;
+			const y = cursor.y + cursor.height / 2;
+			const dx = x - marker.x - marker.width / 2;
+			const dy = y - marker.y - marker.height / 2;
+			const translation = first.style.translate;
+			const headPointerEvents = head.style.pointerEvents;
+			const markerPointerEvents = first.style.pointerEvents;
+			try {
+				// Overlap the actual markers without depending on a specific playback frame.
+				first.style.translate = `${dx}px ${dy}px`;
+				head.style.pointerEvents = "auto";
+				first.style.pointerEvents = "auto";
+				return [...new Set(document.elementsFromPoint(x, y))]
+					.filter((element) => element === head || element === first)
+					.map((element) => (element === head ? "head" : "kilometer marker"));
+			} finally {
+				first.style.translate = translation;
+				first.style.pointerEvents = markerPointerEvents;
+				head.style.pointerEvents = headPointerEvents;
+			}
+		});
+		assert.deepEqual(await overlap.jsonValue(), ["head", "kilometer marker"]);
+
+		await page.locator(".activity-endpoint-marker.finish").waitFor();
+		assert.equal(await page.locator(".activity-progress-marker").count(), 0);
+		assert.equal(await page.locator(".activity-km-marker").count(), 5);
+		assert(await page.locator('[aria-label="第 1 公里"]').isVisible());
+	}));
+
 test("A link to a workout without GPS preserves the All category", () =>
 	withPage(
 		390,
