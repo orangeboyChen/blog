@@ -420,10 +420,9 @@ test("A desktop heatmap selection keeps a single GPS-free activity in the list",
 
 			const popup = page.locator(".workout-popup");
 			await popup.getByText("游泳", { exact: true }).waitFor();
-			assert.equal(
-				await popup.getByText("30 分钟", { exact: true }).count(),
-				1,
-			);
+			const stats = popup.locator(".popup-detail-stats");
+			assert.deepEqual(await stats.locator("dt").allTextContents(), ["时长"]);
+			assert.equal(await stats.locator("dd").textContent(), "30 分钟");
 			const rows = page.locator(".activity-items .activity-item:visible");
 			assert.equal(await rows.count(), 1);
 			const swim = rows.and(page.locator('[data-activity-id="e2e-swim-2026"]'));
@@ -509,10 +508,9 @@ test("Hiking records keep their all-time values while the activity year changes"
 
 			await distance.click();
 			await page.waitForURL(url("/activities/e2e-hike/"));
-			await page
-				.locator(".selected-route-popup")
-				.getByText("6.0 km · 80 分钟")
-				.waitFor();
+			const stats = page.locator(".selected-route-popup .popup-detail-stats");
+			await stats.getByText("6.0 公里", { exact: true }).waitFor();
+			await stats.getByText("80 分钟", { exact: true }).waitFor();
 			assert.equal(
 				await page
 					.getByRole("group", { name: "筛选年份" })
@@ -594,11 +592,21 @@ test("Desktop hiking data opens the route and shows its accumulated ascent", () 
 				.getByRole("button", { name: /最多累计爬升.*345 米/ })
 				.click();
 			const popup = page.locator(".selected-route-popup");
-			await popup.getByText("累计爬升 345 米").waitFor();
-			await popup.getByText("AQI 42").waitFor();
+			const stats = popup.locator(".popup-detail-stats");
+			await stats.getByText("345 米", { exact: true }).waitFor();
+			assert.deepEqual(await stats.locator("dt").allTextContents(), [
+				"距离",
+				"时长",
+				"配速",
+				"累计爬升",
+			]);
+			const footer = popup.locator(".popup-activity-metadata");
+			for (const metric of ["18°C", "70%", "AQI 42"]) {
+				await footer.getByText(metric, { exact: true }).waitFor();
+			}
 			await page.reload();
-			await popup.getByText("累计爬升 345 米").waitFor();
-			await popup.getByText("AQI 42").waitFor();
+			await stats.getByText("345 米", { exact: true }).waitFor();
+			await footer.getByText("AQI 42", { exact: true }).waitFor();
 			await page
 				.locator(".activity-panel.standalone")
 				.waitFor({ state: "visible" });
@@ -677,8 +685,9 @@ for (const width of [390, 1440]) {
 				};
 				const waitForRouteAtPoint = () =>
 					page.waitForFunction(({ x, y }) => {
-						const element =
-							document.querySelector<HTMLCanvasElement>(".activity-map .maplibregl-canvas");
+						const element = document.querySelector<HTMLCanvasElement>(
+							".activity-map .maplibregl-canvas",
+						);
 						element?.dispatchEvent(
 							new MouseEvent("mousemove", {
 								bubbles: true,
@@ -762,13 +771,22 @@ test("Desktop cycling deep links show ride metrics in the map popup", () =>
 		1440,
 		async (page) => {
 			await open(page, "/activities/e2e-ride/");
-			await page
-				.locator(".selected-route-popup")
-				.getByText("1.5 km · 5 分钟")
-				.waitFor();
-			await page
-				.locator(".selected-route-popup")
-				.getByText("均速 18.0 km/h")
+			const popup = page.locator(".selected-route-popup");
+			const stats = popup.locator(".popup-detail-stats");
+			await stats.getByText("18.0 km/h", { exact: true }).waitFor();
+			assert.deepEqual(await stats.locator("dt").allTextContents(), [
+				"距离",
+				"时长",
+				"均速",
+			]);
+			assert.deepEqual(await stats.locator("dd").allTextContents(), [
+				"1.5 公里",
+				"5 分钟",
+				"18.0 km/h",
+			]);
+			await popup
+				.locator(".popup-activity-metadata")
+				.getByText("小米运动健康", { exact: true })
 				.waitFor();
 			await page
 				.locator(".activity-panel.standalone")

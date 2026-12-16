@@ -1159,29 +1159,60 @@ function hideSelectionPopup() {
 function createActivityPopupContent(activity: Activity, name: string) {
 	const content = document.createElement("div");
 	content.className = "selected-route-popup";
+	const heading = document.createElement("div");
+	heading.className = "popup-detail-heading";
+	const date = document.createElement("span");
+	date.textContent = formatActivityDate(activity.date);
 	const title = document.createElement("strong");
 	title.textContent = name;
-	const details = document.createElement("span");
-	const duration = `${Math.round(activity.durationMinutes)} 分钟`;
-	details.textContent =
-		activity.distanceKm > 0 || activity.route.length >= 2
-			? `${activity.distanceKm.toFixed(1)} km · ${duration}`
-			: duration;
-	content.append(title, details);
-	const timing = document.createElement("span");
-	const motion = formatActivityMotion(activity);
-	const motionLabel = activity.kind === "ride" ? "均速" : "配速";
-	timing.textContent =
-		motion === "—"
-			? formatActivityDate(activity.date)
-			: `${formatActivityDate(activity.date)} · ${motionLabel} ${motion}`;
-	content.append(timing);
-	const ascent = formatHikingAscent(activity);
-	if (ascent !== undefined) {
-		const climb = document.createElement("span");
-		climb.textContent = `累计爬升 ${ascent}`;
-		content.append(climb);
+	heading.append(date, title);
+	content.append(heading);
+
+	const stats = document.createElement("dl");
+	stats.className = "popup-detail-stats";
+	const addStat = (label: string, value: string, unit?: string) => {
+		const cell = document.createElement("div");
+		const caption = document.createElement("dt");
+		caption.textContent = label;
+		const amount = document.createElement("dd");
+		amount.textContent = value;
+		if (unit) {
+			const unitLabel = document.createElement("span");
+			unitLabel.textContent = ` ${unit}`;
+			amount.append(unitLabel);
+		}
+		cell.append(caption, amount);
+		stats.append(cell);
+	};
+	if (activity.distanceKm > 0) {
+		addStat("距离", activity.distanceKm.toFixed(1), "公里");
 	}
+	if (activity.durationMinutes > 0) {
+		const minutes = Math.round(activity.durationMinutes);
+		if (minutes > 0) {
+			addStat("时长", String(minutes), "分钟");
+		} else {
+			addStat(
+				"时长",
+				String(Math.max(1, Math.round(activity.durationMinutes * 60))),
+				"秒",
+			);
+		}
+	}
+	const motion = formatActivityMotion(activity);
+	if (motion !== "—")
+		addStat(activity.kind === "ride" ? "均速" : "配速", motion);
+	const ascent = formatHikingAscent(activity);
+	if (ascent !== undefined) addStat("累计爬升", ascent);
+	const metricCount = stats.childElementCount;
+	if (metricCount > 0) {
+		stats.style.setProperty(
+			"--metric-columns",
+			String(metricCount === 4 ? 2 : metricCount),
+		);
+		content.append(stats);
+	}
+
 	const metadata = document.createElement("div");
 	metadata.className = "popup-activity-metadata";
 	const metrics = activityWeather(activity);
@@ -1191,7 +1222,6 @@ function createActivityPopupContent(activity: Activity, name: string) {
 		weather.append(...metrics.map(weatherPiece));
 		metadata.append(weather);
 	}
-	if (metadata.childElementCount) content.append(metadata);
 	const sourceLabel = activitySourceLabel(activity);
 	if (sourceLabel) {
 		const source = document.createElement("span");
@@ -1206,8 +1236,9 @@ function createActivityPopupContent(activity: Activity, name: string) {
 			source.append(icon);
 		}
 		source.append(document.createTextNode(sourceLabel));
-		content.append(source);
+		metadata.append(source);
 	}
+	if (metadata.childElementCount) content.append(metadata);
 	return content;
 }
 
@@ -1233,15 +1264,14 @@ function showSelectionPopup(activity: Activity) {
 		? routeCenter(activity.route)
 		: activity.route[Math.floor(activity.route.length / 2)];
 	const projected = map.project(point);
-	const cardEdge =
-		window.innerWidth > 800
-			? activityPanel.getBoundingClientRect().right + 16
-			: 16;
+	const cardEdge = activityPanel.getBoundingClientRect().right + 16;
+	const mapWidth = map.getContainer().clientWidth;
 	const roomLeft = projected.x - cardEdge;
-	const roomRight = map.getContainer().clientWidth - projected.x - 16;
-	const anchor = overview
-		? "bottom"
-		: roomLeft >= 100 && roomRight >= 100
+	const roomRight = mapWidth - projected.x - 16;
+	const width = Math.min(284, Math.max(180, mapWidth - cardEdge - 24));
+	content.style.inlineSize = `${width - 28}px`;
+	const anchor =
+		roomLeft >= width / 2 && roomRight >= width / 2
 			? "bottom"
 			: roomRight > roomLeft
 				? "left"
@@ -1251,7 +1281,7 @@ function showSelectionPopup(activity: Activity) {
 		closeOnClick: false,
 		offset: 12,
 		anchor,
-		maxWidth: "180px",
+		maxWidth: `${width}px`,
 		className: "activity-popup",
 	})
 		.setLngLat(point)
@@ -2116,17 +2146,24 @@ function finishSheetDrag(mode: SheetMode | null) {
 	.activity-items::-webkit-scrollbar-thumb { border-radius: 1rem; background: var(--activity-scrollbar); }
 	.activity-item.selected { background: var(--activity-selected); }
 	.other-symbol { display: grid; place-items: center; width: var(--thumbnail-size, 3rem); height: var(--thumbnail-size, 3rem); flex: none; border-radius: .72rem; background: var(--activity-other); color: #5d87a8; }
-	.workout-popup { position: absolute; z-index: 1; top: 50%; inset-inline: calc(var(--panel-width) + 2 * var(--activity-edge)) var(--activity-edge); transform: translateY(-50%); width: fit-content; max-width: min(180px, calc(100% - var(--panel-width) - 3 * var(--activity-edge))); margin-inline: auto; background: var(--activity-surface-solid); color: var(--activity-text); overflow-wrap: anywhere; }
+	.workout-popup { position: absolute; z-index: 1; top: 50%; inset-inline: calc(var(--panel-width) + 2 * var(--activity-edge)) var(--activity-edge); transform: translateY(-50%); width: min(17.75rem, calc(100% - var(--panel-width) - 3 * var(--activity-edge))); margin-inline: auto; background: var(--activity-surface-solid); color: var(--activity-text); overflow-wrap: anywhere; }
 	.workout-popup,
-	:global(.activity-popup .maplibregl-popup-content) { border-radius: .7rem; padding: .65rem .8rem; box-shadow: 0 8px 24px #26303630; }
+	:global(.activity-popup .maplibregl-popup-content) { border-radius: .95rem; padding: .8rem .875rem; box-shadow: 0 8px 24px #26303630; }
 	:global(.dark .activity-popup .maplibregl-popup-content) { background: var(--activity-surface-solid); color: var(--activity-text); }
 	:global(.dark .activity-popup.maplibregl-popup-anchor-bottom .maplibregl-popup-tip) { border-top-color: var(--activity-surface-solid); }
 	:global(.dark .activity-popup.maplibregl-popup-anchor-left .maplibregl-popup-tip) { border-right-color: var(--activity-surface-solid); }
 	:global(.dark .activity-popup.maplibregl-popup-anchor-right .maplibregl-popup-tip) { border-left-color: var(--activity-surface-solid); }
-	:global(.selected-route-popup) { display: grid; gap: .2rem; font-size: .8rem; }
-	:global(.selected-route-popup span) { color: var(--activity-muted); font-size: .72rem; }
-	:global(.selected-route-popup .popup-activity-metadata) { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .8rem; }
-	:global(.selected-route-popup .popup-activity-source) { justify-self: end; display: inline-flex; align-items: center; gap: .25rem; margin-top: .2rem; text-align: right; overflow-wrap: anywhere; }
+	:global(.selected-route-popup) { display: grid; gap: .65rem; min-width: 0; color: var(--activity-text); }
+	:global(.popup-detail-heading) { display: grid; gap: .16rem; }
+	:global(.popup-detail-heading > span) { color: var(--activity-faint); font-size: .7rem; }
+	:global(.popup-detail-heading > strong) { font-size: 1rem; line-height: 1.4; overflow-wrap: anywhere; }
+	:global(.popup-detail-stats) { display: grid; grid-template-columns: repeat(var(--metric-columns), minmax(0, 1fr)); gap: .5rem; margin: 0; padding: .55rem .65rem; border-radius: .7rem; background: var(--activity-soft); }
+	:global(.popup-detail-stats div) { display: grid; gap: .1rem; }
+	:global(.popup-detail-stats dt) { color: var(--activity-faint); font-size: .68rem; }
+	:global(.popup-detail-stats dd) { margin: 0; color: var(--activity-text); font-weight: 700; font-size: .9rem; font-variant-numeric: tabular-nums; }
+	:global(.popup-detail-stats dd span) { font-size: .7rem; font-weight: 500; }
+	:global(.popup-activity-metadata) { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .6rem; font-size: .72rem; color: var(--activity-muted); }
+	:global(.popup-activity-source) { display: inline-flex; align-items: center; justify-content: flex-end; gap: .25rem; margin-inline-start: auto; text-align: right; overflow-wrap: anywhere; }
 	:global(.popup-activity-source img) { flex: none; border-radius: .2rem; }
 	:global(.selected-route-popup .popup-weather) { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .7rem; }
 	:global(.selected-route-popup .popup-weather-piece) { display: inline-flex; align-items: center; gap: .18rem; white-space: nowrap; }
