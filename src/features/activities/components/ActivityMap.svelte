@@ -2049,7 +2049,7 @@ function finishSheetDrag(mode: SheetMode | null) {
 		</span>
 	{/snippet}
 	{#snippet activityRow(activity: Activity)}
-		<button class:selected={displayedActivityId === activity.id} class="activity-item activity-card-row" data-activity-id={activity.id} aria-label={`${names[activity.id] ?? activity.title}，${formatActivityDate(activity.date)}，${activityLabel(activity.kind)} ${activity.distanceKm.toFixed(1)} 公里，${activity.kind === "ride" ? "均速" : "配速"} ${formatActivityMotion(activity)}`} aria-pressed={displayedActivityId === activity.id} onclick={() => focusActivity(activity)}>
+		<button class="activity-item activity-card-row" data-activity-id={activity.id} aria-label={`${names[activity.id] ?? activity.title}，${formatActivityDate(activity.date)}，${activityLabel(activity.kind)} ${activity.distanceKm.toFixed(1)} 公里，${activity.kind === "ride" ? "均速" : "配速"} ${formatActivityMotion(activity)}`} aria-pressed={displayedActivityId === activity.id} onclick={() => focusActivity(activity)}>
 			<RouteThumbnail id={activity.id} route={activity.route} kind={activity.kind} />
 			<span class="activity-card-copy">
 				<strong class="activity-card-title">{names[activity.id] ?? activity.title}</strong>
@@ -2058,7 +2058,7 @@ function finishSheetDrag(mode: SheetMode | null) {
 		</button>
 	{/snippet}
 	{#snippet otherActivityRow(activity: Activity, kind: ActivityTab)}
-		<a class="activity-item activity-card-row" class:selected={displayedActivityId === activity.id} data-activity-id={activity.id} href={activityDetailHref(activity.id, kind)} aria-current={displayedActivityId === activity.id ? "page" : undefined} onclick={(event) => openWorkout(event, activity)}>
+		<a class="activity-item activity-card-row" data-activity-id={activity.id} href={activityDetailHref(activity.id, kind)} aria-current={displayedActivityId === activity.id ? "page" : undefined} onclick={(event) => openWorkout(event, activity)}>
 			<span class="other-symbol"><Icon icon={activity.kind === "volleyball" ? "material-symbols:sports-volleyball-rounded" : activity.kind === "swim" ? "material-symbols:pool-rounded" : activity.kind === "strength" || activity.kind === "workout" ? "material-symbols:fitness-center-rounded" : activity.kind === "yoga" ? "material-symbols:self-improvement-rounded" : activity.kind === "elliptical" ? "iconoven:elliptical-trainer" : activity.kind === "stair" ? "mingcute:stair-stepper-line" : activity.kind === "indoor_walk" ? "material-symbols:directions-walk-rounded" : "material-symbols:directions-run-rounded"} width="23" height="23" /></span>
 			<span class="activity-card-copy"><strong class="activity-card-title">{activityDisplayLabel(activity)}</strong><span class="activity-card-meta"><span class="activity-card-meta-piece"><Icon icon="material-symbols:schedule-rounded" width="15" height="15" /><span>{formatActivityDate(activity.date)}</span></span><span class="activity-card-meta-piece"><Icon icon="material-symbols:timer-rounded" width="15" height="15" /><span>{Math.round(activity.durationMinutes)} 分钟</span></span>{#if activity.distanceKm > 0}<span class="activity-card-meta-piece"><Icon icon="material-symbols:straighten-rounded" width="15" height="15" /><span>{activity.distanceKm.toFixed(1)} 公里</span></span>{/if}</span></span>
 		</a>
@@ -2103,7 +2103,7 @@ function finishSheetDrag(mode: SheetMode | null) {
 				{#if displayedActivities.length > 0}
 					<div class="activity-items">
 						{#each displayedActivities as activity (activity.id)}
-							<div class="activity-entry">
+							<div class="activity-entry" class:selected={displayedActivityId === activity.id}>
 								{#if isTrackKind(activity.kind)}{@render activityRow(activity)}{:else}{@render otherActivityRow(activity, selectedKind)}{/if}
 								{#if activity.race || activity.runningRecords?.length}
 									<div class="activity-entry-badges"><ActivityBadges {activity} /></div>
@@ -2204,13 +2204,15 @@ function finishSheetDrag(mode: SheetMode | null) {
 	.activity-items { @include sharedCard.list; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; column-gap: .35rem; min-height: 0; padding-block-end: .75rem; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-color: var(--activity-scrollbar) transparent; scrollbar-width: thin; }
 	.activity-items::-webkit-scrollbar { width: 6px; }
 	.activity-items::-webkit-scrollbar-thumb { border-radius: 1rem; background: var(--activity-scrollbar); }
-	.activity-entry { min-width: 0; align-self: start; border-radius: .8rem; }
+	.activity-entry { min-width: 0; align-self: start; border-radius: .8rem; transition: background-color 160ms ease; }
 	.activity-entry > .activity-item { width: 100%; }
+	.activity-entry > .activity-item:hover { background-color: transparent; }
+	@media (hover: hover) {
+		.activity-entry:hover { @include sharedCard.row-hover; }
+	}
+	.activity-entry.selected { background-color: var(--activity-selected); }
 	.activity-entry:has(.activity-entry-badges) > .activity-item { padding-block-end: 0; }
-	.activity-entry:has(.activity-entry-badges):has(.activity-item.selected) { background: var(--activity-selected); }
-	.activity-entry:has(.activity-entry-badges) > .activity-item.selected { background: transparent; }
 	.activity-entry-badges { margin-inline: calc(var(--thumbnail-size) + 1.05rem) .45rem; padding-bottom: .35rem; }
-	.activity-item.selected { background: var(--activity-selected); }
 	.other-symbol { display: grid; place-items: center; width: var(--thumbnail-size, 3rem); height: var(--thumbnail-size, 3rem); flex: none; border-radius: .72rem; background: var(--activity-other); color: #5d87a8; }
 	.workout-popup { position: absolute; z-index: 1; top: 50%; inset-inline: calc(var(--panel-width) + 2 * var(--activity-edge)) var(--activity-edge); transform: translateY(-50%); width: min(17.75rem, calc(100% - var(--panel-width) - 3 * var(--activity-edge))); margin-inline: auto; background: var(--activity-surface-solid); color: var(--activity-text); overflow-wrap: anywhere; }
 	.workout-popup,
