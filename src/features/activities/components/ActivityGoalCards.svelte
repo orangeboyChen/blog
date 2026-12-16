@@ -1,6 +1,12 @@
 <script lang="ts">
 import type { Activity } from "../data/activities";
 import { formatHikingAscent, shanghaiDay } from "../data/activity-format";
+import {
+	formatBestEffort,
+	runningBests,
+	runningEffortLabels,
+	runningEfforts,
+} from "../data/activity-records";
 
 export let activities: Activity[];
 export let kind: "all" | "run" | "hike" | "ride";
@@ -68,16 +74,6 @@ function percent(value: number, target: number): number {
 	return Math.min(100, Math.max(0, (value / target) * 100));
 }
 
-function formatEffort(seconds: number | undefined): string {
-	if (seconds === undefined) return "暂无记录";
-	const hours = Math.floor(seconds / 3600);
-	const minutes = Math.floor((seconds % 3600) / 60);
-	const remainder = String(seconds % 60).padStart(2, "0");
-	return hours
-		? `${hours}:${String(minutes).padStart(2, "0")}:${remainder}`
-		: `${minutes}:${remainder}`;
-}
-
 $: weekTotals = activities.reduce((totals, activity) => {
 	const day = shanghaiDay(activity.date);
 	if (!day.startsWith(currentYear) || day > today) return totals;
@@ -108,23 +104,7 @@ $: runDistances = activities.reduce(
 	},
 	{ year: 0, month: 0, week: 0 },
 );
-$: bestEfforts = activities.reduce(
-	(best, activity) => {
-		if (activity.kind !== "run") return best;
-		for (const key of ["5k", "10k", "half", "full"] as const) {
-			const seconds = activity.bestEfforts?.[key];
-			if (seconds && (best[key] === undefined || seconds < best[key].seconds))
-				best[key] = { seconds, activity };
-		}
-		return best;
-	},
-	{} as Partial<
-		Record<
-			"5k" | "10k" | "half" | "full",
-			{ seconds: number; activity: Activity }
-		>
-	>,
-);
+$: bestEfforts = runningBests(activities).efforts;
 </script>
 
 <div class="goal-stack">
@@ -174,8 +154,10 @@ $: bestEfforts = activities.reduce(
 		<section class="data-card" class:mobile-hidden={mobileSection !== "data"} aria-label="跑步数据">
 			<div class="card-heading desktop-heading"><h1>数据</h1></div>
 			<div class="effort-metrics">
-				{#each [{ label: "5 km 最快", value: bestEfforts["5k"] }, { label: "10 km 最快", value: bestEfforts["10k"] }, { label: "半马最快", value: bestEfforts.half }, { label: "全马最快", value: bestEfforts.full }] as effort}
-					<div><span>{effort.label}</span>{#if effort.value?.activity.route.length && effort.value.activity.route.length > 1}<button class="effort-link" aria-label={`查看${effort.label}的活动轨迹，成绩${formatEffort(effort.value.seconds)}`} onclick={() => onSelectActivity(effort.value.activity)}>{formatEffort(effort.value.seconds)}</button>{:else}<strong>{formatEffort(effort.value?.seconds)}</strong>{/if}</div>
+				{#each runningEfforts as key (key)}
+					{@const label = runningEffortLabels[key]}
+					{@const best = bestEfforts[key]}
+					<div><span>{label}</span>{#if best && best.activity.route.length > 1}<button class="effort-link" aria-label={`查看${label}的活动轨迹，成绩${formatBestEffort(best.seconds)}`} onclick={() => onSelectActivity(best.activity)}>{formatBestEffort(best.seconds)}</button>{:else}<strong>{formatBestEffort(best?.seconds)}</strong>{/if}</div>
 				{/each}
 			</div>
 		</section>

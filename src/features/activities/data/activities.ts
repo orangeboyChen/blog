@@ -29,6 +29,10 @@ export type ActivityCity = {
 	latitude: number;
 };
 
+export type RunningEffort = "5k" | "10k" | "half" | "full";
+export type RunningRecord = RunningEffort | "longest";
+export type ActivityRace = { name: string; url?: string };
+
 export type Activity = {
 	id: string;
 	kind: ActivityKind;
@@ -46,7 +50,9 @@ export type Activity = {
 	city?: Pick<ActivityCity, "name">;
 	place?: string | null;
 	placeEn?: string;
-	bestEfforts?: Partial<Record<"5k" | "10k" | "half" | "full", number>>;
+	bestEfforts?: Partial<Record<RunningEffort, number>>;
+	race?: ActivityRace;
+	runningRecords?: RunningRecord[];
 	route: [longitude: number, latitude: number][];
 };
 
@@ -54,7 +60,31 @@ export type ActivityFeed = {
 	activities: Activity[];
 };
 
-type FeedActivity = Omit<Activity, "title"> & { title?: string };
+type FeedActivity = Omit<Activity, "title" | "race" | "runningRecords"> & {
+	title?: string;
+	race?: unknown;
+};
+
+function parseActivityRace(value: unknown): ActivityRace | undefined {
+	if (!value || typeof value !== "object") return;
+	const race = value as { name?: unknown; url?: unknown };
+	if (typeof race.name !== "string" || !race.name.trim()) return;
+	const name = race.name.trim();
+	if (typeof race.url === "string") {
+		try {
+			const url = new URL(race.url.trim());
+			if (
+				(url.protocol === "https:" || url.protocol === "http:") &&
+				!url.username &&
+				!url.password
+			)
+				return { name, url: url.href };
+		} catch {
+			return { name };
+		}
+	}
+	return { name };
+}
 
 function isActivity(value: unknown): value is FeedActivity {
 	if (!value || typeof value !== "object") return false;
@@ -157,6 +187,7 @@ export function parseActivityFeed(feed: unknown): ActivityFeed {
 			airQualityIndex: item.airQualityIndex,
 			ascentMeters: item.ascentMeters,
 			place: item.place,
+			race: parseActivityRace(item.race),
 			bestEfforts: item.bestEfforts && {
 				"5k": item.bestEfforts["5k"],
 				"10k": item.bestEfforts["10k"],

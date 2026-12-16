@@ -1,0 +1,71 @@
+<script lang="ts">
+import type { Activity } from "../data/activities";
+import {
+	formatBestEffort,
+	runningEffortLabels,
+} from "../data/activity-records";
+
+interface Props {
+	activity: Activity;
+}
+
+const { activity } = $props<Props>();
+
+// Material Symbols paths are bundled so badges can render with the initial activity list.
+const icons = {
+	flag: "M7 14v6q0 .425-.288.713T6 21t-.712-.288T5 20V5q0-.425.288-.712T6 4h7.175q.35 0 .625.225t.35.575L14.4 6H19q.425 0 .713.288T20 7v8q0 .425-.288.713T19 16h-5.175q-.35 0-.625-.225t-.35-.575L12.6 14zm7.65 0H18V8h-4.425q-.35 0-.625-.225T12.6 7.2L12.35 6H7v6h6.425q.35 0 .625.225t.35.575zm-2.15-4",
+	external:
+		"M5 21q-.825 0-1.412-.587T3 19V5q0-.825.588-1.412T5 3h6q.425 0 .713.288T12 4t-.288.713T11 5H5v14h14v-6q0-.425.288-.712T20 12t.713.288T21 13v6q0 .825-.587 1.413T19 21zM19 6.4L10.4 15q-.275.275-.7.275T9 15t-.275-.7t.275-.7L17.6 5H15q-.425 0-.712-.288T14 4t.288-.712T15 3h5q.425 0 .713.288T21 4v5q0 .425-.288.713T20 10t-.712-.288T19 9z",
+	route:
+		"M6.175 19.825Q5 18.65 5 17V8.825Q4.125 8.5 3.563 7.738T3 6q0-1.25.875-2.125T6 3t2.125.875T9 6q0 .975-.562 1.738T7 8.825V17q0 .825.588 1.413T9 19t1.413-.587T11 17V7q0-1.65 1.175-2.825T15 3t2.825 1.175T19 7v8.175q.875.325 1.438 1.088T21 18q0 1.25-.875 2.125T18 21t-2.125-.875T15 18q0-.975.563-1.75T17 15.175V7q0-.825-.587-1.412T15 5t-1.412.588T13 7v10q0 1.65-1.175 2.825T9 21t-2.825-1.175",
+	trophy:
+		"M11 19v-3.1q-1.225-.275-2.187-1.037T7.4 12.95q-1.875-.225-3.137-1.637T3 8V7q0-.825.588-1.412T5 5h2q0-.825.588-1.412T9 3h6q.825 0 1.413.588T17 5h2q.825 0 1.413.588T21 7v1q0 1.9-1.263 3.313T16.6 12.95q-.45 1.15-1.412 1.913T13 15.9V19h3q.425 0 .713.288T17 20t-.288.713T16 21H8q-.425 0-.712-.288T7 20t.288-.712T8 19zm-4-8.2V7H5v1q0 .95.55 1.713T7 10.8m7.125 2.325Q15 12.25 15 11V5H9v6q0 1.25.875 2.125T12 14t2.125-.875M17 10.8q.9-.325 1.45-1.088T19 8V7h-2zm-5-1.3",
+};
+</script>
+
+{#snippet icon(name: keyof typeof icons, size = 13)}
+	<svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={icons[name]} /></svg>
+{/snippet}
+
+{#if activity.race || activity.runningRecords?.length}
+	<div class="activity-badges" role="group" aria-label="赛事与成就">
+		{#if activity.race?.url}
+			<a class="activity-badge race-badge" href={activity.race.url} target="_blank" rel="noopener noreferrer" aria-label={`${activity.race.name}（在新标签页打开）`}>
+				{@render icon("flag")}
+				<span>{activity.race.name}</span>
+				{@render icon("external", 11)}
+			</a>
+		{:else if activity.race}
+			<span class="activity-badge race-badge">
+				{@render icon("flag")}
+				<span>{activity.race.name}</span>
+			</span>
+		{/if}
+		{#each activity.runningRecords ?? [] as record (record)}
+			<span class="activity-badge record-badge">
+				{@render icon(record === "longest" ? "route" : "trophy")}
+				{#if record === "longest"}
+					<span>最长距离</span><strong>{activity.distanceKm.toFixed(1)} km</strong>
+				{:else}
+					<span>{runningEffortLabels[record]}</span><strong>{formatBestEffort(activity.bestEfforts?.[record])}</strong>
+				{/if}
+			</span>
+		{/each}
+	</div>
+{/if}
+
+<style>
+	.activity-badges { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; min-width: 0; }
+	.activity-badge { display: inline-flex; align-items: center; gap: .25rem; max-width: 100%; min-height: 1.25rem; padding: .09rem .4rem; border-radius: .35rem; font-size: .685rem; font-weight: 600; line-height: 1.25; }
+	.activity-badge svg { flex: none; }
+	.activity-badge > span { overflow-wrap: anywhere; }
+	.activity-badge strong { font-weight: 750; white-space: nowrap; font-variant-numeric: tabular-nums; }
+	.race-badge { background: #eef4fc; color: #315881; }
+	.record-badge { background: #faf1df; color: #744919; }
+	a.race-badge { text-decoration: none; }
+	a.race-badge:hover { background: #e0ebf9; text-decoration: underline; }
+	a.race-badge:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+	:global(.dark) .race-badge { background: #293d50; color: #c6e0f8; }
+	:global(.dark) a.race-badge:hover { background: #364d65; }
+	:global(.dark) .record-badge { background: #493b28; color: #f2d8a9; }
+</style>

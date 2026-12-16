@@ -58,6 +58,7 @@ import {
 	type MapPoint,
 	type RegionCollection,
 } from "../map/region-highlights";
+import ActivityBadges from "./ActivityBadges.svelte";
 import ActivityGoalCards from "./ActivityGoalCards.svelte";
 import MobileActivityDetail from "./MobileActivityDetail.svelte";
 import MobileSheetControls, {
@@ -1762,9 +1763,10 @@ async function scrollActivityIntoView(id: string) {
 			".activity-items .activity-item",
 		),
 	].find((item) => item.dataset.activityId === id);
-	const list = row?.closest<HTMLElement>(".activity-items");
-	if (!row || !list || list.clientHeight === 0) return;
-	const rowRect = row.getBoundingClientRect();
+	const entry = row?.closest<HTMLElement>(".activity-entry");
+	const list = entry?.closest<HTMLElement>(".activity-items");
+	if (!entry || !list || list.clientHeight === 0) return;
+	const rowRect = entry.getBoundingClientRect();
 	const listRect = list.getBoundingClientRect();
 	if (rowRect.top >= listRect.top && rowRect.bottom <= listRect.bottom) return;
 	list.scrollTo({
@@ -2101,7 +2103,12 @@ function finishSheetDrag(mode: SheetMode | null) {
 				{#if displayedActivities.length > 0}
 					<div class="activity-items">
 						{#each displayedActivities as activity (activity.id)}
-							{#if isTrackKind(activity.kind)}{@render activityRow(activity)}{:else}{@render otherActivityRow(activity, selectedKind)}{/if}
+							<div class="activity-entry">
+								{#if isTrackKind(activity.kind)}{@render activityRow(activity)}{:else}{@render otherActivityRow(activity, selectedKind)}{/if}
+								{#if activity.race || activity.runningRecords?.length}
+									<div class="activity-entry-badges"><ActivityBadges {activity} /></div>
+								{/if}
+							</div>
 						{/each}
 					</div>
 				{:else}
@@ -2197,6 +2204,11 @@ function finishSheetDrag(mode: SheetMode | null) {
 	.activity-items { @include sharedCard.list; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; column-gap: .35rem; min-height: 0; padding-block-end: .75rem; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-color: var(--activity-scrollbar) transparent; scrollbar-width: thin; }
 	.activity-items::-webkit-scrollbar { width: 6px; }
 	.activity-items::-webkit-scrollbar-thumb { border-radius: 1rem; background: var(--activity-scrollbar); }
+	.activity-entry { min-width: 0; align-self: start; border-radius: .8rem; }
+	.activity-entry > .activity-item { width: 100%; }
+	.activity-entry:has(.activity-entry-badges):has(.activity-item.selected) { background: var(--activity-selected); }
+	.activity-entry:has(.activity-entry-badges) > .activity-item.selected { background: transparent; }
+	.activity-entry-badges { margin-inline: calc(var(--thumbnail-size) + 1.05rem) .45rem; padding-bottom: .35rem; }
 	.activity-item.selected { background: var(--activity-selected); }
 	.other-symbol { display: grid; place-items: center; width: var(--thumbnail-size, 3rem); height: var(--thumbnail-size, 3rem); flex: none; border-radius: .72rem; background: var(--activity-other); color: #5d87a8; }
 	.workout-popup { position: absolute; z-index: 1; top: 50%; inset-inline: calc(var(--panel-width) + 2 * var(--activity-edge)) var(--activity-edge); transform: translateY(-50%); width: min(17.75rem, calc(100% - var(--panel-width) - 3 * var(--activity-edge))); margin-inline: auto; background: var(--activity-surface-solid); color: var(--activity-text); overflow-wrap: anywhere; }
@@ -2271,6 +2283,7 @@ function finishSheetDrag(mode: SheetMode | null) {
 		.activity-section { flex: none; min-height: auto; margin-top: .7rem; }
 		.activity-items { grid-template-columns: 1fr; max-height: none; margin-inline: -.35rem; padding-block-end: 0; overflow: visible; }
 		.workout-popup { display: none; }
+		.activity-entry-badges { margin-inline-start: calc(var(--thumbnail-size) + .95rem); }
 		.activity-item { min-height: 3.3rem; padding: .3rem .35rem; }
 	}
 	@media (min-width: 801px) and (max-height: 800px) {
