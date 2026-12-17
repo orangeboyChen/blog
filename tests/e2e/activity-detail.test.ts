@@ -873,6 +873,36 @@ for (const width of [390, 1440]) {
 		withPage(
 			width,
 			async (page) => {
+				const detailRoute = [
+					[0.61, 0.61],
+					[0.615, 0.62],
+					[0.62, 0.63],
+					[0.625, 0.635],
+					[0.63, 0.64],
+				];
+				await page.route(url("/data/activity-routes/e2e-hike.json"), (route) =>
+					route.fulfill({ json: detailRoute }),
+				);
+				await page.addInitScript(() => {
+					Worker.prototype.postMessage = new Proxy(
+						Worker.prototype.postMessage,
+						{
+							apply(target, worker, args) {
+								const body = args[0]?.data;
+								if (body?.source === "activities") {
+									const hike = body.data?.features?.find(
+										(feature: { properties: { id: string } }) =>
+											feature.properties.id === "e2e-hike",
+									);
+									if (hike)
+										document.documentElement.dataset.overviewHikeRoute =
+											JSON.stringify(hike.geometry.coordinates);
+								}
+								return Reflect.apply(target, worker, args);
+							},
+						},
+					);
+				});
 				await open(page, "/activities/e2e-hike/?category=all");
 				await mapPainted(page);
 				const canvas = page.locator(".activity-map .maplibregl-canvas");
@@ -909,6 +939,11 @@ for (const width of [390, 1440]) {
 					.locator(".selected-route-popup")
 					.waitFor({ state: "hidden" });
 				assert(await originalCanvas.evaluate((element) => element.isConnected));
+				await page.waitForFunction(
+					(route) =>
+						document.documentElement.dataset.overviewHikeRoute === route,
+					JSON.stringify(detailRoute),
+				);
 
 				// The overview route must still be under the same pixel after dismissal.
 				await canvas.evaluate((element) => {

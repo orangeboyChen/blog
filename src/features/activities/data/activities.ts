@@ -59,6 +59,15 @@ export type Activity = {
 	route: [longitude: number, latitude: number][];
 };
 
+export type RouteBounds = [
+	west: number,
+	south: number,
+	east: number,
+	north: number,
+];
+
+export type ActivityPreview = Activity & { routeBounds?: RouteBounds };
+
 export type ActivityFeed = {
 	activities: Activity[];
 };

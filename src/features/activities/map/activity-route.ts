@@ -1,4 +1,4 @@
-import type { Activity } from "../data/activities";
+import type { Activity, RouteBounds } from "../data/activities";
 
 type Route = Activity["route"];
 
@@ -12,13 +12,32 @@ export function routeSamples(route: Route, limit: number): Route {
 	return samples;
 }
 
-export const ROUTE_REFINEMENT_ZOOM = 13;
-export const FULL_ROUTE_ZOOM = 16;
+const ROUTE_REFINEMENT_ZOOM = 13;
+export const MAX_DETAIL_ROUTE_ZOOM = 16;
+
+export function overviewRouteZoom(zoom: number, detailZoom: number) {
+	if (zoom >= detailZoom) return MAX_DETAIL_ROUTE_ZOOM;
+	if (zoom >= ROUTE_REFINEMENT_ZOOM) return Math.floor(zoom * 2) / 2;
+}
 
 export function detailRouteAtZoom(route: Route, zoom: number): Route {
-	if (zoom >= FULL_ROUTE_ZOOM) return route;
-	const tolerance = 4 * 2 ** (ROUTE_REFINEMENT_ZOOM - zoom);
-	return simplifyRoute(route, tolerance);
+	return zoom >= MAX_DETAIL_ROUTE_ZOOM
+		? route
+		: simplifyRoute(route, 4 * 2 ** (ROUTE_REFINEMENT_ZOOM - zoom));
+}
+
+export function routeBounds(route: Route): RouteBounds | undefined {
+	const start = route[0];
+	if (!start) return;
+	let [west, south] = start;
+	let [east, north] = start;
+	for (const [longitude, latitude] of route) {
+		west = Math.min(west, longitude);
+		south = Math.min(south, latitude);
+		east = Math.max(east, longitude);
+		north = Math.max(north, latitude);
+	}
+	return [west, south, east, north];
 }
 
 export function simplifyRoute(route: Route, toleranceMeters: number): Route {

@@ -2,10 +2,12 @@ import { readFile } from "node:fs/promises";
 import {
 	isLoopRoute,
 	matchKnownRoutePlace,
+	routeBounds,
 	simplifyRoute,
 } from "../map/activity-route";
 import {
 	type Activity,
+	type ActivityPreview,
 	activityDisplayLabel,
 	activityLabel,
 	isTrackKind,
@@ -98,10 +100,11 @@ export async function activityShareEntries() {
 	}));
 }
 
-export function activityPreview(activity: Activity): Activity {
+export function activityPreview(activity: Activity): ActivityPreview {
 	const { place, placeEn, dayOrder, ...preview } = activity;
 	return {
 		...preview,
+		routeBounds: routeBounds(activity.route),
 		route: simplifyRoute(activity.route, 4).map(([longitude, latitude]) => [
 			Number(longitude.toFixed(6)),
 			Number(latitude.toFixed(6)),
