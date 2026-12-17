@@ -14,6 +14,7 @@ import { pathsEqual, url } from "@/utils/url-utils";
 import {
 	type Activity,
 	type ActivityKind,
+	type ActivityPreview,
 	activityDisplayLabel,
 	activityLabel,
 	activitySourceLabel,
@@ -48,9 +49,10 @@ import { activitySourceIcons } from "../data/activity-source-icons";
 import { activityWeather } from "../data/activity-weather";
 import {
 	detailRouteAtZoom,
-	FULL_ROUTE_ZOOM,
 	isLoopRoute,
-	ROUTE_REFINEMENT_ZOOM,
+	MAX_DETAIL_ROUTE_ZOOM,
+	overviewRouteZoom,
+	routeBounds,
 } from "../map/activity-route";
 import { type CityVisit, collectCities, routeCenter } from "../map/city-visits";
 import { DARK_MAP_STYLE, LIGHT_MAP_STYLE } from "../map/map-styles";
@@ -74,7 +76,7 @@ let kindScroller: HTMLDivElement;
 let activityPanel: HTMLElement;
 let map: MapLibreMap | undefined;
 let mapReady = false;
-export let activities: Activity[];
+export let activities: ActivityPreview[];
 export let names: Record<string, string>;
 export let detailActivityId: string | undefined = undefined;
 export let initialKind: ActivityTab = "all";
@@ -133,7 +135,6 @@ const overviewRouteDetails = new Map<
 		display?: { zoom: number; points: Activity["route"] };
 	}
 >();
-let overviewRouteZoom = 0;
 let endpointMarkers: maplibregl.Marker[] = [];
 let routeOverlay: ReturnType<typeof createSelectedRouteOverlay> | undefined;
 function activityAtLocation() {
@@ -342,7 +343,7 @@ onMount(() => {
 			});
 			if (!response.ok) throw new Error("Activity overview unavailable");
 			const overview: {
-				activities: Activity[];
+				activities: ActivityPreview[];
 				names: Record<string, string>;
 			} = await response.json();
 			if (overviewRequest.signal.aborted) return;
@@ -447,7 +448,6 @@ function mountMap(darkMap: boolean) {
 	maplibregl.setWorkerUrl(workerUrl);
 	const overviewRequests = new Map<string, AbortController>();
 	const failedOverviewRoutes = new Set<string>();
-	let overviewRoutesChanged = false;
 	const instance = new maplibregl.Map({
 		container: mapContainer,
 		style: darkMap ? DARK_MAP_STYLE : LIGHT_MAP_STYLE,
@@ -482,30 +482,51 @@ function mountMap(darkMap: boolean) {
 	instance.on("moveend", () => failedOverviewRoutes.clear());
 	instance.on("idle", () => {
 		if (!mapReady || selectedActivityId) return;
-		const currentZoom = instance.getZoom();
-		const zoom =
-			currentZoom < ROUTE_REFINEMENT_ZOOM
-				? 0
-				: Math.min(FULL_ROUTE_ZOOM, Math.floor(currentZoom * 2) / 2);
-		if (zoom !== overviewRouteZoom || overviewRoutesChanged) {
-			overviewRouteZoom = zoom;
-			overviewRoutesChanged = false;
-			if (overviewRouteDetails.size) renderOverviewRoutes(filtered);
-		}
-		if (zoom < ROUTE_REFINEMENT_ZOOM) return;
-		const visible = instance.queryRenderedFeatures({
-			layers: ["activity-route-hits"],
-		});
-		for (const feature of visible) {
-			if (overviewRequests.size >= 4) break;
-			const id: unknown = feature.properties?.id;
+		const zoom = instance.getZoom();
+		const showRoutes = zoom >= ROUTE_DETAIL_ZOOM;
+		const visible = new Set(
+			showRoutes
+				? instance
+						.queryRenderedFeatures({ layers: ["activity-route-hits"] })
+						.map(({ properties }) => properties?.id)
+				: [],
+		);
+		const fitOptions = detailRouteFitOptions();
+		let routesChanged = false;
+		for (const activity of filtered) {
+			const { id } = activity;
+			const detail = overviewRouteDetails.get(id);
 			if (
-				typeof id !== "string" ||
-				overviewRouteDetails.has(id) ||
-				overviewRequests.has(id) ||
-				failedOverviewRoutes.has(id)
+				!detail &&
+				(!visible.has(id) ||
+					overviewRequests.size >= 4 ||
+					overviewRequests.has(id) ||
+					failedOverviewRoutes.has(id))
 			)
 				continue;
+			const bounds =
+				activity.routeBounds ?? routeBounds(detail?.route ?? activity.route);
+			const detailZoom =
+				showRoutes && bounds
+					? instance.cameraForBounds(bounds, fitOptions)?.zoom
+					: undefined;
+			const displayZoom = showRoutes
+				? overviewRouteZoom(zoom, detailZoom ?? MAX_DETAIL_ROUTE_ZOOM)
+				: undefined;
+			if (detail) {
+				if (detail.display?.zoom !== displayZoom) {
+					detail.display =
+						displayZoom === undefined
+							? undefined
+							: {
+									zoom: displayZoom,
+									points: detailRouteAtZoom(detail.route, displayZoom),
+								};
+					routesChanged = true;
+				}
+				continue;
+			}
+			if (displayZoom === undefined) continue;
 			const request = new AbortController();
 			overviewRequests.set(id, request);
 			void fetch(url(`/data/activity-routes/${activityRouteKey(id)}.json`), {
@@ -527,7 +548,6 @@ function mountMap(darkMap: boolean) {
 						throw new Error("Invalid route geometry");
 					if (request.signal.aborted) return;
 					overviewRouteDetails.set(id, { route });
-					overviewRoutesChanged = true;
 				})
 				.catch(() => {
 					if (!request.signal.aborted) failedOverviewRoutes.add(id);
@@ -538,6 +558,7 @@ function mountMap(darkMap: boolean) {
 						instance.triggerRepaint();
 				});
 		}
+		if (routesChanged) renderOverviewRoutes(filtered);
 	});
 	map.once("load", () => {
 		mapContainer.dataset.mapPainted = "";
@@ -764,6 +785,8 @@ function mountMap(darkMap: boolean) {
 		map?.addSource("activities", {
 			type: "geojson",
 			maxzoom: 22,
+			// The overview code chooses which GPS points to keep for each zoom.
+			tolerance: 0,
 			data: { type: "FeatureCollection", features: [] },
 		});
 		map?.addLayer({
@@ -936,18 +959,6 @@ function mountMap(darkMap: boolean) {
 	};
 }
 
-function overviewRoutePoints(activity: Activity): Activity["route"] {
-	if (overviewRouteZoom < ROUTE_REFINEMENT_ZOOM) return activity.route;
-	const detail = overviewRouteDetails.get(activity.id);
-	if (!detail) return activity.route;
-	if (detail.display?.zoom !== overviewRouteZoom)
-		detail.display = {
-			zoom: overviewRouteZoom,
-			points: detailRouteAtZoom(detail.route, overviewRouteZoom),
-		};
-	return detail.display.points;
-}
-
 function renderOverviewRoutes(items: Activity[]) {
 	const source = map?.getSource("activities") as GeoJSONSource | undefined;
 	if (!source) return;
@@ -960,7 +971,9 @@ function renderOverviewRoutes(items: Activity[]) {
 				properties: { id: activity.id, kind: activity.kind },
 				geometry: {
 					type: "LineString",
-					coordinates: overviewRoutePoints(activity),
+					coordinates:
+						overviewRouteDetails.get(activity.id)?.display?.points ??
+						activity.route,
 				},
 			})),
 	});
@@ -1408,7 +1421,7 @@ function setRegionalOverview(expanded: boolean) {
 		map.setLayoutProperty(layer, "visibility", expanded ? "none" : "visible");
 }
 
-function mapPadding() {
+function mapPadding(sheetMode = mobileSheetMode) {
 	const zoomButton = mapContainer
 		.querySelector(".maplibregl-ctrl-zoom-in")
 		?.getBoundingClientRect();
@@ -1424,9 +1437,9 @@ function mapPadding() {
 				?.getBoundingClientRect().bottom ?? 64;
 		const top = Math.max(78, Math.round(toolbarBottom) + 14);
 		const wantedBottom =
-			mobileSheetMode === "focused"
+			sheetMode === "focused"
 				? 300
-				: mobileSheetMode === "short"
+				: sheetMode === "short"
 					? Math.min(350, window.innerHeight - 96) + 14
 					: Math.round(window.innerHeight * 0.8) + 14;
 		return {
@@ -1445,6 +1458,10 @@ function mapPadding() {
 		left: Math.round(activityPanel.getBoundingClientRect().right + 24),
 		right: Math.max(70, zoomInset),
 	};
+}
+
+function detailRouteFitOptions() {
+	return { padding: mapPadding("focused"), maxZoom: MAX_DETAIL_ROUTE_ZOOM };
 }
 
 function focusCity(city: CityVisit) {
@@ -1552,12 +1569,10 @@ function showSelectedOverview(activity: Activity) {
 }
 
 function drawDetailedRoute(activity: Activity) {
-	if (!map) return;
-	const bounds = new maplibregl.LngLatBounds();
-	for (const point of activity.route) bounds.extend(point);
+	const bounds = routeBounds(activity.route);
+	if (!map || !bounds) return;
 	map.fitBounds(bounds, {
-		padding: mapPadding(),
-		maxZoom: 16,
+		...detailRouteFitOptions(),
 		duration: 850,
 	});
 	map.once("moveend", () => {
