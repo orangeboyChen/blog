@@ -56,14 +56,14 @@ test("a region count retains the exact points it represents", () => {
 test("route refinement keeps more measured points as the map zoom increases", () => {
 	const route: MapPoint[] = [
 		[114, 22],
-		[114.0001, 22.000009],
+		[114.0001, 22.000012],
 		[114.0002, 22.0000018],
 		[114.0003, 22],
 	];
-	const overview = detailRouteAtZoom(route, 14);
-	const closer = detailRouteAtZoom(route, 17);
+	const overview = detailRouteAtZoom(route, 13);
+	const closer = detailRouteAtZoom(route, 15);
 	expect(overview).toHaveLength(2);
 	expect(closer.length).toBeGreaterThan(overview.length);
 	expect(closer.length).toBeLessThan(route.length);
-	expect(detailRouteAtZoom(route, 19)).toEqual(route);
+	expect(detailRouteAtZoom(route, 16)).toBe(route);
 });

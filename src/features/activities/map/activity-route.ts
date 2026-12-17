@@ -12,8 +12,8 @@ export function routeSamples(route: Route, limit: number): Route {
 	return samples;
 }
 
-export const ROUTE_REFINEMENT_ZOOM = 14;
-export const FULL_ROUTE_ZOOM = 19;
+export const ROUTE_REFINEMENT_ZOOM = 13;
+export const FULL_ROUTE_ZOOM = 16;
 
 export function detailRouteAtZoom(route: Route, zoom: number): Route {
 	if (zoom >= FULL_ROUTE_ZOOM) return route;

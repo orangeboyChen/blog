@@ -764,6 +764,8 @@ function mountMap(darkMap: boolean) {
 		map?.addSource("activities", {
 			type: "geojson",
 			maxzoom: 22,
+			// The overview code chooses which GPS points to keep for each zoom.
+			tolerance: 0,
 			data: { type: "FeatureCollection", features: [] },
 		});
 		map?.addLayer({

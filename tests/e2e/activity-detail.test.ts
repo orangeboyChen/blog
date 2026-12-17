@@ -1047,7 +1047,7 @@ test("Each activity has static link metadata and an independent share image outs
 		{ reduced: true },
 	));
 
-test("Overview routes gain measured points on zoom in and simplify again on zoom out", () =>
+test("Overview routes reach detail precision when zoomed in and simplify when zoomed out", () =>
 	withPage(
 		1440,
 		async (page) => {
@@ -1060,36 +1060,43 @@ test("Overview routes gain measured points on zoom in and simplify again on zoom
 								(feature: { properties: { id: string } }) =>
 									feature.properties.id === "e2e-ride",
 							);
-							if (ride)
-								document.documentElement.dataset.ridePointCount = String(
-									ride.geometry.coordinates.length,
+							if (ride) {
+								document.documentElement.dataset.rideCoordinates =
+									JSON.stringify(ride.geometry.coordinates);
+								document.documentElement.dataset.routeTileTolerance = String(
+									body.geojsonVtOptions.tolerance,
 								);
+							}
 						}
 						return Reflect.apply(target, worker, args);
 					},
 				});
 			});
+			const preview = [
+				[0.71, 0.71],
+				[0.73, 0.73],
+			];
+			const detail = [
+				preview[0],
+				[0.715, 0.715],
+				[0.7199, 0.7199],
+				[0.72, 0.72002],
+				[0.7201, 0.7201],
+				preview[1],
+			];
 			let requests = 0;
 			await page.route(url("/data/activity-routes/e2e-ride.json"), (route) => {
 				requests++;
-				return route.fulfill({
-					json: [
-						[0.71, 0.71],
-						[0.7199, 0.7199],
-						[0.72, 0.72002],
-						[0.7201, 0.7201],
-						[0.73, 0.73],
-					],
-				});
+				return route.fulfill({ json: detail });
 			});
-			const pointCount = (count: number) =>
+			const expectRoute = (coordinates: number[][]) =>
 				page.waitForFunction(
-					(count) => document.documentElement.dataset.ridePointCount === count,
-					String(count),
+					(route) => document.documentElement.dataset.rideCoordinates === route,
+					JSON.stringify(coordinates),
 				);
 			await open(page, "/activities/");
 			await mapPainted(page);
-			await pointCount(2);
+			await expectRoute(preview);
 			assert.equal(requests, 0);
 			const loaded = page.waitForResponse(
 				(response) =>
@@ -1101,15 +1108,19 @@ test("Overview routes gain measured points on zoom in and simplify again on zoom
 
 			const zoomIn = page.locator(".maplibregl-ctrl-zoom-in");
 			const zoomOut = page.locator(".maplibregl-ctrl-zoom-out");
-			for (let step = 0; step < 7; step++) await zoomIn.click();
-			await pointCount(5);
+			for (let step = 0; step < 2; step++) await zoomIn.click();
+			await expectRoute(detail);
+			assert.equal(
+				await page.locator("html").getAttribute("data-route-tile-tolerance"),
+				"0",
+			);
 			assert.equal(requests, 1);
 			assert.equal(await page.locator(".selected-route-popup").count(), 0);
 
-			for (let step = 0; step < 9; step++) await zoomOut.click();
-			await pointCount(2);
-			for (let step = 0; step < 9; step++) await zoomIn.click();
-			await pointCount(5);
+			for (let step = 0; step < 5; step++) await zoomOut.click();
+			await expectRoute(preview);
+			for (let step = 0; step < 5; step++) await zoomIn.click();
+			await expectRoute(detail);
 			assert.equal(requests, 1);
 		},
 		{ reduced: true },
