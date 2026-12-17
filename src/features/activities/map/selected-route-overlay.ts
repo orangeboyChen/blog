@@ -9,8 +9,6 @@ const SVG = "http://www.w3.org/2000/svg";
 const MARKER_RADIUS = 10.2;
 const HEAD_RADIUS = 7;
 const ROUTE_WIDTH = 3.5;
-// Keep a marker above the line and head while the route is still leaving it.
-const DEPARTURE_RADIUS = MARKER_RADIUS + 1 + HEAD_RADIUS + 1.5;
 
 function measure(route: Activity["route"]): Sample[] {
 	let distance = 0;
@@ -75,38 +73,6 @@ function kilometerLegs(samples: Sample[], distanceKm: number): Sample[][] {
 	return legs;
 }
 
-function departureBoundary(samples: ScreenSample[]): number {
-	const marker = samples[0];
-	const radiusSquared = DEPARTURE_RADIUS ** 2;
-	return samples.findIndex(
-		({ x, y }) => (x - marker.x) ** 2 + (y - marker.y) ** 2 > radiusSquared,
-	);
-}
-
-function boundaryPoint(
-	marker: ScreenSample,
-	inside: ScreenSample,
-	outside: ScreenSample,
-): ScreenSample {
-	const dx = outside.x - inside.x;
-	const dy = outside.y - inside.y;
-	const x = inside.x - marker.x;
-	const y = inside.y - marker.y;
-	const deltaSquared = dx * dx + dy * dy;
-	const dot = x * dx + y * dy;
-	const portion =
-		(Math.sqrt(
-			dot * dot + deltaSquared * (DEPARTURE_RADIUS ** 2 - x * x - y * y),
-		) -
-			dot) /
-		deltaSquared;
-	return {
-		x: inside.x + dx * portion,
-		y: inside.y + dy * portion,
-		progress: interpolate(inside.progress, outside.progress, portion),
-	};
-}
-
 function coordinateString({ x, y }: { x: number; y: number }): string {
 	return `${x.toFixed(2)},${y.toFixed(2)}`;
 }
@@ -154,17 +120,10 @@ function createKilometerMarker(kilometer: number) {
 }
 
 function createLeg(samples: Sample[], kilometer: number) {
-	const marker = kilometer ? createKilometerMarker(kilometer) : undefined;
-	const departure = marker
-		? document.createElementNS(SVG, "polyline")
-		: undefined;
-	const path = document.createElementNS(SVG, "polyline");
 	return {
 		samples,
-		marker,
-		departure,
-		path,
-		departurePoints: [] as ScreenSample[],
+		marker: kilometer ? createKilometerMarker(kilometer) : undefined,
+		path: document.createElementNS(SVG, "polyline"),
 		pathPoints: [] as ScreenSample[],
 	};
 }
@@ -185,12 +144,13 @@ export function createSelectedRouteOverlay(
 	head.setAttribute("r", String(HEAD_RADIUS));
 	head.setAttribute("aria-hidden", "true");
 
-	// The departure stroke is below its own kilometer marker. Strokes after
-	// it are painted later, so they cover that marker if the route returns.
-	for (const { departure, marker, path } of legs) {
-		if (departure && marker) svg.append(departure, marker);
+	const markers = document.createElementNS(SVG, "g");
+	for (const { marker, path } of legs) {
 		svg.append(path);
+		if (marker) markers.append(marker);
 	}
+	// Paint all kilometer labels above the strokes and the moving head.
+	svg.append(head, markers);
 	map.getCanvasContainer().append(svg);
 
 	let progress = 0;
@@ -201,15 +161,9 @@ export function createSelectedRouteOverlay(
 	let coordinates: Activity["route"] = [location, location];
 
 	const paintLeg = (index: number, progress: number) => {
-		const { departure, departurePoints, marker, path, pathPoints } =
-			legs[index];
-		if (departure) drawStroke(departure, departurePoints, progress);
-		if (marker) marker.removeAttribute("display");
+		const { marker, path, pathPoints } = legs[index];
+		marker?.removeAttribute("display");
 		drawStroke(path, pathPoints, progress);
-		return departure &&
-			progress < (pathPoints[0]?.progress ?? Number.POSITIVE_INFINITY)
-			? departure
-			: path;
 	};
 
 	const paint = () => {
@@ -220,12 +174,11 @@ export function createSelectedRouteOverlay(
 		);
 		for (let index = visibleLeg; index < active; index++) paintLeg(index, 1);
 		visibleLeg = active;
-		const stroke = paintLeg(active, progress);
+		paintLeg(active, progress);
 		if (progress === 1) {
 			head.remove();
 			return;
 		}
-		if (head.previousElementSibling !== stroke) stroke.after(head);
 		const position = map.project(location);
 		head.setAttribute("cx", position.x.toFixed(2));
 		head.setAttribute("cy", position.y.toFixed(2));
@@ -236,30 +189,14 @@ export function createSelectedRouteOverlay(
 		svg.style.display = visible ? "" : "none";
 		if (!visible) return;
 		for (const leg of legs) {
-			const points = leg.samples.map(({ coordinate, progress }) => {
+			leg.pathPoints = leg.samples.map(({ coordinate, progress }) => {
 				const { x, y } = map.project(coordinate);
 				return { x, y, progress };
 			});
-			leg.pathPoints = points;
-			if (!leg.marker) continue;
-			const origin = points[0];
-			leg.marker.setAttribute(
+			leg.marker?.setAttribute(
 				"transform",
-				`translate(${coordinateString(origin)})`,
+				`translate(${coordinateString(leg.pathPoints[0])})`,
 			);
-			const boundary = departureBoundary(points);
-			if (boundary < 0) {
-				leg.departurePoints = points;
-				leg.pathPoints = [];
-				continue;
-			}
-			const edge = boundaryPoint(
-				origin,
-				points[boundary - 1],
-				points[boundary],
-			);
-			leg.departurePoints = [...points.slice(0, boundary), edge];
-			leg.pathPoints = [edge, ...points.slice(boundary)];
 		}
 		visibleLeg = 0;
 		paint();

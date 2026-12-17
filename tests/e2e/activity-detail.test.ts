@@ -169,7 +169,7 @@ for (const width of [390, 1440]) {
 		));
 }
 
-test("Overlapping route strokes and kilometer markers keep travel order", () =>
+test("Kilometer markers stay above overlapping route strokes", () =>
 	withPage(1440, async (page) => {
 		await page.route(url("/data/activity-routes/e2e-run.json"), (route) =>
 			route.fulfill({
@@ -188,6 +188,16 @@ test("Overlapping route strokes and kilometer markers keep travel order", () =>
 		const overlay = page.locator(".activity-selected-route");
 		await overlay.locator(".activity-progress-marker").waitFor();
 		await overlay.locator('[aria-label="第 1 公里"]').waitFor();
+		const headBehindMarker = await overlay.evaluate((svg) => {
+			const head = svg.querySelector(".activity-progress-marker");
+			const marker = svg.querySelector(".activity-km-marker");
+			return Boolean(
+				head &&
+					marker &&
+					head.compareDocumentPosition(marker) &
+						Node.DOCUMENT_POSITION_FOLLOWING,
+			);
+		});
 		await page.locator(".activity-endpoint-marker.finish").waitFor();
 
 		assert.equal(await overlay.locator(".activity-progress-marker").count(), 0);
@@ -218,20 +228,14 @@ test("Overlapping route strokes and kilometer markers keep travel order", () =>
 								hit.matches(".activity-km-marker *") ||
 								hit.matches(".activity-selected-route polyline"),
 						);
-						return top?.closest(".activity-km-marker") === marker
-							? "marker"
-							: top?.matches("polyline") &&
-									(marker.compareDocumentPosition(top) &
-										Node.DOCUMENT_POSITION_FOLLOWING) !==
-										0
-								? "later stroke"
-								: null;
+						return top?.closest(".activity-km-marker") === marker;
 					});
 				} finally {
 					svg.style.removeProperty("pointer-events");
 				}
 			});
-		assert.deepEqual(await coverage(), ["later stroke", "marker"]);
+		assert.deepEqual(await coverage(), [true, true]);
+		assert.equal(headBehindMarker, true);
 		const oldPosition = await overlay
 			.locator('[aria-label="第 1 公里"]')
 			.getAttribute("transform");
@@ -242,7 +246,7 @@ test("Overlapping route strokes and kilometer markers keep travel order", () =>
 			const marker = document.querySelector('[aria-label="第 1 公里"]');
 			return marker && marker.getAttribute("transform") !== position;
 		}, oldPosition);
-		assert.deepEqual(await coverage(), ["later stroke", "marker"]);
+		assert.deepEqual(await coverage(), [true, true]);
 	}));
 
 test("A link to a workout without GPS preserves the All category", () =>
