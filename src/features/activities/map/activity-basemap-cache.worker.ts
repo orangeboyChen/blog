@@ -1,3 +1,6 @@
+/// <reference lib="webworker" />
+
+const worker = self as unknown as ServiceWorkerGlobalScope;
 const cachePrefix = "blog-activity-basemap-";
 const cacheName = `${cachePrefix}v1`;
 const maxEntries = 256;
@@ -5,11 +8,11 @@ const maxAgeSeconds = 7 * 24 * 60 * 60;
 const expiresHeader = "x-blog-tile-cache-expires";
 let pendingWrites = Promise.resolve();
 
-self.addEventListener("install", (event) => {
-	event.waitUntil(self.skipWaiting());
+worker.addEventListener("install", (event) => {
+	event.waitUntil(worker.skipWaiting());
 });
 
-self.addEventListener("activate", (event) => {
+worker.addEventListener("activate", (event) => {
 	event.waitUntil(
 		caches
 			.keys()
@@ -21,11 +24,11 @@ self.addEventListener("activate", (event) => {
 				),
 			)
 			.catch(() => {})
-			.then(() => self.clients.claim()),
+			.then(() => worker.clients.claim()),
 	);
 });
 
-function isVersionedTile(request) {
+function isVersionedTile(request: Request) {
 	if (
 		request.method !== "GET" ||
 		request.mode !== "cors" ||
@@ -49,7 +52,7 @@ function isVersionedTile(request) {
 	);
 }
 
-function expiration(response) {
+function expiration(response: Response) {
 	if (response.status !== 200 || response.type !== "cors") return 0;
 	const cacheControl = response.headers.get("Cache-Control") ?? "";
 	if (/\b(no-store|no-cache|private)\b/i.test(cacheControl)) return 0;
@@ -60,7 +63,12 @@ function expiration(response) {
 		: 0;
 }
 
-function storeTile(cache, request, response, expiresAt) {
+function storeTile(
+	cache: Cache,
+	request: Request,
+	response: Response,
+	expiresAt: number,
+) {
 	const headers = new Headers(response.headers);
 	headers.set(expiresHeader, String(expiresAt));
 	headers.delete("Content-Encoding");
@@ -80,9 +88,9 @@ function storeTile(cache, request, response, expiresAt) {
 	return pendingWrites;
 }
 
-async function tileResponse(event) {
+async function tileResponse(event: FetchEvent) {
 	const { request } = event;
-	let cache;
+	let cache: Cache | undefined;
 	try {
 		cache = await caches.open(cacheName);
 		const cached = await cache.match(request);
@@ -107,6 +115,6 @@ async function tileResponse(event) {
 	return response;
 }
 
-self.addEventListener("fetch", (event) => {
+worker.addEventListener("fetch", (event) => {
 	if (isVersionedTile(event.request)) event.respondWith(tileResponse(event));
 });
