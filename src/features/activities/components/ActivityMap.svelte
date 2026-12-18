@@ -77,7 +77,7 @@ let activityPanel: HTMLElement;
 let map: MapLibreMap | undefined;
 let mapReady = false;
 export let activities: ActivityPreview[];
-export let names: Record<string, string>;
+export let names: Record<string, string> = {};
 export let detailActivityId: string | undefined = undefined;
 export let initialKind: ActivityTab = "all";
 export let overviewRevision: string | undefined = undefined;

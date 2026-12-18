@@ -3,6 +3,10 @@ import MapLayout from "@layouts/MapLayout.astro";
 import type { GetStaticPaths } from "astro";
 import ActivityMap from "@/features/activities/components/ActivityMap.svelte";
 import {
+	type ActivityPreview,
+	isTrackKind,
+} from "@/features/activities/data/activities";
+import {
 	activityPreview,
 	activityShareEntries,
 	readActivityOverview,
@@ -18,20 +22,28 @@ import { url } from "@/utils/url-utils";
 export const getStaticPaths = (async () => {
 	const entries = await activityShareEntries();
 	const { data, revision: overviewRevision } = await readActivityOverview();
-	const summaries = data.activities.map((activity) => ({
-		...activity,
-		route: routeSamples(activity.route, 24),
-	}));
+	const summaries = data.activities.map(
+		(activity): ActivityPreview => ({
+			...activity,
+			title: isTrackKind(activity.kind)
+				? (data.names[activity.id] ?? activity.title)
+				: activity.title,
+			route: routeSamples(activity.route, 16).map(([longitude, latitude]) => [
+				Number(longitude.toFixed(5)),
+				Number(latitude.toFixed(5)),
+			]),
+		}),
+	);
 	return entries.map(({ params, props }) => ({
 		params,
-		props: { ...props, summaries, names: data.names, overviewRevision },
+		props: { ...props, summaries, overviewRevision },
 	}));
 }) satisfies GetStaticPaths;
 type Props = Awaited<ReturnType<typeof getStaticPaths>>[number]["props"];
-const { activity, title, summaries, names, overviewRevision } = Astro.props;
+const { activity, title, summaries, overviewRevision } = Astro.props;
 const preview = activityPreview(activity);
 const activities = summaries.map((summary) =>
-	summary.id === activity.id ? preview : summary,
+	summary.id === activity.id ? { ...summary, route: preview.route } : summary,
 );
 const description = activityShareDetails(activity)
 	.map(({ text }) => text)
@@ -40,5 +52,5 @@ const description = activityShareDetails(activity)
 
 <MapLayout title={title} description={description} image={activityImagePath(activity.id)} imageAlt={title} noindex>
     {preview.routeRevision && <link slot="head" rel="preload" as="fetch" href={url(activityRouteDataPath(preview))} crossorigin="anonymous" />}
-    <ActivityMap client:after-navigation {activities} {names} detailActivityId={activity.id} {overviewRevision} />
+    <ActivityMap client:after-navigation {activities} detailActivityId={activity.id} {overviewRevision} />
 </MapLayout>
