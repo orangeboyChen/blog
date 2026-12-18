@@ -3,7 +3,7 @@ import Icon from "@iconify/svelte";
 import type { GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
 import * as maplibregl from "maplibre-gl";
 import { OverlayScrollbars } from "overlayscrollbars";
-import { onMount, tick } from "svelte";
+import { onMount, type Snippet, tick } from "svelte";
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import LightDarkSwitch from "@/components/navigation/LightDarkSwitch.svelte";
@@ -33,12 +33,12 @@ import {
 	type HeatmapSegment,
 } from "../data/activity-heatmap";
 import {
-	ACTIVITY_OVERVIEW_PATH,
 	type ActivityTab,
 	activityCategoryPath,
 	activityCategoryTitle,
 	activityDetailPath,
-	activityRouteKey,
+	activityOverviewPath,
+	activityRouteDataPath,
 	activityTabs,
 } from "../data/activity-links";
 import {
@@ -80,6 +80,8 @@ export let activities: ActivityPreview[];
 export let names: Record<string, string>;
 export let detailActivityId: string | undefined = undefined;
 export let initialKind: ActivityTab = "all";
+export let initialList: Snippet | undefined = undefined;
+export let overviewRevision: string | undefined = undefined;
 const initialDetail = activities.find(({ id }) => id === detailActivityId);
 let standalone = Boolean(detailActivityId);
 let overviewStatus: "pending" | "loading" | "ready" | "failed" =
@@ -337,10 +339,13 @@ onMount(() => {
 		const retry = overviewStatus === "failed";
 		overviewStatus = "loading";
 		try {
-			const response = await fetch(url(ACTIVITY_OVERVIEW_PATH), {
-				signal: overviewRequest.signal,
-				cache: retry ? "reload" : "default",
-			});
+			const response = await fetch(
+				url(activityOverviewPath(overviewRevision)),
+				{
+					signal: overviewRequest.signal,
+					cache: retry ? "reload" : "default",
+				},
+			);
 			if (!response.ok) throw new Error("Activity overview unavailable");
 			const overview: {
 				activities: ActivityPreview[];
@@ -362,16 +367,19 @@ onMount(() => {
 			if (!overviewRequest.signal.aborted) overviewStatus = "failed";
 		}
 	};
+	let mapPainted = false;
 	const loadDesktopOverview = () => {
-		if (desktop.matches) void loadActivityOverview?.();
+		if (desktop.matches && mapPainted) void loadActivityOverview?.();
 	};
 	desktop.addEventListener("change", loadDesktopOverview);
-	void loadDesktopOverview();
 
 	let cleanupMap: (() => void) | undefined;
 	const start = () => {
 		if (!mapContainer?.isConnected) return;
-		cleanupMap = mountMap(darkMap);
+		cleanupMap = mountMap(darkMap, () => {
+			mapPainted = true;
+			loadDesktopOverview();
+		});
 	};
 	const entry = pendingMapRendering();
 	if (entry) void entry.then(start);
@@ -433,7 +441,7 @@ async function restoreActivityFromUrl() {
 		document.documentElement.classList.remove("activity-link-pending");
 }
 
-function mountMap(darkMap: boolean) {
+function mountMap(darkMap: boolean, onFirstPaint: () => void) {
 	const finishAnimationOnMapInput = () => {
 		if (!selectedActivityId) return;
 		selectionZoomChanged = true;
@@ -448,11 +456,14 @@ function mountMap(darkMap: boolean) {
 	maplibregl.setWorkerUrl(workerUrl);
 	const overviewRequests = new Map<string, AbortController>();
 	const failedOverviewRoutes = new Set<string>();
+	const bounds = initialDetail?.routeBounds;
 	const instance = new maplibregl.Map({
 		container: mapContainer,
 		style: darkMap ? DARK_MAP_STYLE : LIGHT_MAP_STYLE,
 		center: [113.95, 22.55],
 		zoom: 9,
+		bounds,
+		fitBoundsOptions: bounds ? detailRouteFitOptions() : undefined,
 	});
 	map = instance;
 	const attribution = mapContainer.querySelector<HTMLDetailsElement>(
@@ -529,7 +540,7 @@ function mountMap(darkMap: boolean) {
 			if (displayZoom === undefined) continue;
 			const request = new AbortController();
 			overviewRequests.set(id, request);
-			void fetch(url(`/data/activity-routes/${activityRouteKey(id)}.json`), {
+			void fetch(url(activityRouteDataPath(activity)), {
 				signal: request.signal,
 			})
 				.then(async (response) => {
@@ -563,6 +574,7 @@ function mountMap(darkMap: boolean) {
 	map.once("load", () => {
 		mapContainer.dataset.mapPainted = "";
 		document.dispatchEvent(new Event("activity-map-painted"));
+		onFirstPaint();
 	});
 	const selectedRouteLayers = [
 		"selected-route-hits",
@@ -914,7 +926,7 @@ function mountMap(darkMap: boolean) {
 			},
 		});
 		mapReady = true;
-		preserveViewport = hasLoadedStyle;
+		preserveViewport = hasLoadedStyle || Boolean(pendingActivity && bounds);
 		hasLoadedStyle = true;
 		renderRoutes(filtered, cities);
 		preserveViewport = false;
@@ -933,7 +945,7 @@ function mountMap(darkMap: boolean) {
 			updateSelectedRouteHits(instance, routeOverlay.coordinates);
 		else if (detailedActivity) drawDetailedRoute(detailedActivity);
 	});
-	instance.once("style.load", () => {
+	instance.once("load", () => {
 		fetch(`${import.meta.env.BASE_URL}data/china-provinces.geojson`)
 			.then((response) => response.json())
 			.then((data: RegionCollection) => {
@@ -1490,7 +1502,7 @@ function focusCity(city: CityVisit) {
 }
 
 function focusActivity(
-	activity: Activity,
+	activity: ActivityPreview,
 	toggleOnRepeat = true,
 	updateUrl = true,
 ) {
@@ -1542,10 +1554,9 @@ function focusActivity(
 	void tick().then(async () => {
 		let route = activity.route;
 		try {
-			const response = await fetch(
-				url(`/data/activity-routes/${activityRouteKey(activity.id)}.json`),
-				{ signal: request.signal },
-			);
+			const response = await fetch(url(activityRouteDataPath(activity)), {
+				signal: request.signal,
+			});
 			if (response.ok) route = await response.json();
 		} catch {
 			// The rendered overview is also usable if the detailed route is unavailable.
@@ -1629,8 +1640,12 @@ async function scrollActivityIntoView(
 		...activityPanel.querySelectorAll<HTMLElement>(
 			".activity-items .activity-item",
 		),
-	].find((item) => item.dataset.activityId === id);
-	const entry = row?.closest<HTMLElement>(".activity-entry");
+	].find(
+		(item) =>
+			item.dataset.activityId === id ||
+			item.getAttribute("href") === url(activityDetailPath(id)),
+	);
+	const entry = row?.closest<HTMLElement>(".activity-entry") ?? row;
 	const list = entry?.closest<HTMLElement>(".activity-items");
 	if (!entry || !list || list.clientHeight === 0) return;
 	const rowRect = entry.getBoundingClientRect();
@@ -1670,6 +1685,7 @@ function selectKind(kind: ActivityTab) {
 		visitActivityIndex(kind);
 		return;
 	}
+	if (overviewStatus === "pending") void loadActivityOverview?.();
 	applyCategory(kind);
 	syncActivityUrl(null);
 }
@@ -1935,12 +1951,17 @@ function finishSheetDrag(mode: SheetMode | null) {
 		{#if !standalone}<div class="mobile-sheet-top"><MobileSheetControls mode={mobileSheetMode} activeTab={mobileSheetTab} showGoals={selectedKind === "all" || selectedKind === "run"} showData={selectedKind === "run" || selectedKind === "hike" || selectedKind === "ride"} goalLabel={selectedKind === "run" ? "跑量" : "目标"} onModeChange={changeMobileSheetMode} onTabChange={changeMobileSheetTab} onDragHeight={updateSheetDragHeight} onDragEnd={finishSheetDrag} /></div>{/if}
 		{#if focusedActivity}<div class="focused-activity"><MobileActivityDetail activity={focusedActivity} title={names[focusedActivity.id] ?? focusedActivity.title} dateLabel={formatActivityDate(focusedActivity.date)} {standalone} onBack={returnToMobileActivities} /></div>{/if}
 		{#if overviewStatus !== "ready"}
-			<section class="activity-card overview-status" aria-label="沿途记录">
+			<section class="activity-card initial-overview" aria-label="沿途记录">
+				<div class="panel-intro"><h1>{activityCategoryTitle(selectedKind)}</h1></div>
+				<div class="activity-section">
+					<div class="activity-heading"><h2>{selectedKind === "other" ? "其他运动" : "活动轨迹"}</h2></div>
+					{@render initialList?.()}
+				</div>
 				{#if overviewStatus === "failed"}
-					<p class="empty" role="status">活动列表加载失败。</p>
-					<button type="button" class="btn-plain" onclick={() => void loadActivityOverview?.()}>重试</button>
-				{:else}
-					<p class="empty" role="status">正在加载活动列表…</p>
+					<div class="overview-status">
+						<p class="empty" role="status">活动筛选和统计加载失败。</p>
+						<button type="button" class="btn-plain" onclick={() => void loadActivityOverview?.()}>重试</button>
+					</div>
 				{/if}
 			</section>
 		{:else}
@@ -2029,7 +2050,7 @@ function finishSheetDrag(mode: SheetMode | null) {
 	.activity-panel { --thumbnail-size: 3rem; position: absolute; top: 5.5rem; left: var(--activity-edge); display: flex; flex-direction: column; gap: .75rem; width: var(--panel-width); height: min(48rem, calc(100svh - 6.75rem)); }
 	.activity-card { border-radius: 1rem; background: var(--activity-surface); }
 	.activity-card { @include sharedCard.shell; --activity-card-inline-padding: 1.1rem; display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: hidden; padding-inline: 0; padding-bottom: 0; }
-	.activity-card.overview-status { align-items: start; gap: .55rem; padding-inline: var(--activity-card-inline-padding); }
+	.overview-status { display: flex; align-items: center; gap: .55rem; padding: .55rem var(--activity-card-inline-padding); }
 	.overview-status .empty { margin: 0; }
 	.activity-card.day-filtered { flex: none; }
 	.activity-card.day-filtered .activity-section { flex: none; }
@@ -2084,8 +2105,9 @@ function finishSheetDrag(mode: SheetMode | null) {
 	.activity-items { @include sharedCard.list; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; column-gap: .35rem; min-height: 0; padding-block-end: .75rem; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-color: var(--activity-scrollbar) transparent; scrollbar-width: thin; }
 	.activity-items::-webkit-scrollbar { width: 6px; }
 	.activity-items::-webkit-scrollbar-thumb { border-radius: 1rem; background: var(--activity-scrollbar); }
-	.activity-entry { min-width: 0; align-self: start; border-radius: .8rem; transition: background-color 160ms ease; }
+	.activity-entry { position: relative; min-width: 0; align-self: start; border-radius: .8rem; transition: background-color 160ms ease; }
 	.activity-entry > .activity-item { width: 100%; }
+	.activity-entry > .activity-item::after { position: absolute; z-index: 1; inset: 0; content: ""; }
 	.activity-entry > .activity-item:hover { background-color: transparent; }
 	@media (hover: hover) {
 		.activity-entry:hover { @include sharedCard.row-hover; }
@@ -2093,6 +2115,7 @@ function finishSheetDrag(mode: SheetMode | null) {
 	.activity-entry.selected { background-color: var(--activity-selected); }
 	.activity-entry:has(.activity-entry-badges) > .activity-item { padding-block-end: 0; }
 	.activity-entry-badges { margin-inline: calc(var(--thumbnail-size) + 1.05rem) .45rem; padding-bottom: .35rem; }
+	.activity-entry-badges :global(a.race-badge) { position: relative; z-index: 2; }
 	.other-symbol { display: grid; place-items: center; width: var(--thumbnail-size, 3rem); height: var(--thumbnail-size, 3rem); flex: none; border-radius: .72rem; background: var(--activity-other); color: #5d87a8; }
 	.workout-popup { position: absolute; z-index: 1; top: 50%; inset-inline: calc(var(--panel-width) + 2 * var(--activity-edge)) var(--activity-edge); transform: translateY(-50%); width: min(17.75rem, calc(100% - var(--panel-width) - 3 * var(--activity-edge))); margin-inline: auto; background: var(--activity-surface-solid); color: var(--activity-text); overflow-wrap: anywhere; }
 	.workout-popup,
@@ -2149,6 +2172,7 @@ function finishSheetDrag(mode: SheetMode | null) {
 		.activity-panel .mobile-hidden { display: none; }
 		.activity-panel.sheet-focused .focused-activity { display: flex; flex: 1; min-height: 0; }
 		.activity-panel.sheet-focused .activity-card { display: none; }
+		.initial-overview { display: none; }
 		.goal-content { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; padding-bottom: var(--browser-bar-extent); scrollbar-color: var(--activity-scrollbar) transparent; scrollbar-width: thin; }
 		.goal-content::-webkit-scrollbar { width: 5px; }
 		.goal-content::-webkit-scrollbar-thumb { border-radius: 1rem; background: var(--activity-scrollbar); }

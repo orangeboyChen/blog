@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { devices, webkit } from "playwright";
 import { browserSuite } from "./browser";
 
-const { start, close, open, withPage, url } = browserSuite(webkit);
+const { start, close, open, withPage, url, activityDataUrl } =
+	browserSuite(webkit);
 beforeAll(start);
 afterAll(close);
 const phone = devices["iPhone 15"];
@@ -102,10 +103,13 @@ test("iPhone WebKit opens a direct activity link without the desktop overview", 
 		width,
 		async (page) => {
 			let overviewRequests = 0;
-			await page.route(url("/data/activity-overview.json"), (route) => {
-				overviewRequests += 1;
-				return route.abort();
-			});
+			await page.route(
+				activityDataUrl("/data/activity-overview.json"),
+				(route) => {
+					overviewRequests += 1;
+					return route.abort();
+				},
+			);
 			await open(page, "/activities/e2e-run/");
 			const detail = page.getByRole("region", { name: "活动详情" });
 			await detail.waitFor();

@@ -1,28 +1,51 @@
 ---
 import MapLayout from "@layouts/MapLayout.astro";
 import type { GetStaticPaths } from "astro";
+import ActivityDetailList from "@/features/activities/components/ActivityDetailList.astro";
 import ActivityMap from "@/features/activities/components/ActivityMap.svelte";
+import ActivityRoutePreview from "@/features/activities/components/ActivityRoutePreview.astro";
+import { isTrackKind } from "@/features/activities/data/activities";
 import {
 	activityPreview,
 	activityShareEntries,
+	readActivityOverview,
 } from "@/features/activities/data/activities-server";
+import { formatActivityDate } from "@/features/activities/data/activity-format";
 import {
-	ACTIVITY_OVERVIEW_PATH,
+	activityDetailPath,
 	activityImagePath,
+	activityRouteDataPath,
 } from "@/features/activities/data/activity-links";
 import { activityShareDetails } from "@/features/activities/data/activity-sharing";
 import { url } from "@/utils/url-utils";
 
-export const getStaticPaths = (async () =>
-	activityShareEntries()) satisfies GetStaticPaths;
-type Props = Awaited<ReturnType<typeof activityShareEntries>>[number]["props"];
-const { activity, title } = Astro.props;
+export const getStaticPaths = (async () => {
+	const entries = await activityShareEntries();
+	const rows = entries.map(({ props: { activity, title } }) => ({
+		href: url(activityDetailPath(activity.id)),
+		kind: isTrackKind(activity.kind) ? activity.kind : ("other" as const),
+		title,
+		date: formatActivityDate(activity.date),
+		distance: activity.distanceKm,
+	}));
+	return entries.map(({ params, props }) => ({
+		params,
+		props: { ...props, rows },
+	}));
+}) satisfies GetStaticPaths;
+type Props = Awaited<ReturnType<typeof getStaticPaths>>[number]["props"];
+const { activity, title, rows } = Astro.props;
+const { revision: overviewRevision } = await readActivityOverview();
+const preview = activityPreview(activity);
 const description = activityShareDetails(activity)
 	.map(({ text }) => text)
 	.join(" · ");
 ---
 
 <MapLayout title={title} description={description} image={activityImagePath(activity.id)} imageAlt={title} noindex>
-    <link slot="head" rel="preload" as="fetch" href={url(ACTIVITY_OVERVIEW_PATH)} media="(width > 800px)" crossorigin="anonymous" />
-    <ActivityMap client:after-navigation activities={[activityPreview(activity)]} names={{ [activity.id]: title }} detailActivityId={activity.id} />
+    {preview.routeRevision && <link slot="head" rel="preload" as="fetch" href={url(activityRouteDataPath(preview))} crossorigin="anonymous" />}
+    <ActivityMap client:after-navigation activities={[preview]} names={{ [activity.id]: title }} detailActivityId={activity.id} {overviewRevision}>
+        <ActivityDetailList slot="initialList" {rows} currentHref={url(activityDetailPath(activity.id))} />
+    </ActivityMap>
+    {preview.routeRevision && <ActivityRoutePreview route={preview.route} kind={preview.kind} />}
 </MapLayout>

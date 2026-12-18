@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import {
 	isLoopRoute,
@@ -19,6 +20,7 @@ import { addActivityPlaces, specificRoutePlace } from "./activity-places";
 import { withRunningRecords } from "./activity-records";
 
 let activitiesSnapshot: Promise<Activity[]> | undefined;
+let overviewSnapshot: ReturnType<typeof buildActivityOverview> | undefined;
 
 async function loadActivities(): Promise<Activity[]> {
 	const {
@@ -53,6 +55,27 @@ async function loadActivities(): Promise<Activity[]> {
 export function readActivities(): Promise<Activity[]> {
 	activitiesSnapshot ??= loadActivities().then(withRunningRecords);
 	return activitiesSnapshot;
+}
+
+function activityRevision(value: unknown): string {
+	return createHash("sha256")
+		.update(JSON.stringify(value))
+		.digest("hex")
+		.slice(0, 16);
+}
+
+async function buildActivityOverview() {
+	const activities = await readActivities();
+	const data = {
+		activities: activities.map(activityPreview),
+		names: activityNames(activities),
+	};
+	return { data, revision: activityRevision(data) };
+}
+
+export function readActivityOverview() {
+	overviewSnapshot ??= buildActivityOverview();
+	return overviewSnapshot;
 }
 
 export function activityNames(
@@ -104,6 +127,8 @@ export function activityPreview(activity: Activity): ActivityPreview {
 	const { place, placeEn, dayOrder, ...preview } = activity;
 	return {
 		...preview,
+		routeRevision:
+			activity.route.length >= 2 ? activityRevision(activity.route) : undefined,
 		routeBounds: routeBounds(activity.route),
 		route: simplifyRoute(activity.route, 4).map(([longitude, latitude]) => [
 			Number(longitude.toFixed(6)),

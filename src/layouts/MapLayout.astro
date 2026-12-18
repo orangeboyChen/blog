@@ -1,4 +1,8 @@
 ---
+import {
+	DARK_MAP_STYLE,
+	LIGHT_MAP_STYLE,
+} from "@/features/activities/map/map-styles";
 import Layout from "./Layout.astro";
 
 interface Props {
@@ -14,6 +18,14 @@ const { title, description, image, imageAlt, noindex } = Astro.props;
 
 <Layout title={title} description={description} image={image} imageAlt={imageAlt} noindex={noindex} showBanner={false} bodyClass="map-page">
     <meta slot="head" name="theme-color" content="#f2f2ef" />
+    <script slot="head" is:inline define:vars={{ lightStyle: LIGHT_MAP_STYLE, darkStyle: DARK_MAP_STYLE }}>
+        const preload = document.createElement("link");
+        preload.rel = "preload";
+        preload.as = "fetch";
+        preload.crossOrigin = "anonymous";
+        preload.href = document.documentElement.classList.contains("dark") ? darkStyle : lightStyle;
+        document.head.append(preload);
+    </script>
     <slot name="head" slot="head" />
     <div id="page-shell" class="map-page-shell">
     <main id="swup-container" class="map-content"><slot /></main>

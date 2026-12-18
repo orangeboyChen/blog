@@ -48,6 +48,10 @@ export function browserSuite(engine: BrowserType = chromium) {
 	}
 
 	const url = (path: string) => new URL(path, server.url).href;
+	const activityDataUrl = (path: string) => (target: URL) =>
+		target.origin === server.url.origin &&
+		target.pathname === path &&
+		/^[0-9a-f]{16}$/.test(target.searchParams.get("v") ?? "");
 
 	async function withPage(
 		width: number,
@@ -132,5 +136,5 @@ export function browserSuite(engine: BrowserType = chromium) {
 		);
 	}
 
-	return { start, close, open, url, withPage };
+	return { start, close, open, url, activityDataUrl, withPage };
 }

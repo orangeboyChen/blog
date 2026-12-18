@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import type { Page } from "playwright";
 import { browserSuite } from "./browser";
 
-const { start, close, open, withPage, url } = browserSuite();
+const { start, close, open, withPage, url, activityDataUrl } = browserSuite();
 beforeAll(start);
 afterAll(close);
 const mapPainted = (page: Page) =>
@@ -48,13 +48,15 @@ for (const width of [390, 1440]) {
 						};
 						requestAnimationFrame(sample);
 					});
-					const routeUrl = url(
-						`/data/activity-routes/${encodeURIComponent(id)}.json`,
-					);
+					const routePath = `/data/activity-routes/${encodeURIComponent(id)}.json`;
 					const routeResponses: { status: number; pathname: string }[] = [];
 					let requestedOverview = false;
 					page.on("request", (request) => {
-						if (request.url() === url("/data/activity-overview.json"))
+						if (
+							activityDataUrl("/data/activity-overview.json")(
+								new URL(request.url()),
+							)
+						)
 							requestedOverview = true;
 					});
 					page.on("response", (response) => {
@@ -74,7 +76,7 @@ for (const width of [390, 1440]) {
 					assert(
 						routeResponses.some(
 							({ status, pathname }) =>
-								status === 200 && pathname === new URL(routeUrl).pathname,
+								status === 200 && pathname === routePath,
 						),
 						JSON.stringify(routeResponses),
 					);
@@ -171,15 +173,17 @@ for (const width of [390, 1440]) {
 
 test("Kilometer markers stay above overlapping route strokes", () =>
 	withPage(1440, async (page) => {
-		await page.route(url("/data/activity-routes/e2e-run.json"), (route) =>
-			route.fulfill({
-				json: [
-					[0.01, 0.01],
-					[0.03, 0.01],
-					[0.01, 0.01],
-					[0.03, 0.02],
-				],
-			}),
+		await page.route(
+			activityDataUrl("/data/activity-routes/e2e-run.json"),
+			(route) =>
+				route.fulfill({
+					json: [
+						[0.01, 0.01],
+						[0.03, 0.01],
+						[0.01, 0.01],
+						[0.03, 0.02],
+					],
+				}),
 		);
 		await open(page, "/activities/type/run/");
 		await mapPainted(page);
@@ -372,24 +376,23 @@ test("Loading overview data behind a GPS-free workout keeps the desktop zoom", (
 		1440,
 		async (page) => {
 			const releaseOverview = Promise.withResolvers<void>();
-			await page.route(url("/data/activity-overview.json"), async (route) => {
-				await releaseOverview.promise;
-				await route.continue();
-			});
-			const rows = page.locator(".activity-items .activity-item");
+			await page.route(
+				activityDataUrl("/data/activity-overview.json"),
+				async (route) => {
+					await releaseOverview.promise;
+					await route.continue();
+				},
+			);
+			const overview = page.locator(".activity-card .heatmap-section");
 			try {
 				await open(page, "/activities/e2e-swim-2026/?category=all");
 				await mapPainted(page);
 				await page.locator(".workout-popup").waitFor();
-				await page.getByText("正在加载活动列表…").waitFor();
-				assert.equal(await rows.count(), 0);
+				await page.locator(".initial-activity-items").waitFor();
+				assert.equal(await overview.count(), 0);
 				const zoomIn = await zoomMapToLimit(page);
 				releaseOverview.resolve();
-				await page.waitForFunction(
-					() =>
-						document.querySelectorAll(".activity-items .activity-item").length >
-						1,
-				);
+				await overview.waitFor();
 				assert(await zoomIn.isDisabled());
 			} finally {
 				releaseOverview.resolve();
@@ -398,61 +401,51 @@ test("Loading overview data behind a GPS-free workout keeps the desktop zoom", (
 		{ reduced: true },
 	));
 
-test("The first desktop activity list on a direct link has the complete category", () =>
+test("A direct desktop link renders the complete category in HTML before the overview loads", () =>
 	withPage(
 		1440,
 		async (page) => {
 			const releaseOverview = Promise.withResolvers<void>();
-			await page.route(url("/data/activity-overview.json"), async (route) => {
-				await releaseOverview.promise;
-				await route.continue();
-			});
-			await page.addInitScript(() => {
-				const sample = () => {
-					const firstRows = document.querySelectorAll(
-						".activity-items .activity-item",
-					);
-					if (firstRows.length) {
-						document.documentElement.dataset.firstActivityRows = String(
-							firstRows.length,
-						);
-						return;
-					}
-					requestAnimationFrame(sample);
-				};
-				requestAnimationFrame(sample);
-			});
+			await page.route(
+				activityDataUrl("/data/activity-overview.json"),
+				async (route) => {
+					await releaseOverview.promise;
+					await route.continue();
+				},
+			);
 			try {
-				await open(page, "/activities/e2e-run/");
-				assert.equal(
-					await page
-						.locator('head link[rel="preload"][as="fetch"]')
-						.getAttribute("href"),
-					"/data/activity-overview.json",
+				const response = await page.request.get(url("/activities/e2e-run/"));
+				assert(response.ok());
+				const staticLinks = await page.evaluate(
+					(html) => {
+						const doc = new DOMParser().parseFromString(html, "text/html");
+						return Array.from(
+							doc.querySelectorAll(
+								'.initial-activity-items a[data-kind="run"]',
+							),
+							(link) => link.getAttribute("href"),
+						);
+					},
+					await response.text(),
 				);
-				await page.getByText("正在加载活动列表…").waitFor();
+				assert.equal(staticLinks.length, 4);
+				assert(staticLinks.includes("/activities/e2e-run-4/"));
+
+				await open(page, "/activities/e2e-run/");
+				const staticRows = page.locator(".initial-activity-items a:visible");
+				assert.equal(await staticRows.count(), 4);
+				assert.equal(await page.getByText("正在加载活动列表…").count(), 0);
 				await page.locator(".selected-route-popup").waitFor();
-				const rows = page.locator(".activity-items .activity-item");
-				assert.equal(await rows.count(), 0);
 				assert.equal(
 					await kind(page, "跑步").getAttribute("aria-pressed"),
 					"true",
 				);
 				releaseOverview.resolve();
-				await page.waitForFunction(
-					() =>
-						document.documentElement.dataset.firstActivityRows !== undefined,
-				);
-				assert.equal(
-					await page.locator("html").getAttribute("data-first-activity-rows"),
-					"4",
-				);
-				assert.equal(
-					await rows
-						.and(page.locator('[data-activity-id="e2e-run"]'))
-						.getAttribute("aria-pressed"),
-					"true",
-				);
+				await page
+					.locator(
+						'.activity-items [data-activity-id="e2e-run"][aria-pressed="true"]',
+					)
+					.waitFor();
 			} finally {
 				releaseOverview.resolve();
 			}
@@ -465,19 +458,116 @@ test("A desktop deep link keeps the selected activity when retrying its overview
 		1440,
 		async (page) => {
 			let overviewAvailable = false;
-			await page.route(url("/data/activity-overview.json"), async (route) => {
-				if (overviewAvailable) await route.continue();
-				else await route.fulfill({ status: 503 });
-			});
+			await page.route(
+				activityDataUrl("/data/activity-overview.json"),
+				async (route) => {
+					if (overviewAvailable) await route.continue();
+					else await route.fulfill({ status: 503 });
+				},
+			);
 			await open(page, "/activities/e2e-run/");
 			const popup = page.locator(".selected-route-popup");
 			await popup.waitFor();
-			await page.getByText("活动列表加载失败。").waitFor();
-			assert.equal(await page.locator(".activity-items").count(), 0);
+			await page.getByText("活动筛选和统计加载失败。").waitFor();
+			await page
+				.locator('.initial-activity-items [href="/activities/e2e-run-4/"]')
+				.waitFor();
 			overviewAvailable = true;
 			await page.getByRole("button", { name: "重试" }).click();
 			await page.locator('[data-activity-id="e2e-run-4"]').waitFor();
 			assert(await popup.isVisible());
+		},
+		{ reduced: true },
+	));
+
+test("The mobile detail starts the map style and route while scripts and the logo are pending", () =>
+	withPage(
+		390,
+		async (page) => {
+			const releaseMap = Promise.withResolvers<void>();
+			const releaseLogo = Promise.withResolvers<void>();
+			await page.route(/\/_astro\/ActivityMap\.[^/]+\.js$/, async (route) => {
+				await releaseMap.promise;
+				await route.continue();
+			});
+			await page.route(url("/favicon/orangeboy.svg"), async (route) => {
+				await releaseLogo.promise;
+				await route.continue();
+			});
+			const style = page.waitForRequest(
+				"https://tiles.openfreemap.org/styles/positron",
+			);
+			const routeUrl = activityDataUrl("/data/activity-routes/e2e-run.json");
+			const geometry = page.waitForRequest((request) =>
+				routeUrl(new URL(request.url())),
+			);
+			try {
+				await page.goto(url("/activities/e2e-run/"), { waitUntil: "commit" });
+				await Promise.all([style, geometry]);
+				const preview = page.locator(".activity-route-preview polyline");
+				await preview.waitFor({ state: "visible" });
+				assert.match(
+					(await preview.getAttribute("points")) ?? "",
+					/\d+\.\d+,\d+\.\d+ /,
+				);
+				assert.equal(await page.locator(".maplibregl-canvas").count(), 0);
+				releaseMap.resolve();
+				await mapPainted(page);
+				await preview.waitFor({ state: "hidden" });
+				assert.equal(
+					await page
+						.locator(".activity-toolbar .site-logo img")
+						.evaluate((logo: HTMLImageElement) => logo.complete),
+					false,
+				);
+				await page.locator(".activity-endpoint-marker.finish").waitFor();
+			} finally {
+				releaseMap.resolve();
+				releaseLogo.resolve();
+			}
+		},
+		{ colorScheme: "light", reduced: true },
+	));
+
+test("Revisiting an activity through Swup revalidates its HTML", () =>
+	withPage(
+		390,
+		async (page) => {
+			const path = "/activities/e2e-run/";
+			await page.addInitScript((activityPath) => {
+				const fetchPage = window.fetch;
+				window.fetch = (input, options) => {
+					if (
+						typeof input === "string" &&
+						new URL(input, location.href).pathname === activityPath
+					) {
+						const root = document.documentElement;
+						const modes = root.dataset.activityCacheModes ?? "";
+						root.dataset.activityCacheModes =
+							`${modes} ${options?.cache ?? "default"}`.trim();
+					}
+					return fetchPage(input, options);
+				};
+			}, path);
+			await open(page, "/about/");
+			const visit = (destination: string) =>
+				page.evaluate((target) => {
+					const swup = window.swup;
+					if (!swup) throw new Error("Swup is unavailable");
+					return new Promise<void>((resolve) => {
+						swup.hooks.once("visit:end", () => resolve());
+						void swup.navigate(target);
+					});
+				}, destination);
+			await visit(path);
+			await page.getByRole("region", { name: "活动详情" }).waitFor();
+			await visit("/about/");
+			await visit(path);
+			await page.getByRole("region", { name: "活动详情" }).waitFor();
+			assert.equal(
+				await page.locator("html").getAttribute("data-activity-cache-modes"),
+				"no-cache no-cache",
+			);
 		},
 		{ reduced: true },
 	));
@@ -842,10 +932,13 @@ test("Mobile hiking data and detail show accumulated ascent", () =>
 test("Clicking a selected map finishes route playback, then toggles the AQI popup", () =>
 	withPage(1440, async (page) => {
 		const routeResponse = Promise.withResolvers<void>();
-		await page.route("**/data/activity-routes/e2e-hike.json", async (route) => {
-			await routeResponse.promise;
-			await route.continue();
-		});
+		await page.route(
+			activityDataUrl("/data/activity-routes/e2e-hike.json"),
+			async (route) => {
+				await routeResponse.promise;
+				await route.continue();
+			},
+		);
 		await open(page, "/activities/e2e-hike/");
 		await mapPainted(page);
 		routeResponse.resolve();
@@ -884,8 +977,9 @@ for (const width of [390, 1440]) {
 					[0.625, 0.635],
 					[0.63, 0.64],
 				];
-				await page.route(url("/data/activity-routes/e2e-hike.json"), (route) =>
-					route.fulfill({ json: detailRoute }),
+				await page.route(
+					activityDataUrl("/data/activity-routes/e2e-hike.json"),
+					(route) => route.fulfill({ json: detailRoute }),
 				);
 				await page.addInitScript(() => {
 					Worker.prototype.postMessage = new Proxy(
@@ -1124,10 +1218,13 @@ test("Overview routes reach detail precision when zoomed in and simplify when zo
 				preview[1],
 			];
 			let requests = 0;
-			await page.route(url("/data/activity-routes/e2e-ride.json"), (route) => {
-				requests++;
-				return route.fulfill({ json: detail });
-			});
+			await page.route(
+				activityDataUrl("/data/activity-routes/e2e-ride.json"),
+				(route) => {
+					requests++;
+					return route.fulfill({ json: detail });
+				},
+			);
 			const expectRoute = (coordinates: number[][]) =>
 				page.waitForFunction(
 					(route) => document.documentElement.dataset.rideCoordinates === route,
@@ -1139,8 +1236,9 @@ test("Overview routes reach detail precision when zoomed in and simplify when zo
 			assert.equal(requests, 0);
 			const loaded = page.waitForResponse(
 				(response) =>
-					response.url() === url("/data/activity-routes/e2e-ride.json") &&
-					response.ok(),
+					activityDataUrl("/data/activity-routes/e2e-ride.json")(
+						new URL(response.url()),
+					) && response.ok(),
 			);
 			await open(page, "/activities/type/ride/");
 			await loaded;
