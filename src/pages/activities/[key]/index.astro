@@ -3,7 +3,6 @@ import MapLayout from "@layouts/MapLayout.astro";
 import type { GetStaticPaths } from "astro";
 import ActivityDetailList from "@/features/activities/components/ActivityDetailList.astro";
 import ActivityMap from "@/features/activities/components/ActivityMap.svelte";
-import ActivityRoutePreview from "@/features/activities/components/ActivityRoutePreview.astro";
 import { isTrackKind } from "@/features/activities/data/activities";
 import {
 	activityPreview,
@@ -47,5 +46,4 @@ const description = activityShareDetails(activity)
     <ActivityMap client:after-navigation activities={[preview]} names={{ [activity.id]: title }} detailActivityId={activity.id} {overviewRevision}>
         <ActivityDetailList slot="initialList" {rows} currentHref={url(activityDetailPath(activity.id))} />
     </ActivityMap>
-    {preview.routeRevision && <ActivityRoutePreview route={preview.route} kind={preview.kind} />}
 </MapLayout>

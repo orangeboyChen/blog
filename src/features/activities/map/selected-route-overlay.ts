@@ -9,6 +9,7 @@ const SVG = "http://www.w3.org/2000/svg";
 const MARKER_RADIUS = 10.2;
 const HEAD_RADIUS = 7;
 const ROUTE_WIDTH = 3.5;
+const HIT_RADIUS = 6;
 
 function measure(route: Activity["route"]): Sample[] {
 	let distance = 0;
@@ -128,6 +129,26 @@ function createLeg(samples: Sample[], kilometer: number) {
 	};
 }
 
+function hitsStroke(points: SVGPointList, point: { x: number; y: number }) {
+	if (points.length < 2) return false;
+	let start = points.getItem(0);
+	for (let index = 1; index < points.length; index++) {
+		const end = points.getItem(index);
+		const dx = end.x - start.x;
+		const dy = end.y - start.y;
+		const x = point.x - start.x;
+		const y = point.y - start.y;
+		const fraction = Math.max(
+			0,
+			Math.min(1, (x * dx + y * dy) / (dx * dx + dy * dy || 1)),
+		);
+		if ((x - fraction * dx) ** 2 + (y - fraction * dy) ** 2 <= HIT_RADIUS ** 2)
+			return true;
+		start = end;
+	}
+	return false;
+}
+
 export function createSelectedRouteOverlay(
 	map: MapLibreMap,
 	activity: Activity,
@@ -158,7 +179,6 @@ export function createSelectedRouteOverlay(
 	let location = route[0];
 	let visibleLeg = 0;
 	let visible = false;
-	let coordinates: Activity["route"] = [location, location];
 
 	const paintLeg = (index: number, progress: number) => {
 		const { marker, path, pathPoints } = legs[index];
@@ -207,8 +227,14 @@ export function createSelectedRouteOverlay(
 	project();
 
 	return {
-		get coordinates() {
-			return coordinates;
+		hits(point: { x: number; y: number }) {
+			return (
+				visible &&
+				legs.some(
+					({ path }, index) =>
+						index <= visibleLeg && hitsStroke(path.points, point),
+				)
+			);
 		},
 		draw(nextProgress: number) {
 			progress = nextProgress;
@@ -222,7 +248,6 @@ export function createSelectedRouteOverlay(
 				samples[segmentIndex],
 				progress,
 			).coordinate;
-			coordinates = [...route.slice(0, segmentIndex), location];
 			paint();
 		},
 		remove() {

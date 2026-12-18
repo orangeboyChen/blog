@@ -63,6 +63,7 @@ export function browserSuite(engine: BrowserType = chromium) {
 			height?: number;
 			mapAttribution?: boolean;
 			userAgent?: string;
+			basemapCache?: boolean;
 		} = {},
 	) {
 		const page = await browser.newPage({
@@ -71,11 +72,12 @@ export function browserSuite(engine: BrowserType = chromium) {
 			hasTouch: width < 600,
 			reducedMotion: options.reduced ? "reduce" : "no-preference",
 			colorScheme: options.colorScheme ?? (width < 600 ? "dark" : "light"),
-			serviceWorkers: "block",
+			serviceWorkers: options.basemapCache ? "allow" : "block",
 			userAgent: options.userAgent,
 		});
 		page.setDefaultTimeout(8000);
-		await page.route("**/*", async (route) => {
+		const routes = options.basemapCache ? page.context() : page;
+		await routes.route("**/*", async (route) => {
 			const request = route.request();
 			const target = new URL(request.url());
 			if (target.origin === server.url.origin) {

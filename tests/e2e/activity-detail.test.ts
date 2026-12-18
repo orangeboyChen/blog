@@ -480,10 +480,12 @@ test("A desktop deep link keeps the selected activity when retrying its overview
 		{ reduced: true },
 	));
 
-test("The mobile detail starts the map style and route while scripts and the logo are pending", () =>
+test("Reloading a mobile detail preloads the map without showing a fixed track", () =>
 	withPage(
 		390,
 		async (page) => {
+			await open(page, "/activities/e2e-run/?category=all");
+			await mapPainted(page);
 			const releaseMap = Promise.withResolvers<void>();
 			const releaseLogo = Promise.withResolvers<void>();
 			await page.route(/\/_astro\/ActivityMap\.[^/]+\.js$/, async (route) => {
@@ -497,23 +499,22 @@ test("The mobile detail starts the map style and route while scripts and the log
 			const style = page.waitForRequest(
 				"https://tiles.openfreemap.org/styles/positron",
 			);
+			const tileMetadata = page.waitForRequest(
+				"https://tiles.openfreemap.org/planet",
+			);
 			const routeUrl = activityDataUrl("/data/activity-routes/e2e-run.json");
 			const geometry = page.waitForRequest((request) =>
 				routeUrl(new URL(request.url())),
 			);
 			try {
-				await page.goto(url("/activities/e2e-run/"), { waitUntil: "commit" });
-				await Promise.all([style, geometry]);
-				const preview = page.locator(".activity-route-preview polyline");
-				await preview.waitFor({ state: "visible" });
-				assert.match(
-					(await preview.getAttribute("points")) ?? "",
-					/\d+\.\d+,\d+\.\d+ /,
-				);
+				await page.reload({ waitUntil: "commit" });
+				await Promise.all([style, tileMetadata, geometry]);
+				await page.locator(".activity-stage").waitFor({ state: "attached" });
+				assert.equal(await page.locator(".activity-stage polyline").count(), 0);
+				assert.equal(await page.locator(".activity-route-preview").count(), 0);
 				assert.equal(await page.locator(".maplibregl-canvas").count(), 0);
 				releaseMap.resolve();
 				await mapPainted(page);
-				await preview.waitFor({ state: "hidden" });
 				assert.equal(
 					await page
 						.locator(".activity-toolbar .site-logo img")
@@ -521,12 +522,72 @@ test("The mobile detail starts the map style and route while scripts and the log
 					false,
 				);
 				await page.locator(".activity-endpoint-marker.finish").waitFor();
+				assert.equal(await page.locator(".activity-selected-route").count(), 1);
+				assert.equal(
+					await kind(page, "全部").getAttribute("aria-pressed"),
+					"true",
+				);
 			} finally {
 				releaseMap.resolve();
 				releaseLogo.resolve();
 			}
 		},
 		{ colorScheme: "light", reduced: true },
+	));
+
+test("The basemap reuses versioned tiles on reload and fetches a new tile version", () =>
+	withPage(
+		390,
+		async (page) => {
+			const light = "https://tiles.openfreemap.org/planet/fixture-a/13/1/2.pbf";
+			const dark =
+				"https://tiles.basemaps.cartocdn.com/v/fixture-a/vectortiles/carto.streets/v2/13/1/2.mvt";
+			const next = light.replace("fixture-a", "fixture-b");
+			const requests: string[] = [];
+			await page.context().route(
+				(target) => [light, dark, next].includes(target.href),
+				(route) => {
+					const uri = route.request().url();
+					requests.push(uri);
+					return route.fulfill({
+						body: uri,
+						headers: {
+							"Access-Control-Allow-Origin": "*",
+							"Cache-Control": "public, max-age=3600",
+						},
+					});
+				},
+			);
+			const waitForCache = () =>
+				page.waitForFunction(() =>
+					navigator.serviceWorker.controller?.scriptURL.endsWith(
+						"/activity-basemap-cache.js",
+					),
+				);
+			const loadTile = (uri: string) =>
+				page.evaluate(async (tile) => {
+					const response = await fetch(tile);
+					if (!response.ok) throw new Error(`Tile status ${response.status}`);
+					return response.text();
+				}, uri);
+			await open(page, "/activities/e2e-run/");
+			await waitForCache();
+			assert.equal(await loadTile(light), light);
+			assert.equal(await loadTile(dark), dark);
+			await page.waitForFunction(
+				async ([lightTile, darkTile]) =>
+					Boolean(await caches.match(lightTile)) &&
+					Boolean(await caches.match(darkTile)),
+				[light, dark],
+			);
+			await page.reload({ waitUntil: "domcontentloaded" });
+			await waitForCache();
+			assert.equal(await loadTile(light), light);
+			assert.equal(await loadTile(dark), dark);
+			assert.equal(await loadTile(next), next);
+			assert.deepEqual(requests, [light, dark, next]);
+		},
+		{ basemapCache: true, reduced: true },
 	));
 
 test("Revisiting an activity through Swup revalidates its HTML", () =>
@@ -963,6 +1024,22 @@ test("Clicking a selected map finishes route playback, then toggles the AQI popu
 
 		await page.mouse.click(1050, 480);
 		await aqi.waitFor({ state: "visible", timeout: 1000 });
+	}));
+
+test("The activity map paints before route playback finishes", () =>
+	withPage(390, async (page) => {
+		await open(page, "/activities/e2e-run/?category=all");
+		await mapPainted(page);
+		await page
+			.locator(".activity-progress-marker")
+			.waitFor({ state: "attached" });
+		assert.equal(
+			await page.locator(".activity-endpoint-marker.finish").count(),
+			0,
+		);
+		await page
+			.locator(".activity-endpoint-marker.finish")
+			.waitFor({ state: "attached" });
 	}));
 
 for (const width of [390, 1440]) {

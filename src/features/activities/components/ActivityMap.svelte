@@ -308,6 +308,13 @@ function allHeatmapFill(segments: HeatmapSegment[]): string {
 }
 
 onMount(() => {
+	if (import.meta.env.PROD && "serviceWorker" in navigator) {
+		void navigator.serviceWorker
+			.register(url("/activity-basemap-cache.js"))
+			.catch(() => {
+				// The browser can still load the basemap if storage is unavailable.
+			});
+	}
 	let darkMap = document.documentElement.classList.contains("dark");
 	const syncThemeColor = () => {
 		const meta = document.querySelector<HTMLMetaElement>(
@@ -576,10 +583,7 @@ function mountMap(darkMap: boolean, onFirstPaint: () => void) {
 		document.dispatchEvent(new Event("activity-map-painted"));
 		onFirstPaint();
 	});
-	const selectedRouteLayers = [
-		"selected-route-hits",
-		"selected-route-overview-hit",
-	];
+	const selectedOverviewLayer = "selected-route-overview-hit";
 	instance.on("click", (event) => {
 		if (!mapReady || (!selectedActivityId && !activityWithoutTrack)) return;
 		// An overview layer may still have rendered features during the transition.
@@ -588,10 +592,12 @@ function mountMap(darkMap: boolean, onFirstPaint: () => void) {
 			if (window.innerWidth > 800) workoutPopupOpen = !workoutPopupOpen;
 			return;
 		}
-		const hit = instance.queryRenderedFeatures(event.point, {
-			layers: selectedRouteLayers,
-		});
-		if (hit.length) {
+		const hit =
+			routeOverlay?.hits(event.point) ||
+			instance.queryRenderedFeatures(event.point, {
+				layers: [selectedOverviewLayer],
+			}).length > 0;
+		if (hit) {
 			keepViewportOnOverviewLoad = true;
 			const mobile = window.innerWidth <= 800;
 			if (standalone) {
@@ -654,7 +660,7 @@ function mountMap(darkMap: boolean, onFirstPaint: () => void) {
 	});
 	const interactiveLayers = [
 		"activity-route-hits",
-		...selectedRouteLayers,
+		selectedOverviewLayer,
 		"city-hits",
 		"region-single-city-hits",
 		"region-count-circles",
@@ -667,6 +673,12 @@ function mountMap(darkMap: boolean, onFirstPaint: () => void) {
 			instance.getCanvas().style.cursor = "";
 		});
 	}
+	instance.on("mousemove", (event) => {
+		if (!routeOverlay || instance.getZoom() < ROUTE_DETAIL_ZOOM) return;
+		instance.getCanvas().style.cursor = routeOverlay.hits(event.point)
+			? "pointer"
+			: "";
+	});
 	instance.on("zoom", () => {
 		if (!mapReady) return;
 		const showRoutes = instance.getZoom() >= ROUTE_DETAIL_ZOOM;
@@ -835,22 +847,6 @@ function mountMap(darkMap: boolean, onFirstPaint: () => void) {
 				"line-opacity": 0.001,
 			},
 		});
-		map?.addSource("selected-route", {
-			type: "geojson",
-			data: { type: "FeatureCollection", features: [] },
-		});
-		map?.addLayer({
-			id: "selected-route-hits",
-			type: "line",
-			source: "selected-route",
-			minzoom: ROUTE_DETAIL_ZOOM,
-			layout: { "line-cap": "round", "line-join": "round" },
-			paint: {
-				"line-color": "#c87855",
-				"line-width": 12,
-				"line-opacity": 0.001,
-			},
-		});
 		map?.addSource("selected-route-overview", {
 			type: "geojson",
 			data: { type: "FeatureCollection", features: [] },
@@ -941,9 +937,7 @@ function mountMap(darkMap: boolean, onFirstPaint: () => void) {
 			activities.find((item) => item.id === selectedActivityId);
 		if (!focused) return;
 		showSelectedOverview(focused);
-		if (routeOverlay)
-			updateSelectedRouteHits(instance, routeOverlay.coordinates);
-		else if (detailedActivity) drawDetailedRoute(detailedActivity);
+		if (!routeOverlay && detailedActivity) drawDetailedRoute(detailedActivity);
 	});
 	instance.once("load", () => {
 		fetch(`${import.meta.env.BASE_URL}data/china-provinces.geojson`)
@@ -1080,7 +1074,11 @@ function stopRoutePlayback() {
 
 function clearRouteMarkers() {
 	stopRoutePlayback();
-	routeOverlay?.remove();
+	if (routeOverlay) {
+		routeOverlay.remove();
+		const canvas = map?.getCanvas();
+		if (canvas) canvas.style.cursor = "";
+	}
 	routeOverlay = undefined;
 	for (const marker of endpointMarkers) marker.remove();
 	endpointMarkers = [];
@@ -1093,10 +1091,10 @@ function stopAnimation() {
 	selectionAnimationComplete = false;
 	hideSelectionPopup();
 	clearRouteMarkers();
-	for (const id of ["selected-route", "selected-route-overview"]) {
-		const source = map?.getSource(id) as GeoJSONSource | undefined;
-		source?.setData({ type: "FeatureCollection", features: [] });
-	}
+	const source = map?.getSource("selected-route-overview") as
+		| GeoJSONSource
+		| undefined;
+	source?.setData({ type: "FeatureCollection", features: [] });
 }
 
 function clearSelection(updateUrl = true, keepViewport = false) {
@@ -1319,20 +1317,6 @@ function showEndpointMarker(
 	);
 }
 
-function updateSelectedRouteHits(
-	instance: MapLibreMap,
-	coordinates: Activity["route"],
-) {
-	const source = instance.getSource("selected-route") as
-		| GeoJSONSource
-		| undefined;
-	source?.setData({
-		type: "Feature",
-		properties: {},
-		geometry: { type: "LineString", coordinates },
-	});
-}
-
 function animateActivity(activity: Activity) {
 	const instance = map;
 	const route = activity.route;
@@ -1348,13 +1332,9 @@ function animateActivity(activity: Activity) {
 	routeOverlay = overlay;
 	showEndpointMarker(route[0], "起", loopRoute ? [-12, 0] : [0, 0]);
 
-	const draw = (progress: number) => {
-		overlay.draw(progress);
-		updateSelectedRouteHits(instance, overlay.coordinates);
-	};
 	const finish = () => {
 		stopRoutePlayback();
-		draw(1);
+		overlay.draw(1);
 		showEndpointMarker(
 			route.at(-1) ?? route[0],
 			"终",
@@ -1380,7 +1360,7 @@ function animateActivity(activity: Activity) {
 			finish();
 			return;
 		}
-		draw(progress);
+		overlay.draw(progress);
 		animationFrame = requestAnimationFrame(frame);
 	};
 	animationFrame = requestAnimationFrame(frame);
