@@ -64,12 +64,6 @@ function activityRevision(value: unknown): string {
 		.slice(0, 16);
 }
 
-export function activityRouteRevision(
-	route: Activity["route"],
-): string | undefined {
-	return route.length >= 2 ? activityRevision(route) : undefined;
-}
-
 async function buildActivityOverview() {
 	const activities = await readActivities();
 	const data = {
@@ -133,7 +127,8 @@ export function activityPreview(activity: Activity): ActivityPreview {
 	const { place, placeEn, dayOrder, ...preview } = activity;
 	return {
 		...preview,
-		routeRevision: activityRouteRevision(activity.route),
+		routeRevision:
+			activity.route.length >= 2 ? activityRevision(activity.route) : undefined,
 		routeBounds: routeBounds(activity.route),
 		route: simplifyRoute(activity.route, 4).map(([longitude, latitude]) => [
 			Number(longitude.toFixed(6)),

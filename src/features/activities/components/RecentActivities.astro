@@ -1,8 +1,7 @@
 ---
 import { url } from "@utils/url-utils";
 import { Icon } from "astro-icon/components";
-import type { Activity } from "../data/activities";
-import { activityRouteRevision } from "../data/activities-server";
+import type { ActivityPreview } from "../data/activities";
 import {
 	activityTrackIcon,
 	formatActivityDate,
@@ -12,7 +11,7 @@ import { activityDetailPath } from "../data/activity-links";
 import RouteThumbnail from "./RouteThumbnail.svelte";
 
 interface Props {
-	activities: Activity[];
+	activities: ActivityPreview[];
 	names: Record<string, string>;
 }
 
@@ -27,7 +26,7 @@ const { activities, names } = Astro.props;
 		{activities.length > 0
 			? activities.map((activity) => (
 				<a class="activity-card-row" href={url(activityDetailPath(activity.id))}>
-					<RouteThumbnail client:load id={activity.id} routeRevision={activityRouteRevision(activity.route)} kind={activity.kind} />
+					<RouteThumbnail client:load id={activity.id} routeRevision={activity.routeRevision} kind={activity.kind} />
 					<span class="activity-card-copy">
 						<strong class="activity-card-title">{names[activity.id] ?? activity.title}</strong>
 						<span class="activity-card-meta">
