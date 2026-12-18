@@ -1437,6 +1437,11 @@ test("Overview routes reach detail precision when zoomed in and simplify when zo
 		1440,
 		async (page) => {
 			await page.addInitScript(() => {
+				const observe = IntersectionObserver.prototype.observe;
+				IntersectionObserver.prototype.observe = function (element) {
+					// Count the overview's requests without starting thumbnail renders.
+					if (!element.matches(".route-thumbnail")) observe.call(this, element);
+				};
 				Worker.prototype.postMessage = new Proxy(Worker.prototype.postMessage, {
 					apply(target, worker, args) {
 						const body = args[0]?.data;
