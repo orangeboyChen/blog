@@ -1,7 +1,9 @@
+import { LIGHT_MAP_TILE_METADATA } from "../map/map-styles";
+
 export async function openFreeMapTileTemplate(
 	fetcher: typeof fetch = fetch,
 ): Promise<string> {
-	const response = await fetcher("https://tiles.openfreemap.org/planet", {
+	const response = await fetcher(LIGHT_MAP_TILE_METADATA, {
 		signal: AbortSignal.timeout(5000),
 	});
 	if (!response.ok)
