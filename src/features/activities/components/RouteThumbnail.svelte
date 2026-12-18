@@ -18,6 +18,7 @@ import {
 export let route: Activity["route"];
 export let kind: ActivityKind;
 export let id: string;
+export let waitForMap = false;
 
 let thumbnail: HTMLDivElement;
 let container: HTMLDivElement;
@@ -204,9 +205,19 @@ onMount(() => {
 		});
 	};
 	const entry = pendingMapRendering();
-	if (entry) void entry.then(start);
+	const activityMap = thumbnail
+		.closest(".activity-stage")
+		?.querySelector(".activity-map");
+	if (
+		waitForMap &&
+		activityMap &&
+		!activityMap.hasAttribute("data-map-painted")
+	)
+		document.addEventListener("activity-map-painted", start, { once: true });
+	else if (entry) void entry.then(start);
 	else start();
 	return () => {
+		document.removeEventListener("activity-map-painted", start);
 		unsubscribe?.();
 		cancel?.();
 	};

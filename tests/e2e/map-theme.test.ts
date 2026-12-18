@@ -129,7 +129,7 @@ test(
 				for (const color of [dark, light]) {
 					await toggleTheme(page, color);
 					await waitForInk(page, clip, selectedRun);
-					assert.equal(await row.getAttribute("aria-pressed"), "true");
+					assert.equal(await row.getAttribute("aria-current"), "page");
 					assert.equal(
 						new URL(page.url()).pathname,
 						`/activities/${activityId}/`,
@@ -157,10 +157,10 @@ test(
 				// The regular run layer uses #cb7454 at .88 opacity over the test basemap.
 				const hit = await waitForInk(page, clip, [206, 131, 102], 5);
 				await page.mouse.click(hit.x, hit.y);
-				await page.locator('.activity-item[aria-pressed="true"]').waitFor();
+				await page.locator('.activity-item[aria-current="page"]').waitFor();
 				await page.locator(".selected-route-popup").waitFor();
 				const id = await page
-					.locator('.activity-item[aria-pressed="true"]')
+					.locator('.activity-item[aria-current="page"]')
 					.getAttribute("data-activity-id");
 				assert(id);
 				assert.equal(new URL(page.url()).pathname, `/activities/${id}/`);

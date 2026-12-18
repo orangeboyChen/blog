@@ -388,11 +388,18 @@ test("Loading overview data behind a GPS-free workout keeps the desktop zoom", (
 				await open(page, "/activities/e2e-swim-2026/?category=all");
 				await mapPainted(page);
 				await page.locator(".workout-popup").waitFor();
-				await page.locator(".initial-activity-items").waitFor();
-				assert.equal(await overview.count(), 0);
-				const zoomIn = await zoomMapToLimit(page);
-				releaseOverview.resolve();
 				await overview.waitFor();
+				const zoomIn = await zoomMapToLimit(page);
+				const loaded = page.waitForResponse((response) =>
+					activityDataUrl("/data/activity-overview.json")(
+						new URL(response.url()),
+					),
+				);
+				releaseOverview.resolve();
+				await (await loaded).finished();
+				await page.evaluate(
+					() => new Promise((resolve) => requestAnimationFrame(resolve)),
+				);
 				assert(await zoomIn.isDisabled());
 			} finally {
 				releaseOverview.resolve();
@@ -401,7 +408,7 @@ test("Loading overview data behind a GPS-free workout keeps the desktop zoom", (
 		{ reduced: true },
 	));
 
-test("A direct desktop link renders the complete category in HTML before the overview loads", () =>
+test("The desktop detail keeps the same cards and rows from static HTML through overview loading", () =>
 	withPage(
 		1440,
 		async (page) => {
@@ -416,36 +423,86 @@ test("A direct desktop link renders the complete category in HTML before the ove
 			try {
 				const response = await page.request.get(url("/activities/e2e-run/"));
 				assert(response.ok());
-				const staticLinks = await page.evaluate(
+				const rendered = await page.evaluate(
 					(html) => {
 						const doc = new DOMParser().parseFromString(html, "text/html");
-						return Array.from(
-							doc.querySelectorAll(
-								'.initial-activity-items a[data-kind="run"]',
+						return {
+							rows: Array.from(
+								doc.querySelectorAll(".activity-items [data-activity-id]"),
+								(row) => row.getAttribute("data-activity-id"),
 							),
-							(link) => link.getAttribute("href"),
-						);
+							links: Array.from(
+								doc.querySelectorAll(".activity-items a[href]"),
+								(row) => row.getAttribute("href"),
+							),
+							heatmap: !!doc.querySelector(".activity-card .heatmap-section"),
+							goals: !!doc.querySelector(".goal-content .goal-card"),
+						};
 					},
 					await response.text(),
 				);
-				assert.equal(staticLinks.length, 4);
-				assert(staticLinks.includes("/activities/e2e-run-4/"));
+				assert.equal(rendered.rows.length, 4);
+				assert(rendered.rows.includes("e2e-run-4"));
+				assert(rendered.links.includes("/activities/e2e-run-4/"));
+				assert(rendered.heatmap && rendered.goals);
 
 				await open(page, "/activities/e2e-run/");
-				const staticRows = page.locator(".initial-activity-items a:visible");
-				assert.equal(await staticRows.count(), 4);
-				assert.equal(await page.getByText("正在加载活动列表…").count(), 0);
+				await page.locator(".activity-card .heatmap-section").waitFor();
+				const card = await page
+					.locator(".activity-panel > .activity-card")
+					.elementHandle();
+				const list = await page.locator(".activity-items").elementHandle();
+				const goals = await page
+					.locator(".activity-panel > .goal-content")
+					.elementHandle();
+				const row = await page
+					.locator('[data-activity-id="e2e-run"]')
+					.elementHandle();
+				assert(card && list && goals && row);
+				assert.equal(
+					await page.locator(".activity-items [data-activity-id]").count(),
+					4,
+				);
 				await page.locator(".selected-route-popup").waitFor();
 				assert.equal(
 					await kind(page, "跑步").getAttribute("aria-pressed"),
 					"true",
 				);
+				const loaded = page.waitForResponse((response) =>
+					activityDataUrl("/data/activity-overview.json")(
+						new URL(response.url()),
+					),
+				);
 				releaseOverview.resolve();
-				await page
-					.locator(
-						'.activity-items [data-activity-id="e2e-run"][aria-pressed="true"]',
-					)
-					.waitFor();
+				await (await loaded).finished();
+				await page.evaluate(
+					() => new Promise((resolve) => requestAnimationFrame(resolve)),
+				);
+				assert(
+					await card.evaluate(
+						(node) =>
+							node ===
+							document.querySelector(".activity-panel > .activity-card"),
+					),
+				);
+				assert(
+					await goals.evaluate(
+						(node) =>
+							node ===
+							document.querySelector(".activity-panel > .goal-content"),
+					),
+				);
+				assert(
+					await list.evaluate(
+						(node) => node === document.querySelector(".activity-items"),
+					),
+				);
+				assert(
+					await row.evaluate(
+						(node) =>
+							node === document.querySelector('[data-activity-id="e2e-run"]'),
+					),
+				);
 			} finally {
 				releaseOverview.resolve();
 			}
@@ -468,13 +525,14 @@ test("A desktop deep link keeps the selected activity when retrying its overview
 			await open(page, "/activities/e2e-run/");
 			const popup = page.locator(".selected-route-popup");
 			await popup.waitFor();
-			await page.getByText("活动筛选和统计加载失败。").waitFor();
+			const error = page.getByText("完整活动轨迹加载失败。");
+			await error.waitFor();
 			await page
-				.locator('.initial-activity-items [href="/activities/e2e-run-4/"]')
+				.locator('.activity-items [data-activity-id="e2e-run-4"]')
 				.waitFor();
 			overviewAvailable = true;
 			await page.getByRole("button", { name: "重试" }).click();
-			await page.locator('[data-activity-id="e2e-run-4"]').waitFor();
+			await error.waitFor({ state: "hidden" });
 			assert(await popup.isVisible());
 		},
 		{ reduced: true },
@@ -488,6 +546,17 @@ test("Reloading a mobile detail preloads the map without showing a fixed track",
 			await mapPainted(page);
 			const releaseMap = Promise.withResolvers<void>();
 			const releaseLogo = Promise.withResolvers<void>();
+			const releaseRoute = Promise.withResolvers<void>();
+			await page.addInitScript(() => {
+				const postMessage = Worker.prototype.postMessage;
+				Worker.prototype.postMessage = function (...args) {
+					const data = args[0]?.data;
+					if (data?.source === "activities" && data.data?.features?.length) {
+						document.documentElement.dataset.overviewLinePainted = "true";
+					}
+					return Reflect.apply(postMessage, this, args);
+				};
+			});
 			await page.route(/\/_astro\/ActivityMap\.[^/]+\.js$/, async (route) => {
 				await releaseMap.promise;
 				await route.continue();
@@ -503,6 +572,10 @@ test("Reloading a mobile detail preloads the map without showing a fixed track",
 				"https://tiles.openfreemap.org/planet",
 			);
 			const routeUrl = activityDataUrl("/data/activity-routes/e2e-run.json");
+			await page.route(routeUrl, async (route) => {
+				await releaseRoute.promise;
+				await route.continue();
+			});
 			const geometry = page.waitForRequest((request) =>
 				routeUrl(new URL(request.url())),
 			);
@@ -515,14 +588,20 @@ test("Reloading a mobile detail preloads the map without showing a fixed track",
 				assert.equal(await page.locator(".maplibregl-canvas").count(), 0);
 				releaseMap.resolve();
 				await mapPainted(page);
+				assert.equal(await page.locator(".activity-selected-route").count(), 0);
 				assert.equal(
 					await page
 						.locator(".activity-toolbar .site-logo img")
 						.evaluate((logo: HTMLImageElement) => logo.complete),
 					false,
 				);
+				releaseRoute.resolve();
 				await page.locator(".activity-endpoint-marker.finish").waitFor();
 				assert.equal(await page.locator(".activity-selected-route").count(), 1);
+				assert.equal(
+					await page.locator("html").getAttribute("data-overview-line-painted"),
+					null,
+				);
 				assert.equal(
 					await kind(page, "全部").getAttribute("aria-pressed"),
 					"true",
@@ -530,6 +609,7 @@ test("Reloading a mobile detail preloads the map without showing a fixed track",
 			} finally {
 				releaseMap.resolve();
 				releaseLogo.resolve();
+				releaseRoute.resolve();
 			}
 		},
 		{ colorScheme: "light", reduced: true },
@@ -673,7 +753,7 @@ test(
 				);
 				assert.equal(
 					await page
-						.locator('.activity-items .activity-item[aria-pressed="true"]')
+						.locator('.activity-items .activity-item[aria-current="page"]')
 						.count(),
 					1,
 				);
@@ -704,7 +784,7 @@ test(
 				);
 				assert.equal(
 					await page
-						.locator('.activity-items .activity-item[aria-pressed="true"]')
+						.locator('.activity-items .activity-item[aria-current="page"]')
 						.count(),
 					1,
 				);
@@ -737,9 +817,52 @@ test("Desktop heatmap keeps the list for days with several activities", () =>
 			);
 			assert.equal(
 				await page
-					.locator('.activity-items .activity-item[aria-pressed="true"]')
+					.locator('.activity-items .activity-item[aria-current="page"]')
 					.count(),
 				0,
+			);
+		},
+		{ reduced: true },
+	));
+
+test("Switching two single-route heatmap days moves the camera only once", () =>
+	withPage(
+		1440,
+		async (page) => {
+			await open(page, "/activities/type/run/");
+			await mapPainted(page);
+			await page.getByRole("button", { name: "2026-01-02，1 次活动" }).click();
+			await page.waitForURL(url("/activities/e2e-run-2/"));
+			await page.locator(".selected-route-popup").waitFor();
+			await page.evaluate(async () => {
+				const library = performance
+					.getEntriesByType("resource")
+					.find(({ name }) => /\/_astro\/maplibre-gl\.[^/]+\.js$/.test(name));
+				if (!library) throw new Error("MapLibre module is unavailable");
+				const map = Object.values(await import(library.name)).find(
+					(value) =>
+						typeof value === "function" &&
+						typeof value.prototype?.fitBounds === "function",
+				);
+				if (!map) throw new Error("MapLibre camera is unavailable");
+				const fitBounds = map.prototype.fitBounds;
+				document.documentElement.dataset.routeFits = "";
+				map.prototype.fitBounds = function (
+					...args: [unknown, { linear?: boolean }?]
+				) {
+					if (this.getContainer().classList.contains("activity-map")) {
+						const kind = args[1]?.linear ? "direct" : "overview";
+						document.documentElement.dataset.routeFits += `${kind} `;
+					}
+					return Reflect.apply(fitBounds, this, args);
+				};
+			});
+			await page.getByRole("button", { name: "2026-01-04，1 次活动" }).click();
+			await page.waitForURL(url("/activities/e2e-run-4/"));
+			await page.locator(".selected-route-popup").waitFor();
+			assert.equal(
+				await page.locator("html").getAttribute("data-route-fits"),
+				"direct ",
 			);
 		},
 		{ reduced: true },

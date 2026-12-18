@@ -575,7 +575,7 @@ test("Running record and race badges appear beside their activities", () =>
 			assert(meta && badges);
 			const gap = badges.y - meta.y - meta.height;
 			assert(gap >= 0 && gap <= 6, `Activity badge gap was ${gap}px`);
-			assert.equal(await anotherRace.getByRole("link").count(), 0);
+			assert.equal(await anotherRace.locator(".activity-badges a").count(), 0);
 			assert.equal(
 				await anotherRace.getByText("5 km 最快", { exact: true }).count(),
 				0,
@@ -649,7 +649,7 @@ test("Hover and selection highlight the complete activity entry with badges", ()
 				badge.y + badge.height / 2,
 			);
 			await page.mouse.move(1320, 400);
-			assert.equal(await row.getAttribute("aria-pressed"), "true");
+			assert.equal(await row.getAttribute("aria-current"), "page");
 			assert(
 				await entry.evaluate((element) =>
 					element.classList.contains("selected"),
