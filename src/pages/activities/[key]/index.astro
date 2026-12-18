@@ -16,7 +16,6 @@ import {
 	activityRouteDataPath,
 } from "@/features/activities/data/activity-links";
 import { activityShareDetails } from "@/features/activities/data/activity-sharing";
-import { routeSamples } from "@/features/activities/map/activity-route";
 import { url } from "@/utils/url-utils";
 
 export const getStaticPaths = (async () => {
@@ -28,10 +27,7 @@ export const getStaticPaths = (async () => {
 			title: isTrackKind(activity.kind)
 				? (data.names[activity.id] ?? activity.title)
 				: activity.title,
-			route: routeSamples(activity.route, 16).map(([longitude, latitude]) => [
-				Number(longitude.toFixed(5)),
-				Number(latitude.toFixed(5)),
-			]),
+			route: [],
 		}),
 	);
 	return entries.map(({ params, props }) => ({

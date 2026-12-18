@@ -73,6 +73,26 @@ test("Homepage activity metadata uses outline icons and the same color as its te
 		{ reduced: true },
 	));
 
+test("Homepage and detail thumbnails share the full GPS route revision", () =>
+	withPage(1440, async (page) => {
+		const [home, detail] = await Promise.all([
+			page.request.get(url("/")),
+			page.request.get(url("/activities/e2e-run-4/")),
+		]);
+		assert(home.ok() && detail.ok());
+		const thumbnail =
+			/\/data\/activity-thumbnails\/e2e-run-4\.png\?v=([0-9a-f]{16})/;
+		const homeRevision = (await home.text()).match(thumbnail)?.[1];
+		const detailHtml = await detail.text();
+		const detailRevision = detailHtml.match(thumbnail)?.[1];
+		const fullRouteRevision = detailHtml.match(
+			/\/data\/activity-routes\/e2e-run-4\.json\?v=([0-9a-f]{16})/,
+		)?.[1];
+		assert(fullRouteRevision);
+		assert.equal(homeRevision, fullRouteRevision);
+		assert.equal(detailRevision, fullRouteRevision);
+	}));
+
 test("Homepage article rows display decoded covers and the article metadata", () =>
 	withPage(
 		1440,

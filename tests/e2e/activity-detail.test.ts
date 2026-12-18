@@ -538,6 +538,58 @@ test("A desktop deep link keeps the selected activity when retrying its overview
 		{ reduced: true },
 	));
 
+test("A visible detail thumbnail draws the complete track while the overview is pending", () =>
+	withPage(
+		1440,
+		async (page) => {
+			const fullRoute = Array.from({ length: 97 }, (_, index) => [
+				0.42 + 0.006 * Math.cos((index * Math.PI) / 12),
+				0.42 + 0.006 * Math.sin((index * Math.PI) / 12),
+			]);
+			const releaseOverview = Promise.withResolvers<void>();
+			await page.route(
+				activityDataUrl("/data/activity-overview.json"),
+				async (route) => {
+					await releaseOverview.promise;
+					await route.continue();
+				},
+			);
+			await page.route(
+				activityDataUrl("/data/activity-routes/e2e-run-4.json"),
+				(route) => route.fulfill({ json: fullRoute }),
+			);
+			await page.addInitScript((expected) => {
+				const postMessage = Worker.prototype.postMessage;
+				Worker.prototype.postMessage = function (...args) {
+					const data = args[0]?.data;
+					if (
+						data?.source === "thumbnail-route" &&
+						JSON.stringify(data.data?.geometry?.coordinates) === expected
+					) {
+						document.documentElement.dataset.exactThumbnail = String(
+							data.geojsonVtOptions.tolerance,
+						);
+					}
+					return Reflect.apply(postMessage, this, args);
+				};
+			}, JSON.stringify(fullRoute));
+			try {
+				const html = await page.request.get(url("/activities/e2e-run/"));
+				assert.match(
+					await html.text(),
+					/src="\/data\/activity-thumbnails\/e2e-run-4\.png\?v=[0-9a-f]{16}"/,
+				);
+				await open(page, "/activities/e2e-run/");
+				await page.waitForFunction(
+					() => document.documentElement.dataset.exactThumbnail === "0",
+				);
+			} finally {
+				releaseOverview.resolve();
+			}
+		},
+		{ reduced: true },
+	));
+
 test("Reloading a mobile detail preloads the map without showing a fixed track", () =>
 	withPage(
 		390,
@@ -1385,6 +1437,11 @@ test("Overview routes reach detail precision when zoomed in and simplify when zo
 		1440,
 		async (page) => {
 			await page.addInitScript(() => {
+				const observe = IntersectionObserver.prototype.observe;
+				IntersectionObserver.prototype.observe = function (element) {
+					// Count the overview's requests without starting thumbnail renders.
+					if (!element.matches(".route-thumbnail")) observe.call(this, element);
+				};
 				Worker.prototype.postMessage = new Proxy(Worker.prototype.postMessage, {
 					apply(target, worker, args) {
 						const body = args[0]?.data;

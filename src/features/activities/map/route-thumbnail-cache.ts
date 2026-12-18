@@ -31,16 +31,10 @@ function database(): Promise<IDBDatabase | null> {
 export function thumbnailCacheKey(
 	id: string,
 	kind: string,
-	route: [number, number][],
+	routeRevision: string,
 	dark: boolean,
 ): string {
-	let hash = 2166136261;
-	for (const [longitude, latitude] of route) {
-		hash = Math.imul(hash ^ Math.round(longitude * 1_000_000), 16777619);
-		hash = Math.imul(hash ^ Math.round(latitude * 1_000_000), 16777619);
-	}
-	const version = kind === "hike" ? "v3" : "v1";
-	return `${version}:${id}:${kind}:${route.length}:${hash >>> 0}${dark ? ":dark" : ""}`;
+	return `v4:${id}:${kind}:${routeRevision}${dark ? ":dark" : ""}`;
 }
 
 export function cachedThumbnail(key: string): string | null {
