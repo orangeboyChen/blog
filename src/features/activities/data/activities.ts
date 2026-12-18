@@ -71,6 +71,12 @@ export type ActivityPreview = Activity & {
 	routeRevision?: string;
 };
 
+export function hasActivityRoute(
+	activity: Pick<ActivityPreview, "route" | "routeRevision">,
+): boolean {
+	return Boolean(activity.routeRevision) || activity.route.length >= 2;
+}
+
 export type ActivityFeed = {
 	activities: Activity[];
 };

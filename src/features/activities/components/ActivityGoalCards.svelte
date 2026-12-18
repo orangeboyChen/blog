@@ -1,5 +1,5 @@
 <script lang="ts">
-import type { Activity } from "../data/activities";
+import { type Activity, hasActivityRoute } from "../data/activities";
 import { formatHikingAscent, shanghaiDay } from "../data/activity-format";
 import {
 	activityRecord,
@@ -90,7 +90,7 @@ $: bestEfforts = runningBests(activities).efforts;
 			<div class="card-heading desktop-heading"><h1>数据</h1></div>
 			<div class="effort-metrics hiking-records">
 				{#each [{ label: "最远距离", activity: longestHike, value: longestHike ? `${longestHike.distanceKm.toFixed(1)} 公里` : undefined }, { label: "最多累计爬升", activity: mostAscent, value: mostAscent && formatHikingAscent(mostAscent) }] as record}
-					<div><span>{record.label}</span>{#if record.activity && record.activity.route.length > 1}<button class="effort-link" aria-label={`查看${record.label}的活动轨迹，${record.value}`} onclick={() => record.activity && onSelectActivity(record.activity)}>{record.value}</button>{:else}<strong>{record.value ?? "暂无记录"}</strong>{/if}</div>
+					<div><span>{record.label}</span>{#if record.activity && hasActivityRoute(record.activity)}<button class="effort-link" aria-label={`查看${record.label}的活动轨迹，${record.value}`} onclick={() => record.activity && onSelectActivity(record.activity)}>{record.value}</button>{:else}<strong>{record.value ?? "暂无记录"}</strong>{/if}</div>
 				{/each}
 			</div>
 		</section>
@@ -100,7 +100,7 @@ $: bestEfforts = runningBests(activities).efforts;
 			<div class="effort-metrics cycling-records">
 				<div><span>最长骑行距离</span>
 					{#if longestRide}
-						{#if longestRide.route.length > 1}
+						{#if hasActivityRoute(longestRide)}
 							<button class="effort-link" aria-label={`查看最长骑行的活动轨迹，${longestRide.distanceKm.toFixed(1)} 公里`} onclick={() => longestRide && onSelectActivity(longestRide)}>{longestRide.distanceKm.toFixed(1)} 公里</button>
 						{:else}
 							<strong>{longestRide.distanceKm.toFixed(1)} 公里</strong>
@@ -126,7 +126,7 @@ $: bestEfforts = runningBests(activities).efforts;
 				{#each runningEfforts as key (key)}
 					{@const label = runningEffortLabels[key]}
 					{@const best = bestEfforts[key]}
-					<div><span>{label}</span>{#if best && best.activity.route.length > 1}<button class="effort-link" aria-label={`查看${label}的活动轨迹，成绩${formatBestEffort(best.seconds)}`} onclick={() => onSelectActivity(best.activity)}>{formatBestEffort(best.seconds)}</button>{:else}<strong>{formatBestEffort(best?.seconds)}</strong>{/if}</div>
+					<div><span>{label}</span>{#if best && hasActivityRoute(best.activity)}<button class="effort-link" aria-label={`查看${label}的活动轨迹，成绩${formatBestEffort(best.seconds)}`} onclick={() => onSelectActivity(best.activity)}>{formatBestEffort(best.seconds)}</button>{:else}<strong>{formatBestEffort(best?.seconds)}</strong>{/if}</div>
 				{/each}
 			</div>
 		</section>

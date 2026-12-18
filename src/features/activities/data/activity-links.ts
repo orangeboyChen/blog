@@ -38,6 +38,13 @@ export function activityRouteDataPath(
 	return activity.routeRevision ? `${path}?v=${activity.routeRevision}` : path;
 }
 
+export function activityThumbnailPath(
+	activity: Pick<ActivityPreview, "id" | "routeRevision">,
+): string {
+	const path = `/data/activity-thumbnails/${activityRouteKey(activity.id)}.png`;
+	return activity.routeRevision ? `${path}?v=${activity.routeRevision}` : path;
+}
+
 export function activityImagePath(id: string): string {
 	return `${activityDetailPath(id)}preview.png`;
 }

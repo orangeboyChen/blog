@@ -5,7 +5,12 @@ import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { onMount } from "svelte";
 import { pendingMapRendering } from "@/utils/navigation-animation";
 import { darkTheme } from "@/utils/setting-utils";
+import { url } from "@/utils/url-utils";
 import type { Activity, ActivityKind } from "../data/activities";
+import {
+	activityRouteDataPath,
+	activityThumbnailPath,
+} from "../data/activity-links";
 import { DARK_MAP_STYLE, LIGHT_MAP_STYLE } from "../map/map-styles";
 import {
 	cachedThumbnail,
@@ -15,7 +20,7 @@ import {
 	withThumbnailRender,
 } from "../map/route-thumbnail-cache";
 
-export let route: Activity["route"];
+export let routeRevision: string | undefined = undefined;
 export let kind: ActivityKind;
 export let id: string;
 export let waitForMap = false;
@@ -24,35 +29,6 @@ let thumbnail: HTMLDivElement;
 let container: HTMLDivElement;
 let snapshot: string | null = null;
 
-function routePath(points: Activity["route"]): string {
-	if (points.length < 2) return "";
-	const step = Math.max(1, Math.ceil(points.length / 250));
-	const samples = points.filter((_, index) => index % step === 0);
-	const last = points.at(-1);
-	if (last && samples.at(-1) !== last) samples.push(last);
-	const latitudeScale = Math.cos((samples[0][1] * Math.PI) / 180);
-	const projected = samples.map(([longitude, latitude]) => [
-		longitude * latitudeScale,
-		-latitude,
-	]);
-	const xs = projected.map(([x]) => x);
-	const ys = projected.map(([, y]) => y);
-	const minX = Math.min(...xs);
-	const maxX = Math.max(...xs);
-	const minY = Math.min(...ys);
-	const maxY = Math.max(...ys);
-	const scale = 36 / Math.max(maxX - minX, maxY - minY, 0.00001);
-	const offsetX = 24 - ((maxX + minX) / 2) * scale;
-	const offsetY = 24 - ((maxY + minY) / 2) * scale;
-	return projected
-		.map(
-			([x, y], index) =>
-				`${index ? "L" : "M"}${(x * scale + offsetX).toFixed(1)} ${(y * scale + offsetY).toFixed(1)}`,
-		)
-		.join(" ");
-}
-
-const path = routePath(route);
 const colors = {
 	hike: { wash: "#7896c3", light: "#385a8d", dark: "#abc3ea" },
 	ride: { wash: "#65ad8e", light: "#388f77", dark: "#88c9ae" },
@@ -60,7 +36,7 @@ const colors = {
 	run: { wash: "#e79868", light: "#d5693f", dark: "#edaa87" },
 };
 
-function renderThumbnail(cacheKey: string, dark: boolean) {
+function renderThumbnail(cacheKey: string, dark: boolean, revision: string) {
 	const palette =
 		colors[
 			kind === "hike" || kind === "walk" || kind === "ride" ? kind : "run"
@@ -69,10 +45,23 @@ function renderThumbnail(cacheKey: string, dark: boolean) {
 	let observer: IntersectionObserver | undefined;
 	let cancelRender: (() => void) | undefined;
 	let rendering = false;
+	const controller = new AbortController();
 
 	async function capture(): Promise<string | null> {
-		const maplibregl = await import("maplibre-gl").catch(() => null);
-		if (!mounted || !maplibregl) return null;
+		const routeUrl = url(
+			activityRouteDataPath({ id, routeRevision: revision }),
+		);
+		const [maplibregl, route] = await Promise.all([
+			import("maplibre-gl").catch(() => null),
+			fetch(routeUrl, { signal: controller.signal })
+				.then(
+					async (response): Promise<Activity["route"] | null> =>
+						response.ok ? response.json() : null,
+				)
+				.catch(() => null),
+		]);
+		if (!mounted || !maplibregl || !Array.isArray(route) || route.length < 2)
+			return null;
 		return new Promise((resolve) => {
 			let preview: ThumbnailMap | undefined;
 			let timeout: number | undefined;
@@ -111,6 +100,7 @@ function renderThumbnail(cacheKey: string, dark: boolean) {
 						});
 						preview.addSource("thumbnail-route", {
 							type: "geojson",
+							tolerance: 0,
 							data: {
 								type: "Feature",
 								properties: {},
@@ -186,22 +176,24 @@ function renderThumbnail(cacheKey: string, dark: boolean) {
 
 	return () => {
 		mounted = false;
+		controller.abort();
 		observer?.disconnect();
 		cancelRender?.();
 	};
 }
 
 onMount(() => {
-	if (route.length < 2) return;
+	const revision = routeRevision;
+	if (!revision) return;
 	let cancel: (() => void) | undefined;
 	let unsubscribe: (() => void) | undefined;
 	const start = () => {
 		if (!thumbnail?.isConnected) return;
 		unsubscribe = darkTheme.subscribe((dark) => {
 			cancel?.();
-			const key = thumbnailCacheKey(id, kind, route, dark);
+			const key = thumbnailCacheKey(id, kind, revision, dark);
 			snapshot = cachedThumbnail(key);
-			cancel = snapshot ? undefined : renderThumbnail(key, dark);
+			cancel = snapshot ? undefined : renderThumbnail(key, dark, revision);
 		});
 	};
 	const entry = pendingMapRendering();
@@ -225,13 +217,16 @@ onMount(() => {
 </script>
 
 <div bind:this={thumbnail} class="route-thumbnail activity-card-thumbnail" class:hike={kind === "hike"} class:walk={kind === "walk"} class:ride={kind === "ride"} aria-hidden="true">
-	{#if route.length >= 2}
-		<svg class="route-fallback" viewBox="0 0 48 48" fill="none" aria-hidden="true"><path d={path} stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+	{#if routeRevision}
+		{#if snapshot}
+			<img class="route-snapshot" src={snapshot} alt="" />
+		{:else}
+			<img class="route-fallback" src={url(activityThumbnailPath({ id, routeRevision }))} loading="lazy" decoding="async" alt="" />
+		{/if}
 		<div bind:this={container} class="render-target"></div>
 	{:else}
 		<Icon icon="material-symbols:route-rounded" width="28" height="28" />
 	{/if}
-	{#if snapshot}<img src={snapshot} alt="" />{/if}
 </div>
 
 <style lang="scss">
@@ -243,10 +238,11 @@ onMount(() => {
 	:global(.dark) .route-thumbnail.hike { background: #26384f; color: #abc3ea; }
 	:global(.dark) .route-thumbnail.ride { background: #29453c; color: #88c9ae; }
 	:global(.dark) .route-thumbnail.walk { background: #39334b; color: #bbaae8; }
-	.route-fallback, .render-target, img { position: absolute; inset: 0; width: 100%; height: 100%; }
+	.route-fallback, .render-target, .route-snapshot { position: absolute; inset: 0; width: 100%; height: 100%; }
 	.route-fallback { padding: .2rem; }
+	:global(.dark) .route-fallback { filter: brightness(1.5); }
 	.render-target { opacity: 0; pointer-events: none; }
-	img { object-fit: cover; animation: thumbnail-reveal 180ms ease-out; }
+	.route-snapshot { object-fit: cover; animation: thumbnail-reveal 180ms ease-out; }
 	@keyframes thumbnail-reveal { from { opacity: 0; } to { opacity: 1; } }
-	@media (prefers-reduced-motion: reduce) { img { animation: none; } }
+	@media (prefers-reduced-motion: reduce) { .route-snapshot { animation: none; } }
 </style>

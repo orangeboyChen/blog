@@ -18,6 +18,7 @@ import {
 	activityDisplayLabel,
 	activityLabel,
 	activitySourceLabel,
+	hasActivityRoute,
 	isTrackKind,
 } from "../data/activities";
 import {
@@ -1295,9 +1296,17 @@ function showSelectionPopup(activity: Activity) {
 		.addTo(map);
 }
 
-function ensureSelectedOverviewVisible(activity: Activity) {
+function selectedRouteCenter(activity: ActivityPreview): MapPoint | undefined {
+	const bounds = activity.routeBounds ?? routeBounds(activity.route);
+	if (!bounds) return;
+	return [(bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2];
+}
+
+function ensureSelectedOverviewVisible(activity: ActivityPreview) {
 	if (!map || map.getZoom() >= ROUTE_DETAIL_ZOOM) return;
-	const point = map.project(routeCenter(activity.route));
+	const center = selectedRouteCenter(activity);
+	if (!center) return;
+	const point = map.project(center);
 	const mapRect = mapContainer.getBoundingClientRect();
 	const panelRect = activityPanel.getBoundingClientRect();
 	const minX =
@@ -1503,7 +1512,7 @@ function focusActivity(
 	toggleOnRepeat = true,
 	updateUrl = true,
 ) {
-	if (activity.route.length < 2) {
+	if (!hasActivityRoute(activity)) {
 		if (toggleOnRepeat && activityWithoutTrack?.id === activity.id) {
 			clearSelection(updateUrl, true);
 			return;
@@ -1565,14 +1574,16 @@ function focusActivity(
 	});
 }
 
-function showSelectedOverview(activity: Activity) {
+function showSelectedOverview(activity: ActivityPreview) {
+	const center = selectedRouteCenter(activity);
+	if (!center) return;
 	const source = map?.getSource("selected-route-overview") as
 		| GeoJSONSource
 		| undefined;
 	source?.setData({
 		type: "Feature",
 		properties: { kind: activity.kind },
-		geometry: { type: "Point", coordinates: routeCenter(activity.route) },
+		geometry: { type: "Point", coordinates: center },
 	});
 }
 
@@ -1936,7 +1947,7 @@ function finishSheetDrag(mode: SheetMode | null) {
 	{/snippet}
 	{#snippet activityRow(activity: Activity)}
 		<a class="activity-item activity-card-row" data-activity-id={activity.id} href={activityDetailHref(activity.id, selectedKind)} aria-label={`${names[activity.id] ?? activity.title}，${formatActivityDate(activity.date)}，${activityLabel(activity.kind)} ${activity.distanceKm.toFixed(1)} 公里，${activity.kind === "ride" ? "均速" : "配速"} ${formatActivityMotion(activity)}`} aria-current={displayedActivityId === activity.id ? "page" : undefined} onclick={(event) => openActivityLink(event, activity)}>
-			<RouteThumbnail id={activity.id} route={activity.route} kind={activity.kind} waitForMap={Boolean(detailActivityId)} />
+			<RouteThumbnail id={activity.id} routeRevision={activity.routeRevision} kind={activity.kind} waitForMap={Boolean(detailActivityId)} />
 			<span class="activity-card-copy">
 				<strong class="activity-card-title">{names[activity.id] ?? activity.title}</strong>
 				{@render trackCardMeta(activity)}
