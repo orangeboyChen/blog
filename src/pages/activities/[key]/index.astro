@@ -3,10 +3,12 @@ import MapLayout from "@layouts/MapLayout.astro";
 import type { GetStaticPaths } from "astro";
 import ActivityDetailList from "@/features/activities/components/ActivityDetailList.astro";
 import ActivityMap from "@/features/activities/components/ActivityMap.svelte";
+import ActivityRoutePreview from "@/features/activities/components/ActivityRoutePreview.astro";
 import { isTrackKind } from "@/features/activities/data/activities";
 import {
 	activityPreview,
 	activityShareEntries,
+	readActivityOverview,
 } from "@/features/activities/data/activities-server";
 import { formatActivityDate } from "@/features/activities/data/activity-format";
 import {
@@ -33,14 +35,17 @@ export const getStaticPaths = (async () => {
 }) satisfies GetStaticPaths;
 type Props = Awaited<ReturnType<typeof getStaticPaths>>[number]["props"];
 const { activity, title, rows } = Astro.props;
+const { revision: overviewRevision } = await readActivityOverview();
+const preview = activityPreview(activity);
 const description = activityShareDetails(activity)
 	.map(({ text }) => text)
 	.join(" · ");
 ---
 
 <MapLayout title={title} description={description} image={activityImagePath(activity.id)} imageAlt={title} noindex>
-    {activity.route.length >= 2 && <link slot="head" rel="preload" as="fetch" href={url(activityRouteDataPath(activity.id))} crossorigin="anonymous" />}
-    <ActivityMap client:after-navigation activities={[activityPreview(activity)]} names={{ [activity.id]: title }} detailActivityId={activity.id}>
+    {preview.routeRevision && <link slot="head" rel="preload" as="fetch" href={url(activityRouteDataPath(preview))} crossorigin="anonymous" />}
+    <ActivityMap client:after-navigation activities={[preview]} names={{ [activity.id]: title }} detailActivityId={activity.id} {overviewRevision}>
         <ActivityDetailList slot="initialList" {rows} currentHref={url(activityDetailPath(activity.id))} />
     </ActivityMap>
+    {preview.routeRevision && <ActivityRoutePreview route={preview.route} kind={preview.kind} />}
 </MapLayout>

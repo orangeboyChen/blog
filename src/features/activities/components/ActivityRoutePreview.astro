@@ -1,0 +1,51 @@
+---
+import type { Activity } from "../data/activities";
+import { routeBounds, routeSamples } from "../map/activity-route";
+
+interface Props {
+	route: Activity["route"];
+	kind: Activity["kind"];
+}
+
+const { route, kind } = Astro.props;
+const origin = route[0]?.[0] ?? 0;
+const projected: Activity["route"] = routeSamples(route, 160).map(
+	([longitude, latitude]) => {
+		const radians = (Math.max(-85, Math.min(85, latitude)) * Math.PI) / 180;
+		return [
+			longitude + 360 * Math.round((origin - longitude) / 360),
+			(-Math.asinh(Math.tan(radians)) * 180) / Math.PI,
+		];
+	},
+);
+const [left, top, right, bottom] = routeBounds(projected) ?? [0, 0, 0, 0];
+const scale = 90 / Math.max(right - left, bottom - top, 0.00001);
+const points = projected
+	.map(
+		([x, y]) =>
+			`${(50 + (x - (left + right) / 2) * scale).toFixed(2)},${(50 + (y - (top + bottom) / 2) * scale).toFixed(2)}`,
+	)
+	.join(" ");
+---
+
+<div class:list={["activity-route-preview", kind]} aria-hidden="true">
+	<svg viewBox="0 0 100 100">
+		<polyline {points} fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
+	</svg>
+</div>
+
+<style>
+	.activity-route-preview { position: absolute; inset: 8rem 4.5rem 5rem calc(min(40rem, 100% - 2rem) + 2.5rem); pointer-events: none; color: #c96643; }
+	.activity-route-preview svg { width: 100%; height: 100%; }
+	:global(.map-content:has(.activity-map[data-map-painted])) .activity-route-preview { display: none; }
+	.activity-route-preview.hike { color: #385a8d; }
+	.activity-route-preview.walk { color: #8069c2; }
+	.activity-route-preview.ride { color: #388f77; }
+	:global(.dark) .activity-route-preview { color: #edaa87; }
+	:global(.dark) .activity-route-preview.hike { color: #abc3ea; }
+	:global(.dark) .activity-route-preview.walk { color: #bbaae8; }
+	:global(.dark) .activity-route-preview.ride { color: #88c9ae; }
+	@media (max-width: 800px) {
+		.activity-route-preview { position: fixed; inset: calc(5.5rem + env(safe-area-inset-top)) 1.75rem calc(min(240px, 50dvh) + 1.75rem); }
+	}
+</style>

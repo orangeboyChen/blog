@@ -48,6 +48,14 @@ function isArticlePath(pathname: string) {
 	);
 }
 
+function isActivitiesPath(pathname: string) {
+	return (
+		activityTabs.some((kind) =>
+			pathsEqual(pathname, url(activityCategoryPath(kind))),
+		) || isActivityDetailPath(pathname)
+	);
+}
+
 setClickOutsideToClose("display-setting", [
 	"display-setting",
 	"display-settings-switch",
@@ -286,10 +294,8 @@ const setup = () => {
 		const fromPath = new URL(visit.from.url, location.origin).pathname;
 		const toHome = pathsEqual(pathname, url("/"));
 		const fromHome = pathsEqual(fromPath, url("/"));
-		const toMap =
-			activityTabs.some((kind) =>
-				pathsEqual(pathname, url(activityCategoryPath(kind))),
-			) || isActivityDetailPath(pathname);
+		const toMap = isActivitiesPath(pathname);
+		if (toMap) visit.cache = { read: false, write: false };
 		const fromMap = Boolean(document.querySelector(".map-page-shell"));
 		const changesMap = toMap !== fromMap;
 		const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -418,6 +424,10 @@ const setup = () => {
 		if (toc) {
 			toc.classList.add("toc-not-ready");
 		}
+	});
+	swup.hooks.before("fetch:request", (_visit, { url: href, options }) => {
+		if (isActivitiesPath(new URL(href, location.origin).pathname))
+			Object.assign(options, { cache: "no-cache" });
 	});
 	swup.hooks.on("animation:out:start", () => fadeMapScene(false));
 	swup.hooks.before("animation:out:await", (_visit, options) => {

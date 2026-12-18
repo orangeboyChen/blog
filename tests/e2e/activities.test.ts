@@ -640,7 +640,14 @@ test("Hover and selection highlight the complete activity entry with badges", ()
 			await race.hover();
 			assert.notEqual(await entry.evaluate(background), transparent);
 
-			await row.click();
+			const record = entry.locator(".record-badge");
+			await record.scrollIntoViewIfNeeded();
+			const badge = await record.boundingBox();
+			assert(badge);
+			await page.mouse.click(
+				badge.x + badge.width / 2,
+				badge.y + badge.height / 2,
+			);
 			await page.mouse.move(1320, 400);
 			assert.equal(await row.getAttribute("aria-pressed"), "true");
 			assert(
@@ -650,6 +657,27 @@ test("Hover and selection highlight the complete activity entry with badges", ()
 			);
 			assert.notEqual(await entry.evaluate(background), transparent);
 			assert.equal(await row.evaluate(background), transparent);
+		},
+		{ reduced: true },
+	));
+
+test("Tapping the lower part of a badged activity card opens its detail", () =>
+	withPage(
+		390,
+		async (page) => {
+			await open(page, "/activities/type/run/");
+			await mapPainted(page);
+			const badge = page
+				.locator(".activity-entry", {
+					has: page.locator('[data-activity-id="e2e-run"]'),
+				})
+				.locator(".record-badge");
+			await badge.scrollIntoViewIfNeeded();
+			const box = await badge.boundingBox();
+			assert(box);
+			await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+			await page.waitForURL(url("/activities/e2e-run/"));
+			await page.getByRole("region", { name: "活动详情" }).waitFor();
 		},
 		{ reduced: true },
 	));

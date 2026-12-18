@@ -66,7 +66,10 @@ export type RouteBounds = [
 	north: number,
 ];
 
-export type ActivityPreview = Activity & { routeBounds?: RouteBounds };
+export type ActivityPreview = Activity & {
+	routeBounds?: RouteBounds;
+	routeRevision?: string;
+};
 
 export type ActivityFeed = {
 	activities: Activity[];

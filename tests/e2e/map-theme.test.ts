@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import type { Page, Route } from "playwright";
 import { browserSuite } from "./browser";
 
-const { start, close, open, url, withPage } = browserSuite();
+const { start, close, open, activityDataUrl, withPage } = browserSuite();
 beforeAll(start);
 afterAll(close);
 
@@ -177,7 +177,9 @@ test(
 			1440,
 			async (page) => {
 				await prepare(page);
-				const routeUrl = url(`/data/activity-routes/${activityId}.json`);
+				const routeUrl = activityDataUrl(
+					`/data/activity-routes/${activityId}.json`,
+				);
 				const requestedRoute = Promise.withResolvers<void>();
 				const requestedStyle = Promise.withResolvers<void>();
 				const releaseRoute = Promise.withResolvers<void>();
@@ -200,7 +202,9 @@ test(
 					await requestedRoute.promise;
 					await page.locator("#scheme-switch").click();
 					await requestedStyle.promise;
-					const response = page.waitForResponse(routeUrl);
+					const response = page.waitForResponse((result) =>
+						routeUrl(new URL(result.url())),
+					);
 					releaseRoute.resolve();
 					assert((await response).ok());
 					await page.evaluate(

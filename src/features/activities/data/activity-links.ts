@@ -1,9 +1,13 @@
-import { activityLabel, trackKinds } from "./activities";
+import { type ActivityPreview, activityLabel, trackKinds } from "./activities";
 
 const ACTIVITY_INDEX_PATH = "/activities/";
-export const ACTIVITY_OVERVIEW_PATH = "/data/activity-overview.json";
 export const activityTabs = ["all", ...trackKinds, "other"] as const;
 export type ActivityTab = (typeof activityTabs)[number];
+
+export function activityOverviewPath(revision?: string): string {
+	const path = "/data/activity-overview.json";
+	return revision ? `${path}?v=${revision}` : path;
+}
 
 export function activityCategoryPath(kind: ActivityTab): string {
 	return kind === "all"
@@ -27,8 +31,11 @@ export function activityDetailPath(id: string): string {
 	return `${ACTIVITY_INDEX_PATH}${activityRouteKey(id)}/`;
 }
 
-export function activityRouteDataPath(id: string): string {
-	return `/data/activity-routes/${activityRouteKey(id)}.json`;
+export function activityRouteDataPath(
+	activity: Pick<ActivityPreview, "id" | "routeRevision">,
+): string {
+	const path = `/data/activity-routes/${activityRouteKey(activity.id)}.json`;
+	return activity.routeRevision ? `${path}?v=${activity.routeRevision}` : path;
 }
 
 export function activityImagePath(id: string): string {

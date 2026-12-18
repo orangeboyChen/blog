@@ -33,11 +33,11 @@ import {
 	type HeatmapSegment,
 } from "../data/activity-heatmap";
 import {
-	ACTIVITY_OVERVIEW_PATH,
 	type ActivityTab,
 	activityCategoryPath,
 	activityCategoryTitle,
 	activityDetailPath,
+	activityOverviewPath,
 	activityRouteDataPath,
 	activityTabs,
 } from "../data/activity-links";
@@ -81,6 +81,7 @@ export let names: Record<string, string>;
 export let detailActivityId: string | undefined = undefined;
 export let initialKind: ActivityTab = "all";
 export let initialList: Snippet | undefined = undefined;
+export let overviewRevision: string | undefined = undefined;
 const initialDetail = activities.find(({ id }) => id === detailActivityId);
 let standalone = Boolean(detailActivityId);
 let overviewStatus: "pending" | "loading" | "ready" | "failed" =
@@ -338,10 +339,13 @@ onMount(() => {
 		const retry = overviewStatus === "failed";
 		overviewStatus = "loading";
 		try {
-			const response = await fetch(url(ACTIVITY_OVERVIEW_PATH), {
-				signal: overviewRequest.signal,
-				cache: retry ? "reload" : "default",
-			});
+			const response = await fetch(
+				url(activityOverviewPath(overviewRevision)),
+				{
+					signal: overviewRequest.signal,
+					cache: retry ? "reload" : "default",
+				},
+			);
 			if (!response.ok) throw new Error("Activity overview unavailable");
 			const overview: {
 				activities: ActivityPreview[];
@@ -536,7 +540,7 @@ function mountMap(darkMap: boolean, onFirstPaint: () => void) {
 			if (displayZoom === undefined) continue;
 			const request = new AbortController();
 			overviewRequests.set(id, request);
-			void fetch(url(activityRouteDataPath(id)), {
+			void fetch(url(activityRouteDataPath(activity)), {
 				signal: request.signal,
 			})
 				.then(async (response) => {
@@ -1498,7 +1502,7 @@ function focusCity(city: CityVisit) {
 }
 
 function focusActivity(
-	activity: Activity,
+	activity: ActivityPreview,
 	toggleOnRepeat = true,
 	updateUrl = true,
 ) {
@@ -1550,7 +1554,7 @@ function focusActivity(
 	void tick().then(async () => {
 		let route = activity.route;
 		try {
-			const response = await fetch(url(activityRouteDataPath(activity.id)), {
+			const response = await fetch(url(activityRouteDataPath(activity)), {
 				signal: request.signal,
 			});
 			if (response.ok) route = await response.json();
@@ -2101,8 +2105,9 @@ function finishSheetDrag(mode: SheetMode | null) {
 	.activity-items { @include sharedCard.list; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; column-gap: .35rem; min-height: 0; padding-block-end: .75rem; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-color: var(--activity-scrollbar) transparent; scrollbar-width: thin; }
 	.activity-items::-webkit-scrollbar { width: 6px; }
 	.activity-items::-webkit-scrollbar-thumb { border-radius: 1rem; background: var(--activity-scrollbar); }
-	.activity-entry { min-width: 0; align-self: start; border-radius: .8rem; transition: background-color 160ms ease; }
+	.activity-entry { position: relative; min-width: 0; align-self: start; border-radius: .8rem; transition: background-color 160ms ease; }
 	.activity-entry > .activity-item { width: 100%; }
+	.activity-entry > .activity-item::after { position: absolute; z-index: 1; inset: 0; content: ""; }
 	.activity-entry > .activity-item:hover { background-color: transparent; }
 	@media (hover: hover) {
 		.activity-entry:hover { @include sharedCard.row-hover; }
@@ -2110,6 +2115,7 @@ function finishSheetDrag(mode: SheetMode | null) {
 	.activity-entry.selected { background-color: var(--activity-selected); }
 	.activity-entry:has(.activity-entry-badges) > .activity-item { padding-block-end: 0; }
 	.activity-entry-badges { margin-inline: calc(var(--thumbnail-size) + 1.05rem) .45rem; padding-bottom: .35rem; }
+	.activity-entry-badges :global(a.race-badge) { position: relative; z-index: 2; }
 	.other-symbol { display: grid; place-items: center; width: var(--thumbnail-size, 3rem); height: var(--thumbnail-size, 3rem); flex: none; border-radius: .72rem; background: var(--activity-other); color: #5d87a8; }
 	.workout-popup { position: absolute; z-index: 1; top: 50%; inset-inline: calc(var(--panel-width) + 2 * var(--activity-edge)) var(--activity-edge); transform: translateY(-50%); width: min(17.75rem, calc(100% - var(--panel-width) - 3 * var(--activity-edge))); margin-inline: auto; background: var(--activity-surface-solid); color: var(--activity-text); overflow-wrap: anywhere; }
 	.workout-popup,
