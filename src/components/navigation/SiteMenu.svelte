@@ -58,7 +58,6 @@ onMount(() => {
 					target={link.external ? "_blank" : undefined}
 					rel={link.external ? "noopener noreferrer" : undefined}
 					aria-current={link.url === currentPath ? "page" : undefined}
-					data-swup-preload={currentPath === "/activities/" && !link.external && link.url !== currentPath ? "" : undefined}
 					onclick={() => (menuOpen = false)}
 				>{link.name}</a>
 			{/each}

@@ -27,6 +27,10 @@ export function activityDetailPath(id: string): string {
 	return `${ACTIVITY_INDEX_PATH}${activityRouteKey(id)}/`;
 }
 
+export function activityRouteDataPath(id: string): string {
+	return `/data/activity-routes/${activityRouteKey(id)}.json`;
+}
+
 export function activityImagePath(id: string): string {
 	return `${activityDetailPath(id)}preview.png`;
 }

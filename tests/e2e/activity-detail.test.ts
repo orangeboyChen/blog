@@ -376,20 +376,16 @@ test("Loading overview data behind a GPS-free workout keeps the desktop zoom", (
 				await releaseOverview.promise;
 				await route.continue();
 			});
-			const rows = page.locator(".activity-items .activity-item");
+			const overview = page.locator(".activity-card .heatmap-section");
 			try {
 				await open(page, "/activities/e2e-swim-2026/?category=all");
 				await mapPainted(page);
 				await page.locator(".workout-popup").waitFor();
-				await page.getByText("正在加载活动列表…").waitFor();
-				assert.equal(await rows.count(), 0);
+				await page.locator(".initial-activity-items").waitFor();
+				assert.equal(await overview.count(), 0);
 				const zoomIn = await zoomMapToLimit(page);
 				releaseOverview.resolve();
-				await page.waitForFunction(
-					() =>
-						document.querySelectorAll(".activity-items .activity-item").length >
-						1,
-				);
+				await overview.waitFor();
 				assert(await zoomIn.isDisabled());
 			} finally {
 				releaseOverview.resolve();
@@ -398,7 +394,7 @@ test("Loading overview data behind a GPS-free workout keeps the desktop zoom", (
 		{ reduced: true },
 	));
 
-test("The first desktop activity list on a direct link has the complete category", () =>
+test("A direct desktop link renders the complete category in HTML before the overview loads", () =>
 	withPage(
 		1440,
 		async (page) => {
@@ -407,52 +403,39 @@ test("The first desktop activity list on a direct link has the complete category
 				await releaseOverview.promise;
 				await route.continue();
 			});
-			await page.addInitScript(() => {
-				const sample = () => {
-					const firstRows = document.querySelectorAll(
-						".activity-items .activity-item",
-					);
-					if (firstRows.length) {
-						document.documentElement.dataset.firstActivityRows = String(
-							firstRows.length,
-						);
-						return;
-					}
-					requestAnimationFrame(sample);
-				};
-				requestAnimationFrame(sample);
-			});
 			try {
-				await open(page, "/activities/e2e-run/");
-				assert.equal(
-					await page
-						.locator('head link[rel="preload"][as="fetch"]')
-						.getAttribute("href"),
-					"/data/activity-overview.json",
+				const response = await page.request.get(url("/activities/e2e-run/"));
+				assert(response.ok());
+				const staticLinks = await page.evaluate(
+					(html) => {
+						const doc = new DOMParser().parseFromString(html, "text/html");
+						return Array.from(
+							doc.querySelectorAll(
+								'.initial-activity-items a[data-kind="run"]',
+							),
+							(link) => link.getAttribute("href"),
+						);
+					},
+					await response.text(),
 				);
-				await page.getByText("正在加载活动列表…").waitFor();
+				assert.equal(staticLinks.length, 4);
+				assert(staticLinks.includes("/activities/e2e-run-4/"));
+
+				await open(page, "/activities/e2e-run/");
+				const staticRows = page.locator(".initial-activity-items a:visible");
+				assert.equal(await staticRows.count(), 4);
+				assert.equal(await page.getByText("正在加载活动列表…").count(), 0);
 				await page.locator(".selected-route-popup").waitFor();
-				const rows = page.locator(".activity-items .activity-item");
-				assert.equal(await rows.count(), 0);
 				assert.equal(
 					await kind(page, "跑步").getAttribute("aria-pressed"),
 					"true",
 				);
 				releaseOverview.resolve();
-				await page.waitForFunction(
-					() =>
-						document.documentElement.dataset.firstActivityRows !== undefined,
-				);
-				assert.equal(
-					await page.locator("html").getAttribute("data-first-activity-rows"),
-					"4",
-				);
-				assert.equal(
-					await rows
-						.and(page.locator('[data-activity-id="e2e-run"]'))
-						.getAttribute("aria-pressed"),
-					"true",
-				);
+				await page
+					.locator(
+						'.activity-items [data-activity-id="e2e-run"][aria-pressed="true"]',
+					)
+					.waitFor();
 			} finally {
 				releaseOverview.resolve();
 			}
@@ -472,14 +455,56 @@ test("A desktop deep link keeps the selected activity when retrying its overview
 			await open(page, "/activities/e2e-run/");
 			const popup = page.locator(".selected-route-popup");
 			await popup.waitFor();
-			await page.getByText("活动列表加载失败。").waitFor();
-			assert.equal(await page.locator(".activity-items").count(), 0);
+			await page.getByText("活动筛选和统计加载失败。").waitFor();
+			await page
+				.locator('.initial-activity-items [href="/activities/e2e-run-4/"]')
+				.waitFor();
 			overviewAvailable = true;
 			await page.getByRole("button", { name: "重试" }).click();
 			await page.locator('[data-activity-id="e2e-run-4"]').waitFor();
 			assert(await popup.isVisible());
 		},
 		{ reduced: true },
+	));
+
+test("The mobile detail starts the map style and route while scripts and the logo are pending", () =>
+	withPage(
+		390,
+		async (page) => {
+			const releaseMap = Promise.withResolvers<void>();
+			const releaseLogo = Promise.withResolvers<void>();
+			await page.route(/\/_astro\/ActivityMap\.[^/]+\.js$/, async (route) => {
+				await releaseMap.promise;
+				await route.continue();
+			});
+			await page.route(url("/favicon/orangeboy.svg"), async (route) => {
+				await releaseLogo.promise;
+				await route.continue();
+			});
+			const style = page.waitForRequest(
+				"https://tiles.openfreemap.org/styles/positron",
+			);
+			const geometry = page.waitForRequest(
+				url("/data/activity-routes/e2e-run.json"),
+			);
+			try {
+				await page.goto(url("/activities/e2e-run/"), { waitUntil: "commit" });
+				await Promise.all([style, geometry]);
+				releaseMap.resolve();
+				await mapPainted(page);
+				assert.equal(
+					await page
+						.locator(".activity-toolbar .site-logo img")
+						.evaluate((logo: HTMLImageElement) => logo.complete),
+					false,
+				);
+				await page.locator(".activity-endpoint-marker.finish").waitFor();
+			} finally {
+				releaseMap.resolve();
+				releaseLogo.resolve();
+			}
+		},
+		{ colorScheme: "light", reduced: true },
 	));
 
 test("An unknown activity link falls back to the All tab", () =>
