@@ -1,41 +1,50 @@
 ---
 import MapLayout from "@layouts/MapLayout.astro";
 import type { GetStaticPaths } from "astro";
-import ActivityDetailList from "@/features/activities/components/ActivityDetailList.astro";
 import ActivityMap from "@/features/activities/components/ActivityMap.svelte";
-import { isTrackKind } from "@/features/activities/data/activities";
+import {
+	type ActivityPreview,
+	isTrackKind,
+} from "@/features/activities/data/activities";
 import {
 	activityPreview,
 	activityShareEntries,
 	readActivityOverview,
 } from "@/features/activities/data/activities-server";
-import { formatActivityDate } from "@/features/activities/data/activity-format";
 import {
-	activityDetailPath,
 	activityImagePath,
 	activityRouteDataPath,
 } from "@/features/activities/data/activity-links";
 import { activityShareDetails } from "@/features/activities/data/activity-sharing";
+import { routeSamples } from "@/features/activities/map/activity-route";
 import { url } from "@/utils/url-utils";
 
 export const getStaticPaths = (async () => {
 	const entries = await activityShareEntries();
-	const rows = entries.map(({ props: { activity, title } }) => ({
-		href: url(activityDetailPath(activity.id)),
-		kind: isTrackKind(activity.kind) ? activity.kind : ("other" as const),
-		title,
-		date: formatActivityDate(activity.date),
-		distance: activity.distanceKm,
-	}));
+	const { data, revision: overviewRevision } = await readActivityOverview();
+	const summaries = data.activities.map(
+		(activity): ActivityPreview => ({
+			...activity,
+			title: isTrackKind(activity.kind)
+				? (data.names[activity.id] ?? activity.title)
+				: activity.title,
+			route: routeSamples(activity.route, 16).map(([longitude, latitude]) => [
+				Number(longitude.toFixed(5)),
+				Number(latitude.toFixed(5)),
+			]),
+		}),
+	);
 	return entries.map(({ params, props }) => ({
 		params,
-		props: { ...props, rows },
+		props: { ...props, summaries, overviewRevision },
 	}));
 }) satisfies GetStaticPaths;
 type Props = Awaited<ReturnType<typeof getStaticPaths>>[number]["props"];
-const { activity, title, rows } = Astro.props;
-const { revision: overviewRevision } = await readActivityOverview();
+const { activity, title, summaries, overviewRevision } = Astro.props;
 const preview = activityPreview(activity);
+const activities = summaries.map((summary) =>
+	summary.id === activity.id ? { ...summary, route: preview.route } : summary,
+);
 const description = activityShareDetails(activity)
 	.map(({ text }) => text)
 	.join(" · ");
@@ -43,7 +52,5 @@ const description = activityShareDetails(activity)
 
 <MapLayout title={title} description={description} image={activityImagePath(activity.id)} imageAlt={title} noindex>
     {preview.routeRevision && <link slot="head" rel="preload" as="fetch" href={url(activityRouteDataPath(preview))} crossorigin="anonymous" />}
-    <ActivityMap client:after-navigation activities={[preview]} names={{ [activity.id]: title }} detailActivityId={activity.id} {overviewRevision}>
-        <ActivityDetailList slot="initialList" {rows} currentHref={url(activityDetailPath(activity.id))} />
-    </ActivityMap>
+    <ActivityMap client:after-navigation {activities} detailActivityId={activity.id} {overviewRevision} />
 </MapLayout>
