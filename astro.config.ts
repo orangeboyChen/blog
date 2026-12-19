@@ -16,7 +16,9 @@ import rehypeKatex from "rehype-katex";
 import rehypeMermaid from "rehype-mermaid";
 import rehypeSlug from "rehype-slug";
 import remarkDirective from "remark-directive"; /* Handle directives */
-import remarkGithubAdmonitionsToDirectives from "remark-github-admonitions-to-directives";
+import remarkGithubAdmonitionsToDirectives, {
+	DEFAULT_MAPPING,
+} from "remark-github-admonitions-to-directives";
 import remarkMath from "remark-math";
 import remarkSectionize from "remark-sectionize";
 import tailwindcss from "tailwindcss";
@@ -158,7 +160,16 @@ export default defineConfig({
 				remarkMath,
 				remarkReadingTime,
 				remarkExcerpt,
-				remarkGithubAdmonitionsToDirectives,
+				[
+					remarkGithubAdmonitionsToDirectives,
+					{
+						mapping: {
+							...DEFAULT_MAPPING,
+							IMPORTANT: "important",
+							CAUTION: "caution",
+						},
+					},
+				],
 				remarkDirective,
 				remarkSectionize,
 				parseDirectiveNode,
