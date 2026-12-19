@@ -165,6 +165,43 @@ test("The iPhone WebKit short sheet covers the lower edge and has one list scrol
 		{ ...options, reduced: true },
 	));
 
+test("iPhone WebKit only renders full route thumbnails for visible activity rows", () =>
+	withPage(
+		width,
+		async (page) => {
+			const requested = new Set<string>();
+			page.on("request", (request) => {
+				const { pathname } = new URL(request.url());
+				if (pathname.startsWith("/data/activity-routes/"))
+					requested.add(pathname);
+			});
+			await open(page, "/activities/");
+			const card = page.locator(".activity-card");
+			const rows = card.locator(".activity-item");
+			await rows.first().scrollIntoViewIfNeeded();
+			await rows.first().locator(".route-snapshot").waitFor();
+			const last = rows.last();
+			const id = await last.getAttribute("data-activity-id");
+			const path = `/data/activity-routes/${id}.json`;
+			await last.locator(".route-fallback").waitFor();
+			// Keep the last row in view while the card is still moving.
+			await card.evaluate(async (element) => {
+				const bottom = element.scrollHeight - element.clientHeight;
+				const start = performance.now();
+				let offset = 0;
+				while (performance.now() - start < 500) {
+					element.scrollTop = bottom - offset;
+					offset = 4 - offset;
+					await new Promise(requestAnimationFrame);
+				}
+			});
+			assert(!requested.has(path));
+			await last.locator(".route-snapshot").waitFor();
+			assert(requested.has(path));
+		},
+		{ ...options, reduced: true },
+	));
+
 test("iPhone WebKit scrolls the code block while the line-number column stays fixed", () =>
 	withPage(
 		width,

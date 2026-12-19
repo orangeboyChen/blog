@@ -42,9 +42,10 @@ function renderThumbnail(cacheKey: string, dark: boolean, revision: string) {
 			kind === "hike" || kind === "walk" || kind === "ride" ? kind : "run"
 		];
 	let mounted = true;
-	let observer: IntersectionObserver | undefined;
+	const card = thumbnail.closest(".activity-card");
+	let timer: number | undefined;
 	let cancelRender: (() => void) | undefined;
-	let rendering = false;
+	let queued = false;
 	const controller = new AbortController();
 
 	async function capture(): Promise<string | null> {
@@ -140,12 +141,22 @@ function renderThumbnail(cacheKey: string, dark: boolean, revision: string) {
 		});
 	}
 
-	function scheduleRender() {
-		if (rendering) return;
-		rendering = true;
-		observer?.disconnect();
-		void withThumbnailRender(async () => {
-			if (!mounted) return;
+	async function queueRender() {
+		timer = undefined;
+		if (queued) return;
+		queued = true;
+		const cached = await loadThumbnail(cacheKey);
+		if (!mounted) return;
+		if (cached) {
+			card?.removeEventListener("scroll", deferRender, true);
+			snapshot = cached;
+			return;
+		}
+		await withThumbnailRender(async () => {
+			queued = false;
+			// Scrolling may have resumed while both render slots were busy.
+			if (!mounted || timer !== undefined) return;
+			card?.removeEventListener("scroll", deferRender, true);
 			const cached = cachedThumbnail(cacheKey);
 			if (cached) {
 				snapshot = cached;
@@ -159,25 +170,27 @@ function renderThumbnail(cacheKey: string, dark: boolean, revision: string) {
 		});
 	}
 
-	void loadThumbnail(cacheKey).then((cached) => {
-		if (!mounted) return;
-		if (cached) {
-			snapshot = cached;
-			return;
-		}
-		observer = new IntersectionObserver(
-			([entry]) => {
-				if (entry.isIntersecting) scheduleRender();
-			},
-			{ root: thumbnail.closest(".activity-items"), rootMargin: "400px" },
-		);
-		observer.observe(thumbnail);
-	});
+	function deferRender() {
+		window.clearTimeout(timer);
+		timer = window.setTimeout(queueRender, 160);
+	}
+
+	if (card) {
+		// Capture scroll on the mobile card and its desktop list.
+		card.addEventListener("scroll", deferRender, {
+			capture: true,
+			passive: true,
+		});
+		deferRender();
+	} else {
+		void queueRender();
+	}
 
 	return () => {
 		mounted = false;
 		controller.abort();
-		observer?.disconnect();
+		window.clearTimeout(timer);
+		card?.removeEventListener("scroll", deferRender, true);
 		cancelRender?.();
 	};
 }
@@ -187,14 +200,31 @@ onMount(() => {
 	if (!revision) return;
 	let cancel: (() => void) | undefined;
 	let unsubscribe: (() => void) | undefined;
+	const stop = () => {
+		unsubscribe?.();
+		unsubscribe = undefined;
+		cancel?.();
+		cancel = undefined;
+	};
+	// The mobile list grows to its full height. Use the viewport so the
+	// browser clips each row against whichever ancestor actually scrolls.
+	const observer = new IntersectionObserver(
+		(entries) => {
+			if (!thumbnail?.isConnected || !entries.at(-1)?.isIntersecting) {
+				stop();
+				return;
+			}
+			unsubscribe ??= darkTheme.subscribe((dark) => {
+				cancel?.();
+				const key = thumbnailCacheKey(id, kind, revision, dark);
+				snapshot = cachedThumbnail(key);
+				cancel = snapshot ? undefined : renderThumbnail(key, dark, revision);
+			});
+		},
+		{ rootMargin: thumbnail.closest(".activity-card") ? "0px" : "400px" },
+	);
 	const start = () => {
-		if (!thumbnail?.isConnected) return;
-		unsubscribe = darkTheme.subscribe((dark) => {
-			cancel?.();
-			const key = thumbnailCacheKey(id, kind, revision, dark);
-			snapshot = cachedThumbnail(key);
-			cancel = snapshot ? undefined : renderThumbnail(key, dark, revision);
-		});
+		if (thumbnail?.isConnected) observer.observe(thumbnail);
 	};
 	const entry = pendingMapRendering();
 	const activityMap = thumbnail
@@ -210,8 +240,8 @@ onMount(() => {
 	else start();
 	return () => {
 		document.removeEventListener("activity-map-painted", start);
-		unsubscribe?.();
-		cancel?.();
+		observer.disconnect();
+		stop();
 	};
 });
 </script>
