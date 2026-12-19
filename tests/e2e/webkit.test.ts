@@ -165,6 +165,87 @@ test("The iPhone WebKit short sheet covers the lower edge and has one list scrol
 		{ ...options, reduced: true },
 	));
 
+for (const path of ["/activities/", "/activities/type/run/"]) {
+	test(`iPhone WebKit prioritizes the main map over route thumbnails on ${path}`, () =>
+		withPage(
+			width,
+			async (page) => {
+				const releaseStyle = Promise.withResolvers<void>();
+				await page.route(
+					(target) =>
+						target.pathname.startsWith("/styles/") ||
+						target.pathname.endsWith("/style.json"),
+					async (route) => {
+						await releaseStyle.promise;
+						await route.fallback();
+					},
+				);
+				const routes: string[] = [];
+				page.on("request", (request) => {
+					const { pathname } = new URL(request.url());
+					if (pathname.startsWith("/data/activity-routes/"))
+						routes.push(pathname);
+				});
+				const first = page.locator(".activity-items .activity-item").first();
+				try {
+					await open(page, path);
+					await page.locator(".activity-map canvas").first().waitFor();
+					await first.scrollIntoViewIfNeeded();
+					await first
+						.locator(".route-fallback")
+						.evaluate((image: HTMLImageElement) => image.decode());
+					// Hold the style past the scroll debounce with a visible, settled row.
+					await Bun.sleep(500);
+					assert.deepEqual(routes, []);
+					assert.equal(await page.locator(".render-target canvas").count(), 0);
+				} finally {
+					releaseStyle.resolve();
+				}
+				await page.locator(".activity-map[data-map-painted]").waitFor();
+				await first.locator(".route-snapshot").waitFor();
+				assert(routes.length > 0);
+			},
+			{ ...options, reduced: true },
+		));
+}
+
+test("iPhone WebKit only renders full route thumbnails for visible activity rows", () =>
+	withPage(
+		width,
+		async (page) => {
+			const requested = new Set<string>();
+			page.on("request", (request) => {
+				const { pathname } = new URL(request.url());
+				if (pathname.startsWith("/data/activity-routes/"))
+					requested.add(pathname);
+			});
+			await open(page, "/activities/");
+			const card = page.locator(".activity-card");
+			const rows = card.locator(".activity-item");
+			await rows.first().scrollIntoViewIfNeeded();
+			await rows.first().locator(".route-snapshot").waitFor();
+			const last = rows.last();
+			const id = await last.getAttribute("data-activity-id");
+			const path = `/data/activity-routes/${id}.json`;
+			await last.locator(".route-fallback").waitFor();
+			// Keep the last row in view while the card is still moving.
+			await card.evaluate(async (element) => {
+				const bottom = element.scrollHeight - element.clientHeight;
+				const start = performance.now();
+				let offset = 0;
+				while (performance.now() - start < 500) {
+					element.scrollTop = bottom - offset;
+					offset = 4 - offset;
+					await new Promise(requestAnimationFrame);
+				}
+			});
+			assert(!requested.has(path));
+			await last.locator(".route-snapshot").waitFor();
+			assert(requested.has(path));
+		},
+		{ ...options, reduced: true },
+	));
+
 test("iPhone WebKit scrolls the code block while the line-number column stays fixed", () =>
 	withPage(
 		width,
