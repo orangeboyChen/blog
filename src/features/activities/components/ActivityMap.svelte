@@ -827,7 +827,12 @@ function mountMap(darkMap: boolean, onFirstPaint: () => void) {
 			filter: [">", ["get", "cityCount"], 1],
 			layout: {
 				"text-field": ["to-string", ["get", "cityCount"]],
-				"text-font": ["Noto Sans Bold"],
+				// CARTO and OpenFreeMap serve different bold glyph sets.
+				"text-font": [
+					document.documentElement.classList.contains("dark")
+						? "Open Sans Bold"
+						: "Noto Sans Bold",
+				],
 				"text-size": 13,
 				"text-allow-overlap": true,
 			},
