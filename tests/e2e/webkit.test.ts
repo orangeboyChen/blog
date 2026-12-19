@@ -165,6 +165,50 @@ test("The iPhone WebKit short sheet covers the lower edge and has one list scrol
 		{ ...options, reduced: true },
 	));
 
+for (const path of ["/activities/", "/activities/type/run/"]) {
+	test(`iPhone WebKit prioritizes the main map over route thumbnails on ${path}`, () =>
+		withPage(
+			width,
+			async (page) => {
+				const releaseStyle = Promise.withResolvers<void>();
+				await page.route(
+					(target) =>
+						target.pathname.startsWith("/styles/") ||
+						target.pathname.endsWith("/style.json"),
+					async (route) => {
+						await releaseStyle.promise;
+						await route.fallback();
+					},
+				);
+				const routes: string[] = [];
+				page.on("request", (request) => {
+					const { pathname } = new URL(request.url());
+					if (pathname.startsWith("/data/activity-routes/"))
+						routes.push(pathname);
+				});
+				const first = page.locator(".activity-items .activity-item").first();
+				try {
+					await open(page, path);
+					await page.locator(".activity-map canvas").first().waitFor();
+					await first.scrollIntoViewIfNeeded();
+					await first
+						.locator(".route-fallback")
+						.evaluate((image: HTMLImageElement) => image.decode());
+					// Hold the style past the scroll debounce with a visible, settled row.
+					await Bun.sleep(500);
+					assert.deepEqual(routes, []);
+					assert.equal(await page.locator(".render-target canvas").count(), 0);
+				} finally {
+					releaseStyle.resolve();
+				}
+				await page.locator(".activity-map[data-map-painted]").waitFor();
+				await first.locator(".route-snapshot").waitFor();
+				assert(routes.length > 0);
+			},
+			{ ...options, reduced: true },
+		));
+}
+
 test("iPhone WebKit only renders full route thumbnails for visible activity rows", () =>
 	withPage(
 		width,

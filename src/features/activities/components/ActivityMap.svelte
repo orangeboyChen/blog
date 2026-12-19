@@ -585,7 +585,7 @@ function mountMap(darkMap: boolean, onFirstPaint: () => void) {
 	});
 	map.once("load", () => {
 		mapContainer.dataset.mapPainted = "";
-		document.dispatchEvent(new Event("activity-map-painted"));
+		mapContainer.dispatchEvent(new Event("activity-map-painted"));
 		onFirstPaint();
 	});
 	const selectedOverviewLayer = "selected-route-overview-hit";
@@ -1947,7 +1947,7 @@ function finishSheetDrag(mode: SheetMode | null) {
 	{/snippet}
 	{#snippet activityRow(activity: Activity)}
 		<a class="activity-item activity-card-row" data-activity-id={activity.id} href={activityDetailHref(activity.id, selectedKind)} aria-label={`${names[activity.id] ?? activity.title}，${formatActivityDate(activity.date)}，${activityLabel(activity.kind)} ${activity.distanceKm.toFixed(1)} 公里，${activity.kind === "ride" ? "均速" : "配速"} ${formatActivityMotion(activity)}`} aria-current={displayedActivityId === activity.id ? "page" : undefined} onclick={(event) => openActivityLink(event, activity)}>
-			<RouteThumbnail id={activity.id} routeRevision={activity.routeRevision} kind={activity.kind} waitForMap={Boolean(detailActivityId)} />
+			<RouteThumbnail id={activity.id} routeRevision={activity.routeRevision} kind={activity.kind} />
 			<span class="activity-card-copy">
 				<strong class="activity-card-title">{names[activity.id] ?? activity.title}</strong>
 				{@render trackCardMeta(activity)}
