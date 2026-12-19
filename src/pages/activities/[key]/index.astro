@@ -48,5 +48,5 @@ const description = activityShareDetails(activity)
 
 <MapLayout title={title} description={description} image={activityImagePath(activity.id)} imageAlt={title} noindex>
     {preview.routeRevision && <link slot="head" rel="preload" as="fetch" href={url(activityRouteDataPath(preview))} crossorigin="anonymous" />}
-    <ActivityMap client:after-navigation {activities} detailActivityId={activity.id} {overviewRevision} />
+    <ActivityMap client:after-navigation initialActivities={activities} detailActivityId={activity.id} {overviewRevision} />
 </MapLayout>

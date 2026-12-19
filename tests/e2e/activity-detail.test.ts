@@ -171,6 +171,72 @@ for (const width of [390, 1440]) {
 		));
 }
 
+test("Desktop selection works while the basemap style is pending", () =>
+	withPage(1440, async (page) => {
+		const release = Promise.withResolvers<void>();
+		await page.route("**/styles/positron", async (route) => {
+			await release.promise;
+			await route.fallback();
+		});
+		try {
+			await Promise.all([
+				page.waitForRequest(url("/data/china-provinces.geojson")),
+				open(page, "/activities/"),
+			]);
+			await page.locator('[data-activity-id="e2e-run"]').click();
+			await page.locator(".activity-progress-marker").waitFor();
+			assert.equal(await page.locator("[data-map-painted]").count(), 0);
+			release.resolve();
+			await mapPainted(page);
+			await page.locator(".activity-endpoint-marker.finish").waitFor();
+			assert.equal(await page.locator(".activity-selected-route").count(), 1);
+		} finally {
+			release.resolve();
+		}
+	}));
+
+test("Desktop playback starts before GPS arrives and keeps its progress on refinement", () =>
+	withPage(1440, async (page) => {
+		const release = Promise.withResolvers<void>();
+		const target = activityDataUrl("/data/activity-routes/e2e-run.json");
+		await page.route(target, async (route) => {
+			await release.promise;
+			await route.fulfill({
+				json: Array.from({ length: 101 }, (_, index) => {
+					const value = 0.01 + index * 0.0002;
+					return [value, value];
+				}),
+			});
+		});
+		try {
+			await open(page, "/activities/");
+			await mapPainted(page);
+			await page.locator('[data-activity-id="e2e-run"]').click();
+			const overlay = page.locator(".activity-selected-route");
+			// The initial overview is below the zoom threshold for these markers.
+			const kilometer = overlay.locator('[aria-label="第 1 公里"]');
+			await kilometer.waitFor({ timeout: 2500 });
+			await overlay.locator(".activity-progress-marker").waitFor();
+			assert.equal(
+				await page.locator(".activity-endpoint-marker.finish").count(),
+				0,
+			);
+			release.resolve();
+			await page.waitForFunction(() => {
+				const leg = document.querySelector<SVGPolylineElement>(
+					".activity-selected-route polyline",
+				);
+				return leg && leg.points.length > 10;
+			});
+			assert(await kilometer.isVisible());
+			assert.equal(await overlay.count(), 1);
+			await page.locator(".activity-endpoint-marker.finish").waitFor();
+			assert.equal(await page.locator(".activity-endpoint-marker").count(), 2);
+		} finally {
+			release.resolve();
+		}
+	}));
+
 test("Kilometer markers stay above overlapping route strokes", () =>
 	withPage(1440, async (page) => {
 		await page.route(

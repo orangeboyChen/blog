@@ -7,6 +7,7 @@ import {
 } from "../data/activity-links";
 import { activityIndexDescription } from "../data/activity-sharing";
 import ActivityMap from "./ActivityMap.svelte";
+import ActivityRegionPreview from "./ActivityRegionPreview.astro";
 
 interface Props {
 	kind?: ActivityTab;
@@ -19,5 +20,6 @@ const {
 ---
 
 <MapLayout title={activityCategoryTitle(kind)} description={activityIndexDescription}>
-	<ActivityMap client:after-navigation {activities} {names} initialKind={kind} />
+	<ActivityRegionPreview activities={activities.filter((activity) => kind === "all" || activity.kind === kind)} />
+	<ActivityMap client:after-navigation initialActivities={activities} {names} initialKind={kind} />
 </MapLayout>
