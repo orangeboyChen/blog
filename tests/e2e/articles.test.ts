@@ -10,6 +10,27 @@ const launcher = "/posts/android-boot-launcher-introduction/";
 const noCover = "/posts/hello-blog/";
 const suffix = " · orangeboy的小窝";
 
+test("A Markdown article renders diagrams, math, code and its GitHub discussion", () =>
+	withPage(1440, async (page) => {
+		await open(page, "/posts/passkey-theory-and-development-intro/");
+		const article = page.locator(".markdown-content");
+		await article.locator(".katex-display .katex-html").first().waitFor();
+		await article.locator(".expressive-code pre").first().waitFor();
+		await article.locator("picture source[id^=mermaid-dark-]").first().waitFor({
+			state: "attached",
+		});
+		await article.locator(".card-github").first().waitFor();
+		const widget = page.locator("giscus-widget iframe");
+		await widget.waitFor({ state: "attached" });
+		const src = await widget.getAttribute("src");
+		assert(src);
+		const discussion = new URL(src);
+		assert.equal(discussion.origin, "https://giscus.app");
+		assert.equal(discussion.searchParams.get("repo"), "orangeboyChen/blog");
+		assert.equal(discussion.searchParams.get("category"), "Comments");
+		assert.equal(discussion.searchParams.get("term"), await page.title());
+	}));
+
 const ready = (page: Page) =>
 	page.locator("article-filters[data-filter-ready]").waitFor();
 const chip = (page: Page, name: "category" | "tag", value: string) =>
