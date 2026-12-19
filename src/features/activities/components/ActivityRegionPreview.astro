@@ -1,0 +1,65 @@
+---
+import { readFile } from "node:fs/promises";
+import type { ActivityPreview } from "../data/activities";
+import { simplifyRoute } from "../map/activity-route";
+import { collectCities } from "../map/city-visits";
+import {
+	highlightVisitedRegions,
+	type MapPoint,
+	type RegionCollection,
+} from "../map/region-highlights";
+
+interface Props {
+	activities: ActivityPreview[];
+}
+
+const cities = collectCities(Astro.props.activities).map(
+	({ longitude, latitude }): MapPoint => [longitude, latitude],
+);
+const boundaries: RegionCollection = JSON.parse(
+	await readFile("public/data/china-provinces.geojson", "utf8"),
+);
+const visited = highlightVisitedRegions(boundaries, cities);
+const highlights = new Set(visited.features.map((f) => f.properties.shapeID));
+
+// Project the bundled boundaries once at build time. The live canvas covers
+// this low-resolution overview as soon as it starts painting.
+function project([lon, lat]: MapPoint): MapPoint {
+	const y = Math.asinh(Math.tan((lat * Math.PI) / 180));
+	return [Math.round(lon * 20), Math.round((-y * 3600) / Math.PI)];
+}
+const regions = boundaries.features.map(({ geometry, properties }) => {
+	const polygons =
+		geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates;
+	const path = polygons
+		.flatMap((polygon) =>
+			polygon.map((ring) => {
+				const points = simplifyRoute(ring as MapPoint[], 16000);
+				return points.length < 4 ? "" : `M${points.map(project).join(" ")}Z`;
+			}),
+		)
+		.join("");
+	return { path, active: highlights.has(properties.shapeID) };
+});
+---
+{highlights.size > 0 && (
+	<svg class="region-preview" aria-hidden="true" viewBox="1440 -1310 1280 1010">
+		{regions.map(({ path, active }) => <path d={path} class:list={{ active }} fill-rule="evenodd" />)}
+		{cities.map((city) => {
+			const [cx, cy] = project(city);
+			return <circle cx={cx} cy={cy} r="7" />;
+		})}
+	</svg>
+)}
+
+<style>
+	.region-preview { position: absolute; pointer-events: none; left: min(42rem, 60%); top: 15%; width: max(36%, calc(100% - 46rem)); height: 76%; }
+	:global(.map-content:has(.activity-map[data-map-visible])) .region-preview { display: none; }
+	:global(.map-content:has(.region-preview) .activity-map:not([data-map-visible]) .maplibregl-canvas) { opacity: 0; }
+	path { fill: var(--activity-border); stroke: var(--activity-stage-bg); stroke-width: 2; }
+	.active { fill: #d8896040; stroke: #c27653; }
+	circle { fill: #c87855; stroke: #fff9f5; stroke-width: 2; }
+	@media (max-width: 800px) {
+		.region-preview { top: calc(5rem + env(safe-area-inset-top)); left: 6%; width: 88%; height: calc(100dvh - 455px - env(safe-area-inset-top)); }
+	}
+</style>

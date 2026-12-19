@@ -53,7 +53,7 @@ function renderThumbnail(cacheKey: string, dark: boolean, revision: string) {
 		);
 		const [maplibregl, route] = await Promise.all([
 			import("maplibre-gl").catch(() => null),
-			fetch(routeUrl, { signal: controller.signal })
+			fetch(routeUrl, { signal: controller.signal, priority: "low" })
 				.then(
 					async (response): Promise<Activity["route"] | null> =>
 						response.ok ? response.json() : null,

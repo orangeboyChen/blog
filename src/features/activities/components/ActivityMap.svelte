@@ -77,11 +77,14 @@ let kindScroller: HTMLDivElement;
 let activityPanel: HTMLElement;
 let map: MapLibreMap | undefined;
 let mapReady = false;
-export let activities: ActivityPreview[];
+export let initialActivities: ActivityPreview[];
 export let names: Record<string, string> = {};
 export let detailActivityId: string | undefined = undefined;
 export let initialKind: ActivityTab = "all";
 export let overviewRevision: string | undefined = undefined;
+// Astro supplies a static snapshot. Keep a shallow local array so Svelte
+// doesn't traverse every GPS point when selection or filters change.
+let activities = [...initialActivities];
 const initialDetail = activities.find(({ id }) => id === detailActivityId);
 let standalone = Boolean(detailActivityId);
 let overviewStatus: "pending" | "loading" | "ready" | "failed" =
@@ -127,6 +130,7 @@ let heatmapFocus: ActivityPreview | undefined;
 let detailedActivity: Activity | undefined;
 let routeRequest: AbortController | undefined;
 let animationFrame: number | undefined;
+let playbackStartedAt: number | undefined;
 let finishSelectedAnimation: (() => void) | undefined;
 let selectionPopup: maplibregl.Popup | undefined;
 let selectionPopupIsOverview = false;
@@ -468,14 +472,17 @@ function mountMap(darkMap: boolean, onFirstPaint: () => void) {
 	maplibregl.setWorkerUrl(workerUrl);
 	const overviewRequests = new Map<string, AbortController>();
 	const failedOverviewRoutes = new Set<string>();
-	const bounds = initialDetail?.routeBounds;
+	const bounds = initialDetail?.routeBounds ?? overviewBounds(filtered);
+	const fitBoundsOptions = initialDetail?.routeBounds
+		? detailRouteFitOptions()
+		: { padding: mapPadding(), maxZoom: filtered.length === 1 ? 15 : 12 };
 	const instance = new maplibregl.Map({
 		container: mapContainer,
 		style: darkMap ? DARK_MAP_STYLE : LIGHT_MAP_STYLE,
 		center: [113.95, 22.55],
 		zoom: 9,
 		bounds,
-		fitBoundsOptions: bounds ? detailRouteFitOptions() : undefined,
+		fitBoundsOptions,
 	});
 	map = instance;
 	const attribution = mapContainer.querySelector<HTMLDetailsElement>(
@@ -583,7 +590,20 @@ function mountMap(darkMap: boolean, onFirstPaint: () => void) {
 		}
 		if (routesChanged) renderOverviewRoutes(filtered);
 	});
-	map.once("load", () => {
+	// A style can paint a solid background before its first basemap tile.
+	// Keep the server overview visible until there is real map content.
+	const revealMap = () => {
+		mapContainer.dataset.mapVisible = "";
+		tiles.unsubscribe();
+	};
+	const tiles = instance.on("sourcedata", ({ source, tile }) => {
+		if (source?.type === "vector" && tile?.state === "loaded") {
+			tiles.unsubscribe();
+			instance.once("render", revealMap);
+		}
+	});
+	instance.once("load", () => {
+		revealMap();
 		mapContainer.dataset.mapPainted = "";
 		mapContainer.dispatchEvent(new Event("activity-map-painted"));
 		onFirstPaint();
@@ -698,10 +718,14 @@ function mountMap(darkMap: boolean, onFirstPaint: () => void) {
 			showSelectionPopup(detailedActivity);
 	});
 	instance.on("zoomstart", (event) => {
-		if (event.originalEvent) setRegionalOverview(false);
+		if (event.originalEvent) {
+			revealMap();
+			setRegionalOverview(false);
+		}
 		if (selectedActivityId && focusCameraSettled) selectionZoomChanged = true;
 	});
 	instance.on("dragstart", () => {
+		revealMap();
 		finishAnimationOnMapInput();
 	});
 	instance.on("zoomend", () => {
@@ -803,7 +827,12 @@ function mountMap(darkMap: boolean, onFirstPaint: () => void) {
 			filter: [">", ["get", "cityCount"], 1],
 			layout: {
 				"text-field": ["to-string", ["get", "cityCount"]],
-				"text-font": ["Noto Sans Bold"],
+				// CARTO and OpenFreeMap serve different bold glyph sets.
+				"text-font": [
+					document.documentElement.classList.contains("dark")
+						? "Open Sans Bold"
+						: "Noto Sans Bold",
+				],
 				"text-size": 13,
 				"text-allow-overlap": true,
 			},
@@ -927,7 +956,9 @@ function mountMap(darkMap: boolean, onFirstPaint: () => void) {
 			},
 		});
 		mapReady = true;
-		preserveViewport = hasLoadedStyle || Boolean(pendingActivity && bounds);
+		preserveViewport =
+			hasLoadedStyle ||
+			Boolean(bounds && !boundaries && selectedKind === initialKind);
 		hasLoadedStyle = true;
 		renderRoutes(filtered, cities);
 		preserveViewport = false;
@@ -942,21 +973,23 @@ function mountMap(darkMap: boolean, onFirstPaint: () => void) {
 			activities.find((item) => item.id === selectedActivityId);
 		if (!focused) return;
 		showSelectedOverview(focused);
-		if (!routeOverlay && detailedActivity) drawDetailedRoute(detailedActivity);
+		if (detailedActivity) animateActivity(detailedActivity);
 	});
-	instance.once("load", () => {
-		fetch(`${import.meta.env.BASE_URL}data/china-provinces.geojson`)
-			.then((response) => response.json())
-			.then((data: RegionCollection) => {
-				if (map !== instance) return;
-				boundaries = data;
-				renderRoutes(filtered, cities, keepViewportOnOverviewLoad);
-			})
-			.catch(() => {
-				// Routes still render when boundary data is unavailable.
-			});
-	});
+	const regionRequest = new AbortController();
+	fetch(`${import.meta.env.BASE_URL}data/china-provinces.geojson`, {
+		signal: regionRequest.signal,
+	})
+		.then((response) => response.json())
+		.then((data: RegionCollection) => {
+			if (map !== instance) return;
+			boundaries = data;
+			renderRoutes(filtered, cities, keepViewportOnOverviewLoad);
+		})
+		.catch(() => {
+			// Routes still render when boundary data is unavailable.
+		});
 	return () => {
+		regionRequest.abort();
 		attributionObserver.disconnect();
 		if (sheetSettleFrame !== undefined) cancelAnimationFrame(sheetSettleFrame);
 		if (sheetFinishFrame !== undefined) cancelAnimationFrame(sheetFinishFrame);
@@ -1081,7 +1114,7 @@ function renderRoutes(
 		!preserveViewport &&
 		!keepViewport
 	)
-		fitToActivities(items, cityVisits, visitedRegions);
+		fitToActivities(items, visitedRegions);
 }
 
 function stopRoutePlayback() {
@@ -1107,6 +1140,7 @@ function stopAnimation() {
 	routeRequest = undefined;
 	detailedActivity = undefined;
 	selectionAnimationComplete = false;
+	playbackStartedAt = undefined;
 	hideSelectionPopup();
 	clearRouteMarkers();
 	const source = map?.getSource("selected-route-overview") as
@@ -1366,11 +1400,13 @@ function animateActivity(activity: Activity) {
 			"终",
 			loopRoute ? [12, 0] : [0, 0],
 		);
+		if (!selectionAnimationComplete || selectionPopup)
+			showSelectionPopup(activity);
 		selectionAnimationComplete = true;
-		showSelectionPopup(activity);
 	};
 	finishSelectedAnimation = finish;
 	if (
+		selectionAnimationComplete ||
 		duration <= 0 ||
 		window.matchMedia("(prefers-reduced-motion: reduce)").matches
 	) {
@@ -1378,10 +1414,10 @@ function animateActivity(activity: Activity) {
 		return;
 	}
 
-	let startedAt: number | undefined;
+	// Replacing simplified points with the full track must not reset playback.
 	const frame = (now: number) => {
-		startedAt ??= now;
-		const progress = (now - startedAt) / duration;
+		playbackStartedAt ??= now;
+		const progress = (now - playbackStartedAt) / duration;
 		if (progress >= 1) {
 			finish();
 			return;
@@ -1389,21 +1425,20 @@ function animateActivity(activity: Activity) {
 		overlay.draw(progress);
 		animationFrame = requestAnimationFrame(frame);
 	};
-	animationFrame = requestAnimationFrame(frame);
+	if (playbackStartedAt === undefined)
+		animationFrame = requestAnimationFrame(frame);
+	else frame(performance.now());
 }
 
-function fitToActivities(
-	items: Activity[],
-	cityVisits = collectCities(items),
+function overviewBounds(
+	items: ActivityPreview[],
 	visitedRegions?: RegionCollection,
 ) {
-	if (!map) return;
-	setRegionalOverview(false);
 	const bounds = new maplibregl.LngLatBounds();
 	for (const activity of items) {
-		for (const point of activity.route) bounds.extend(point);
+		if (activity.routeBounds) bounds.extend(activity.routeBounds);
+		else for (const point of activity.route) bounds.extend(point);
 	}
-	for (const city of cityVisits) bounds.extend([city.longitude, city.latitude]);
 	for (const region of visitedRegions?.features ?? []) {
 		const polygons =
 			region.geometry.type === "Polygon"
@@ -1413,7 +1448,17 @@ function fitToActivities(
 			for (const point of polygon[0]) bounds.extend(point as MapPoint);
 		}
 	}
-	if (bounds.isEmpty()) return;
+	return bounds.isEmpty() ? undefined : bounds;
+}
+
+function fitToActivities(
+	items: ActivityPreview[],
+	visitedRegions?: RegionCollection,
+) {
+	if (!map) return;
+	setRegionalOverview(false);
+	const bounds = overviewBounds(items, visitedRegions);
+	if (!bounds) return;
 	map.fitBounds(bounds, {
 		padding: mapPadding(),
 		maxZoom: items.length === 1 ? 15 : 12,
@@ -1533,12 +1578,14 @@ function focusActivity(
 		else if (updateUrl) syncActivityUrl(activity.id);
 		return;
 	}
-	if (!map || !mapReady) {
+	if (!map) {
 		pendingActivity = activity;
 		if (window.innerWidth <= 800) mobileSheetMode = "focused";
 		if (updateUrl) syncActivityUrl(activity.id);
 		return;
 	}
+	pendingActivity = undefined;
+	mapContainer.dataset.mapVisible = "";
 	const center = map.getCenter();
 	previousMapView = {
 		center: [center.lng, center.lat],
@@ -1555,23 +1602,58 @@ function focusActivity(
 	renderRoutes(filtered, cities);
 	showSelectedOverview(activity);
 	void scrollActivityIntoView(activity.id);
+	// The overview already carries exact bounds. Never wait for the GPS
+	// download before moving the camera or starting an interactive selection.
+	const bounds = activity.routeBounds ?? routeBounds(activity.route);
+	if (bounds) {
+		map.fitBounds(bounds, {
+			...detailRouteFitOptions(),
+			duration: 850,
+			linear: true,
+		});
+		focusCameraSettled = !map.isMoving();
+		if (!focusCameraSettled)
+			map.once("moveend", () => {
+				if (selectedActivityId === activity.id) focusCameraSettled = true;
+			});
+	}
+	const cached = overviewRouteDetails.get(activity.id);
+	if (cached) {
+		detailedActivity = { ...activity, route: cached.route };
+		animateActivity(detailedActivity);
+		return;
+	}
 	const request = new AbortController();
 	routeRequest = request;
-	void tick().then(async () => {
-		let route = activity.route;
-		try {
-			const response = await fetch(url(activityRouteDataPath(activity)), {
-				signal: request.signal,
-			});
-			if (response.ok) route = await response.json();
-		} catch {
-			// The rendered overview is also usable if the detailed route is unavailable.
-		}
-		if (request.signal.aborted || !map || selectedActivityId !== activity.id)
-			return;
-		detailedActivity = { ...activity, route };
-		if (mapReady) drawDetailedRoute(detailedActivity);
-	});
+	if (
+		activity.route.length > 1 &&
+		activity.id !== detailActivityId &&
+		!window.matchMedia("(prefers-reduced-motion: reduce)").matches
+	) {
+		detailedActivity = activity;
+		animateActivity(activity);
+	}
+	void loadSelectedRoute(activity, request.signal);
+}
+
+async function loadSelectedRoute(
+	activity: ActivityPreview,
+	signal: AbortSignal,
+) {
+	let route = activity.route;
+	try {
+		const response = await fetch(url(activityRouteDataPath(activity)), {
+			signal,
+			priority: "high",
+		});
+		if (response.ok) route = await response.json();
+	} catch {
+		// Retain the local route if the full recording is unavailable.
+	}
+	if (signal.aborted || !map || selectedActivityId !== activity.id) return;
+	if (route === activity.route && routeOverlay) return;
+	detailedActivity = { ...activity, route };
+	if (mapReady) animateActivity(detailedActivity);
 }
 
 function showSelectedOverview(activity: ActivityPreview) {
@@ -1585,20 +1667,6 @@ function showSelectedOverview(activity: ActivityPreview) {
 		properties: { kind: activity.kind },
 		geometry: { type: "Point", coordinates: center },
 	});
-}
-
-function drawDetailedRoute(activity: Activity) {
-	const bounds = routeBounds(activity.route);
-	if (!map || !bounds) return;
-	map.fitBounds(bounds, {
-		...detailRouteFitOptions(),
-		duration: 850,
-		linear: true,
-	});
-	map.once("moveend", () => {
-		if (selectedActivityId === activity.id) focusCameraSettled = true;
-	});
-	animateActivity(activity);
 }
 
 async function selectBestEffortActivity(activity: Activity) {
@@ -1746,7 +1814,7 @@ function returnToMobileActivities() {
 	syncActivityUrl(null);
 	mobileSheetMode = "short";
 	mobileSheetTab = "activities";
-	if (!keepViewport) fitToActivities(filtered, cities);
+	if (!keepViewport) fitToActivities(filtered);
 }
 
 function sheetIsAtTop() {
@@ -2025,7 +2093,7 @@ function finishSheetDrag(mode: SheetMode | null) {
 <style lang="scss">
 	@use "../../../styles/activity-card" as sharedCard;
 	@use "../../../styles/nav-segment" as segment;
-	.activity-stage { --activity-edge: 1rem; --panel-width: min(40rem, calc(100% - 2 * var(--activity-edge))); position: relative; width: 100%; height: 100svh; overflow: hidden; background: var(--activity-stage-bg); color: var(--activity-text); }
+	.activity-stage { --activity-edge: 1rem; --panel-width: min(40rem, calc(100% - 2 * var(--activity-edge))); position: relative; width: 100%; height: 100svh; overflow: hidden; color: var(--activity-text); }
 	.activity-stage.kind-run { --heat-1: #f6e3d1; --heat-2: #efc7a2; --heat-3: #e7aa7c; --heat-4: #d98c58; }
 	.activity-stage.kind-hike { --heat-1: #dce6f4; --heat-2: #b6c9e4; --heat-3: #7896c3; --heat-4: #385a8d; }
 	.activity-stage.kind-ride { --heat-1: #cbe9dc; --heat-2: #91cbb4; --heat-3: #5da88d; --heat-4: #2d8068; }
