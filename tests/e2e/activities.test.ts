@@ -22,6 +22,64 @@ async function showMobileList(page: Page) {
 		.click();
 }
 
+for (const [width, height, size, colorScheme] of [
+	[375, 667, "375x667", "light"],
+	[428, 926, "430x932", "dark"],
+	[768, 1024, "768x1024", "light"],
+	[820, 1180, "820x1180", "dark"],
+	[1374, 773, "1366x768", "light"],
+	[1440, 900, "1440x900", "dark"],
+	[1905, 1072, "1920x1080", "light"],
+] as const) {
+	test(
+		`The ${width}×${height} ${colorScheme} viewport picks ${size} before the live map`,
+		() =>
+			withPage(
+				width,
+				async (page) => {
+					const { promise, resolve } = Promise.withResolvers<void>();
+					await page.route(
+						(target) =>
+							target.pathname === "/styles/positron" ||
+							target.pathname.endsWith("/style.json"),
+						async (route) => {
+							await promise;
+							await route.fallback();
+						},
+					);
+					const preview = page.locator("[data-activity-map-preview=run]");
+					try {
+						await open(page, "/activities/type/run/");
+						await page.locator(`[data-preview-size="${size}"]`).waitFor();
+						const image = await preview.evaluate(
+							(element) =>
+								getComputedStyle(element).backgroundImage.match(
+									/^url\("(.*)"\)$/,
+								)?.[1],
+						);
+						assert(image);
+						const selected = new URL(image);
+						assert.equal(
+							selected.pathname,
+							`/images/activity-map-previews/run/${size}-${colorScheme}.webp`,
+						);
+						assert.match(selected.search, /^\?v=[\da-f]{16}$/);
+						assert((await page.request.get(image)).ok());
+					} finally {
+						resolve();
+					}
+					await preview.waitFor({ state: "hidden" });
+					assert.equal(
+						await page.locator(".activity-map[data-map-visible]").count(),
+						1,
+					);
+				},
+				{ colorScheme, height, reduced: true },
+			),
+		20_000,
+	);
+}
+
 test("The desktop activity view stays in the viewport without document scrolling", () =>
 	withPage(
 		1440,

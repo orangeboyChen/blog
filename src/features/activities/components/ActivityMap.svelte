@@ -590,20 +590,30 @@ function mountMap(darkMap: boolean, onFirstPaint: () => void) {
 		}
 		if (routesChanged) renderOverviewRoutes(filtered);
 	});
-	// A style can paint a solid background before its first basemap tile.
-	// Keep the server overview visible until there is real map content.
+	const hasPreview = Boolean(
+		mapContainer
+			.closest(".map-content")
+			?.querySelector("[data-activity-map-preview]"),
+	);
+	let waitingForRegions = hasPreview;
+	const regionsReady = () => {
+		waitingForRegions = false;
+		if (hasPreview) instance.triggerRepaint();
+	};
+	const previewTimeout = hasPreview
+		? window.setTimeout(regionsReady, 4000)
+		: undefined;
 	const revealMap = () => {
 		mapContainer.dataset.mapVisible = "";
-		tiles.unsubscribe();
+		preview?.unsubscribe();
 	};
-	const tiles = instance.on("sourcedata", ({ source, tile }) => {
-		if (source?.type === "vector" && tile?.state === "loaded") {
-			tiles.unsubscribe();
-			instance.once("render", revealMap);
-		}
-	});
+	// The screenshot uses the settled camera, including the visited provinces.
+	const preview = hasPreview
+		? instance.on("idle", () => {
+				if (!waitingForRegions) revealMap();
+			})
+		: undefined;
 	instance.once("load", () => {
-		revealMap();
 		mapContainer.dataset.mapPainted = "";
 		mapContainer.dispatchEvent(new Event("activity-map-painted"));
 		onFirstPaint();
@@ -987,8 +997,13 @@ function mountMap(darkMap: boolean, onFirstPaint: () => void) {
 		})
 		.catch(() => {
 			// Routes still render when boundary data is unavailable.
+		})
+		.finally(() => {
+			window.clearTimeout(previewTimeout);
+			if (map === instance) regionsReady();
 		});
 	return () => {
+		window.clearTimeout(previewTimeout);
 		regionRequest.abort();
 		attributionObserver.disconnect();
 		if (sheetSettleFrame !== undefined) cancelAnimationFrame(sheetSettleFrame);

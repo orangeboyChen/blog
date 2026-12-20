@@ -1,5 +1,6 @@
 ---
 import MapLayout from "@layouts/MapLayout.astro";
+import { hasActivityRoute } from "../data/activities";
 import { readActivityOverview } from "../data/activities-server";
 import {
 	type ActivityTab,
@@ -7,7 +8,7 @@ import {
 } from "../data/activity-links";
 import { activityIndexDescription } from "../data/activity-sharing";
 import ActivityMap from "./ActivityMap.svelte";
-import ActivityRegionPreview from "./ActivityRegionPreview.astro";
+import ActivityMapPreview from "./ActivityMapPreview.astro";
 
 interface Props {
 	kind?: ActivityTab;
@@ -16,10 +17,18 @@ interface Props {
 const { kind = "all" } = Astro.props;
 const {
 	data: { activities, names },
+	revision,
 } = await readActivityOverview();
+const showMapPreview =
+	import.meta.env.PROD &&
+	kind !== "other" &&
+	activities.some(
+		(activity) =>
+			(kind === "all" || activity.kind === kind) && hasActivityRoute(activity),
+	);
 ---
 
 <MapLayout title={activityCategoryTitle(kind)} description={activityIndexDescription}>
-	<ActivityRegionPreview activities={activities.filter((activity) => kind === "all" || activity.kind === kind)} />
+	{showMapPreview && <ActivityMapPreview {kind} {revision} />}
 	<ActivityMap client:after-navigation initialActivities={activities} {names} initialKind={kind} />
 </MapLayout>

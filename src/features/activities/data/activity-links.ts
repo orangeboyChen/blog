@@ -21,6 +21,12 @@ export function activityCategoryTitle(kind: ActivityTab): string {
 	return `${activityLabel(kind)}活动`;
 }
 
+export function activityMapPreviewDirectory(
+	kind: Exclude<ActivityTab, "other">,
+) {
+	return `/images/activity-map-previews/${kind}`;
+}
+
 export function activityRouteKey(id: string): string {
 	if (/^[a-z\d][a-z\d._-]*$/i.test(id)) return id;
 	const bytes = new TextEncoder().encode(id);

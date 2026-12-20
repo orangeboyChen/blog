@@ -20,6 +20,7 @@ import {
 	activityTabs,
 	isActivityDetailPath,
 } from "@/features/activities/data/activity-links";
+import "@/features/activities/map/map-preview-element";
 import {
 	initCustomScrollbar,
 	initHomeNavbar,
