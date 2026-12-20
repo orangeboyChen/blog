@@ -603,12 +603,14 @@ function mountMap(darkMap: boolean, onFirstPaint: () => void) {
 	const previewTimeout = hasPreview
 		? window.setTimeout(regionsReady, 4000)
 		: undefined;
+	const revealMap = () => {
+		mapContainer.dataset.mapVisible = "";
+		preview?.unsubscribe();
+	};
 	// The screenshot uses the settled camera, including the visited provinces.
 	const preview = hasPreview
 		? instance.on("idle", () => {
-				if (waitingForRegions) return;
-				mapContainer.dataset.mapVisible = "";
-				preview?.unsubscribe();
+				if (!waitingForRegions) revealMap();
 			})
 		: undefined;
 	instance.once("load", () => {
