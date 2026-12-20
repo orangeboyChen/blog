@@ -1,0 +1,49 @@
+---
+import { url } from "@/utils/url-utils";
+import {
+	type ActivityTab,
+	activityMapPreviewDirectory,
+} from "../data/activity-links";
+
+interface Props {
+	kind: Exclude<ActivityTab, "other">;
+	revision: string;
+}
+
+const { kind, revision } = Astro.props;
+---
+
+<activity-map-preview
+	class="activity-map-preview"
+	data-activity-map-preview={kind}
+	data-preview-directory={url(activityMapPreviewDirectory(kind))}
+	data-preview-revision={revision}
+	aria-hidden="true"
+></activity-map-preview>
+
+<style>
+	.activity-map-preview {
+		display: block;
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+		background: var(--map-preview-light, none) center / cover no-repeat;
+	}
+	:global(.dark) .activity-map-preview {
+		background-image: var(--map-preview-dark, none);
+	}
+	:global(.map-content:has(.activity-map[data-map-visible])) .activity-map-preview {
+		display: none;
+	}
+	:global(.map-content:has(.activity-map-preview) .activity-map:not([data-map-visible]) .maplibregl-canvas) {
+		opacity: 0;
+	}
+	@media (max-width: 800px) {
+		.activity-map-preview {
+			position: fixed;
+			bottom: auto;
+			height: 100dvh;
+			background-position: center top;
+		}
+	}
+</style>
