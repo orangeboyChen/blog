@@ -221,7 +221,9 @@ test("iPhone WebKit only renders full route thumbnails for visible activity rows
 			});
 			await open(page, "/activities/");
 			const card = page.locator(".activity-card");
-			const rows = card.locator(".activity-item");
+			const rows = card.locator(".activity-item").filter({
+				has: page.locator(".route-thumbnail .render-target"),
+			});
 			await rows.first().scrollIntoViewIfNeeded();
 			await rows.first().locator(".route-snapshot").waitFor();
 			const last = rows.last();
