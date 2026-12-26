@@ -614,13 +614,18 @@ test("Running record and race badges appear beside their activities", () =>
 				.locator('[data-activity-id="e2e-run-2"]')
 				.locator("..");
 			const fastestBadge = fastest.locator(".record-badge");
-			const longestBadge = longest.locator(".record-badge");
+			const longestBadge = longest.getByText("最长距离", { exact: true });
 			await fastestBadge.waitFor();
 			await longestBadge.waitFor();
 			assert.equal((await fastestBadge.innerText()).trim(), "5 km 最快");
 			assert.equal((await longestBadge.innerText()).trim(), "最长距离");
 			await anotherRace.getByText("秋季公路赛", { exact: true }).waitFor();
-			const milestoneBadge = anotherRace.locator(".record-badge");
+			const milestoneBadge = list
+				.locator('[data-activity-id="e2e-run-2025"]')
+				.locator("..")
+				.locator(".record-badge")
+				.getByText("首次 5 km", { exact: true })
+				.locator("..");
 			assert.equal((await milestoneBadge.innerText()).trim(), "首次 5 km");
 			assert.notEqual(
 				await milestoneBadge.locator("svg path").getAttribute("d"),
@@ -671,6 +676,65 @@ test("Running record and race badges appear beside their activities", () =>
 		},
 		{ reduced: true },
 	));
+
+for (const [width, colorScheme] of [
+	[1440, "light"],
+	[390, "dark"],
+] as const) {
+	test(`Annual awards stay with their activities after day filtering at ${width}px`, () =>
+		withPage(
+			width,
+			async (page) => {
+				await open(page, "/activities/");
+				await kind(page, "跑步").click();
+				await page.waitForURL(url("/activities/type/run/"));
+				const entry = (id: string) =>
+					page.locator(`[data-activity-id="${id}"]`).locator("..");
+				const fastest = entry("e2e-run-3").locator(".annual-record-badge");
+				await fastest
+					.getByText("2026 年 10 km 最快", { exact: true })
+					.waitFor();
+				await entry("e2e-run-3")
+					.getByText("半马最快", { exact: true })
+					.waitFor();
+				assert.equal(
+					await entry("e2e-run").locator(".annual-record-badge").count(),
+					0,
+				);
+				assert.equal(
+					await entry("e2e-run-4").locator(".annual-record-badge").count(),
+					0,
+				);
+
+				await page
+					.getByRole("button", { name: "2026-01-03，2 次活动" })
+					.click();
+				assert.equal(await page.locator(".activity-entry").count(), 2);
+				assert.equal(await page.locator(".annual-record-badge").count(), 1);
+				assert.equal((await fastest.innerText()).trim(), "2026 年 10 km 最快");
+				await fastest.scrollIntoViewIfNeeded();
+				const badge = await fastest.boundingBox();
+				const card = await entry("e2e-run-3").boundingBox();
+				assert(badge && card);
+				assert(
+					badge.x >= card.x && badge.x + badge.width <= card.x + card.width,
+				);
+
+				if (width < 600) {
+					await page.touchscreen.tap(
+						badge.x + badge.width / 2,
+						badge.y + badge.height / 2,
+					);
+					await page.waitForURL(url("/activities/e2e-run-3/"));
+					await page
+						.getByRole("region", { name: "活动详情" })
+						.getByText("2026 年 10 km 最快", { exact: true })
+						.waitFor();
+				}
+			},
+			{ colorScheme, reduced: true },
+		));
+}
 
 test("Hover and selection highlight the complete activity entry with badges", () =>
 	withPage(

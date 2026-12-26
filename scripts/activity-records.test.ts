@@ -83,6 +83,121 @@ test("awards first distances by the published run order even without splits", ()
 	assert.equal(badges.indoor, undefined);
 });
 
+test("annual records require five distinct, measured outdoor runs", () => {
+	const fourRuns = [
+		activity("longest", { distanceKm: 12, bestEfforts: { "10k": 3000 } }),
+		activity("fastest", { bestEfforts: { "5k": 1250 } }),
+		activity("short", { distanceKm: 1, bestEfforts: { "10k": 1000 } }),
+		activity("unmeasured-splits", { distanceKm: 10, durationMinutes: 18 }),
+	];
+	const feed = [
+		...fourRuns,
+		{ ...fourRuns[0] },
+		activity("no-distance", { distanceKm: 0 }),
+		activity("no-duration", { durationMinutes: 0, distanceKm: 200 }),
+		activity("ride", { kind: "ride", bestEfforts: { "5k": 600 } }),
+		activity("walk", { kind: "walk", distanceKm: 20 }),
+		activity("treadmill", { kind: "treadmill", distanceKm: 25 }),
+		activity("previous-year", {
+			date: "2025-01-01",
+			distanceKm: 15,
+			bestEfforts: { "5k": 1200, "10k": 2900 },
+		}),
+	];
+	const belowThreshold = withRunningRecords(feed);
+	assert.equal(belowThreshold.length, feed.length - 1);
+	assert(
+		belowThreshold.every(({ annualRunningRecords }) => !annualRunningRecords),
+	);
+
+	const eligible = withRunningRecords([...feed, activity("fifth")]);
+	assert.deepEqual(
+		eligible
+			.filter(({ annualRunningRecords }) => annualRunningRecords)
+			.map(({ id, annualRunningRecords }) => [id, annualRunningRecords]),
+		[
+			["longest", { year: "2026", records: ["10k", "longest"] }],
+			["fastest", { year: "2026", records: ["5k"] }],
+		],
+	);
+});
+
+test("annual records use Shanghai years and the newest activity for ties", () => {
+	const { activities } = parseActivityFeed({
+		activities: [
+			activity("newest", {
+				date: "2026-01-02",
+				distanceKm: 43,
+				bestEfforts: { "5k": 1400, half: 6500, full: 14000 },
+			}),
+			activity("tied", {
+				date: "2026-01-01T09:00:00+08:00",
+				distanceKm: 43,
+				bestEfforts: { "5k": 1400 },
+			}),
+			activity("midnight", { date: "2025-12-31T16:00:00Z", distanceKm: 2 }),
+			activity("short", { distanceKm: 4.9 }),
+			{
+				...activity("partial-splits"),
+				bestEfforts: { "5k": 1550, "10k": null },
+			},
+			activity("before-midnight", {
+				date: "2025-12-31T15:59:59Z",
+				distanceKm: 21.0975,
+				bestEfforts: { "5k": 1300, half: 6200 },
+			}),
+			...Array.from({ length: 4 }, (_, i) => ({
+				...activity(`older-${i}`, { date: "2025-12-30", distanceKm: 2 }),
+				bestEfforts: null,
+			})),
+		],
+	});
+	assert.equal(activities.length, 10);
+	assert.deepEqual(
+		activities.find(({ id }) => id === "partial-splits")?.bestEfforts,
+		{
+			"5k": 1550,
+		},
+	);
+	assert.deepEqual(
+		withRunningRecords(activities)
+			.filter(({ annualRunningRecords }) => annualRunningRecords)
+			.map(({ id, annualRunningRecords }) => [id, annualRunningRecords]),
+		[
+			["newest", { year: "2026", records: ["5k", "half"] }],
+			["before-midnight", { year: "2025", records: ["longest"] }],
+		],
+	);
+});
+
+test("all-time wins hide only the corresponding annual titles without promoting runners-up", () => {
+	const activities = withRunningRecords([
+		activity("winner", {
+			distanceKm: 20,
+			bestEfforts: { "5k": 1400, "10k": 2900 },
+		}),
+		activity("runner-up", { distanceKm: 15, bestEfforts: { "5k": 1450 } }),
+		activity("third"),
+		activity("fourth"),
+		activity("fifth"),
+		activity("previous-year", {
+			date: "2025-01-01",
+			distanceKm: 25,
+			bestEfforts: { "10k": 2800 },
+		}),
+	]);
+	assert(activities[0].runningRecords?.includes("5k"));
+	assert.deepEqual(activities[0].annualRunningRecords, {
+		year: "2026",
+		records: ["10k", "longest"],
+	});
+	assert(
+		activities
+			.slice(1)
+			.every(({ annualRunningRecords }) => !annualRunningRecords),
+	);
+});
+
 test("accepts optional race metadata and drops unsupported race links without dropping activities", () => {
 	const races = [
 		{ name: "海湾公路赛", url: "https://race.example.test/bay" },

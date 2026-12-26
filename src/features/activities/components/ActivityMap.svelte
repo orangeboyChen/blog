@@ -2085,7 +2085,7 @@ function finishSheetDrag(mode: SheetMode | null) {
 						{#each displayedActivities as activity (activity.id)}
 							<div class="activity-entry" class:selected={displayedActivityId === activity.id}>
 								{#if isTrackKind(activity.kind)}{@render activityRow(activity)}{:else}{@render otherActivityRow(activity, selectedKind)}{/if}
-								{#if activity.race || activity.runningRecords?.length}
+								{#if activity.race || activity.runningRecords?.length || activity.annualRunningRecords}
 									<div class="activity-entry-badges"><ActivityBadges {activity} /></div>
 								{/if}
 							</div>

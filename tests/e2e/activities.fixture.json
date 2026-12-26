@@ -28,8 +28,9 @@
 			"kind": "run",
 			"title": "Fixture run 3",
 			"date": "2026-01-03T00:00:00Z",
-			"distanceKm": 5,
-			"durationMinutes": 30,
+			"distanceKm": 21.2,
+			"durationMinutes": 118,
+			"bestEfforts": { "10k": 3200, "half": 7000 },
 			"route": [[0.31, 0.31], [0.32, 0.32], [0.33, 0.33]]
 		},
 		{
@@ -37,9 +38,28 @@
 			"kind": "run",
 			"title": "Fixture run 4",
 			"date": "2026-01-04T00:00:00Z",
-			"distanceKm": 5,
-			"durationMinutes": 30,
+			"distanceKm": 22,
+			"durationMinutes": 120,
 			"route": [[0.41, 0.41], [0.42, 0.42], [0.43, 0.43]]
+		},
+		{
+			"id": "e2e-run-5",
+			"kind": "run",
+			"title": "Fixture run 5",
+			"date": "2026-01-01T00:00:00Z",
+			"distanceKm": 2,
+			"durationMinutes": 15,
+			"route": []
+		},
+		{
+			"id": "e2e-run-2025",
+			"kind": "run",
+			"title": "Prior-year fixture run",
+			"date": "2025-03-01T00:00:00Z",
+			"distanceKm": 10.2,
+			"durationMinutes": 54,
+			"bestEfforts": { "10k": 3100 },
+			"route": []
 		},
 		{
 			"id": "e2e-ride",

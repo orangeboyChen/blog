@@ -29,11 +29,11 @@ export type ActivityCity = {
 	latitude: number;
 };
 
-export type RunningEffort = "5k" | "10k" | "half" | "full";
-export type RunningRecord =
-	| RunningEffort
-	| `first-${RunningEffort}`
-	| "longest";
+export const runningEfforts = ["5k", "10k", "half", "full"] as const;
+export type RunningEffort = (typeof runningEfforts)[number];
+export type RunningBest = RunningEffort | "longest";
+export type RunningRecord = RunningBest | `first-${RunningEffort}`;
+export type AnnualRunningRecords = { year: string; records: RunningBest[] };
 export type ActivityRace = { name: string; url?: string };
 
 export type Activity = {
@@ -56,6 +56,7 @@ export type Activity = {
 	bestEfforts?: Partial<Record<RunningEffort, number>>;
 	race?: ActivityRace;
 	runningRecords?: RunningRecord[];
+	annualRunningRecords?: AnnualRunningRecords;
 	route: [longitude: number, latitude: number][];
 };
 
@@ -81,10 +82,26 @@ export type ActivityFeed = {
 	activities: Activity[];
 };
 
-type FeedActivity = Omit<Activity, "title" | "race" | "runningRecords"> & {
+type FeedActivity = Omit<
+	Activity,
+	"title" | "race" | "bestEfforts" | "runningRecords" | "annualRunningRecords"
+> & {
 	title?: string;
 	race?: unknown;
+	bestEfforts?: unknown;
 };
+
+function parseBestEfforts(value: unknown): Activity["bestEfforts"] {
+	if (!value || typeof value !== "object") return;
+	const source = value as Partial<Record<RunningEffort, unknown>>;
+	const efforts: NonNullable<Activity["bestEfforts"]> = {};
+	for (const key of runningEfforts) {
+		const seconds = source[key];
+		if (typeof seconds === "number" && Number.isFinite(seconds) && seconds > 0)
+			efforts[key] = seconds;
+	}
+	return Object.keys(efforts).length ? efforts : undefined;
+}
 
 function parseActivityRace(value: unknown): ActivityRace | undefined {
 	if (!value || typeof value !== "object") return;
@@ -157,15 +174,6 @@ function isActivity(value: unknown): value is FeedActivity {
 		(item.place === undefined ||
 			item.place === null ||
 			typeof item.place === "string") &&
-		(item.bestEfforts === undefined ||
-			(item.bestEfforts !== null &&
-				typeof item.bestEfforts === "object" &&
-				Object.values(item.bestEfforts).every(
-					(seconds) =>
-						typeof seconds === "number" &&
-						Number.isFinite(seconds) &&
-						seconds > 0,
-				))) &&
 		(item.city === undefined ||
 			(item.city !== null && typeof item.city.name === "string"))
 	);
@@ -209,12 +217,7 @@ export function parseActivityFeed(feed: unknown): ActivityFeed {
 			ascentMeters: item.ascentMeters,
 			place: item.place,
 			race: parseActivityRace(item.race),
-			bestEfforts: item.bestEfforts && {
-				"5k": item.bestEfforts["5k"],
-				"10k": item.bestEfforts["10k"],
-				half: item.bestEfforts.half,
-				full: item.bestEfforts.full,
-			},
+			bestEfforts: parseBestEfforts(item.bestEfforts),
 			city: item.city && { name: item.city.name },
 			route: item.route,
 		};

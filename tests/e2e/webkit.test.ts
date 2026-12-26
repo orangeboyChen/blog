@@ -126,7 +126,7 @@ test("iPhone WebKit opens a direct activity link without the desktop overview", 
 			await detail.waitFor({ state: "hidden" });
 			const rows = page.locator(".activity-items .activity-item");
 			await rows.first().waitFor();
-			assert.equal(await rows.count(), 4);
+			assert.equal(await rows.count(), 6);
 			assert.equal(overviewRequests, 0);
 		},
 		{ ...options, reduced: true },
@@ -221,7 +221,9 @@ test("iPhone WebKit only renders full route thumbnails for visible activity rows
 			});
 			await open(page, "/activities/");
 			const card = page.locator(".activity-card");
-			const rows = card.locator(".activity-item");
+			const rows = card.locator(".activity-item").filter({
+				has: page.locator(".route-thumbnail .render-target"),
+			});
 			await rows.first().scrollIntoViewIfNeeded();
 			await rows.first().locator(".route-snapshot").waitFor();
 			const last = rows.last();

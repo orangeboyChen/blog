@@ -25,7 +25,7 @@ const icons = {
 	<svg class:external-icon={name === "external"} width="14" height="14" viewBox={name === "trophy" || name === "star" ? "0 -.5 24 24" : "0 0 24 24"} fill="currentColor" aria-hidden="true"><path d={icons[name]} /></svg>
 {/snippet}
 
-{#if activity.race || activity.runningRecords?.length}
+{#if activity.race || activity.runningRecords?.length || activity.annualRunningRecords}
 	<div class="activity-badges" role="group" aria-label="赛事与成就">
 		{#if activity.race?.url}
 			<a class="activity-badge race-badge" href={activity.race.url} target="_blank" rel="noopener noreferrer" aria-label={`${activity.race.name}（在新标签页打开）`}>
@@ -46,6 +46,13 @@ const icons = {
 				<span>{runningRecordLabels[record]}</span>
 			</span>
 		{/each}
+		{#if activity.annualRunningRecords}
+			{@const { year, records } = activity.annualRunningRecords}
+			<span class="activity-badge annual-record-badge">
+				{@render icon(records.length === 1 && records[0] === "longest" ? "route" : "trophy")}
+				<span>{year} 年 {records.map((record) => runningRecordLabels[record]).join(" · ")}</span>
+			</span>
+		{/if}
 	</div>
 {/if}
 
@@ -62,11 +69,12 @@ const icons = {
 	/* The compact label glyphs sit slightly above the middle of their line box. */
 	.activity-badge > span { overflow-wrap: anywhere; transform: translateY(.075em); }
 	.race-badge { background: #eef4fc; color: #315881; }
-	.record-badge { background: #faf1df; color: #744919; }
+	.record-badge, .annual-record-badge { background: #faf1df; color: #744919; }
+	.annual-record-badge { line-height: 1.3; }
 	a.race-badge { text-decoration: none; }
 	a.race-badge:hover { background: #e0ebf9; text-decoration: underline; }
 	a.race-badge:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 	:global(.dark) .race-badge { background: #293d50; color: #c6e0f8; }
 	:global(.dark) a.race-badge:hover { background: #364d65; }
-	:global(.dark) .record-badge { background: #493b28; color: #f2d8a9; }
+	:global(.dark) :is(.record-badge, .annual-record-badge) { background: #493b28; color: #f2d8a9; }
 </style>
