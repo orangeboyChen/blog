@@ -898,7 +898,7 @@ test(
 				await page.waitForFunction(
 					() =>
 						document.querySelectorAll(".activity-items .activity-item")
-							.length === 4,
+							.length === 6,
 				);
 				assert.equal(
 					await page
