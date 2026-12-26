@@ -93,6 +93,98 @@ test("Homepage and detail thumbnails share the full GPS route revision", () =>
 		assert.equal(detailRevision, fullRouteRevision);
 	}));
 
+for (const [width, colorScheme, recordBackground] of [
+	[1440, "light", "rgb(250, 241, 223)"],
+	[320, "dark", "rgb(73, 59, 40)"],
+] as const) {
+	test(`Homepage activity awards fit at ${width}px in ${colorScheme} mode`, () =>
+		withPage(
+			width,
+			async (page) => {
+				const raceUrl = "https://race.example.test/bay";
+				await page
+					.context()
+					.route(raceUrl, (route) =>
+						route.fulfill({
+							contentType: "text/html",
+							body: "<title>Fixture race</title>",
+						}),
+					);
+				await open(page, "/");
+				const activities = page.getByRole("region", {
+					name: "活动",
+					exact: true,
+				});
+				const activityLink = (id: string) =>
+					activities.locator(`.activity-card-row[href="/activities/${id}/"]`);
+				const entry = (id: string) => activityLink(id).locator("..");
+				assert.equal(await activities.locator(".activity-card-row").count(), 4);
+				assert.equal(await activityLink("e2e-run-2").count(), 0);
+				assert.equal(await activityLink("e2e-run-5").count(), 0);
+				assert.equal(
+					await entry("e2e-hike").locator(".activity-badges").count(),
+					0,
+				);
+
+				const annualEntry = entry("e2e-run-3");
+				const annual = annualEntry.locator(".annual-record-badge");
+				assert.equal((await annual.innerText()).trim(), "2026 年 10 km 最快");
+				assert.deepEqual(
+					(await annualEntry.locator(".record-badge").allInnerTexts()).map(
+						(label) => label.trim(),
+					),
+					["半马最快", "首次半马"],
+				);
+				assert.equal((await surface(annual)).color, recordBackground);
+				assert.equal(
+					await entry("e2e-run").locator(".annual-record-badge").count(),
+					0,
+				);
+				assert.equal(
+					(await entry("e2e-run").locator(".record-badge").innerText()).trim(),
+					"5 km 最快",
+				);
+
+				const race = entry("e2e-run").getByRole("link", { name: /海湾公路赛/ });
+				assert.equal(await race.count(), 1);
+				assert.equal(await activityLink("e2e-run").locator("a").count(), 0);
+				const [popup] = await Promise.all([
+					page.waitForEvent("popup"),
+					race.click(),
+				]);
+				await popup.waitForURL(raceUrl);
+				await popup.close();
+				assert.equal(page.url(), url("/"));
+
+				await annual.scrollIntoViewIfNeeded();
+				const bounds = await annualEntry.boundingBox();
+				assert(bounds);
+				for (const badge of await annualEntry
+					.locator(".activity-badge")
+					.all()) {
+					const pill = await badge.boundingBox();
+					assert(pill);
+					assert(
+						pill.x >= bounds.x &&
+							pill.x + pill.width <= bounds.x + bounds.width,
+					);
+				}
+				const annualBounds = await annual.boundingBox();
+				assert(annualBounds);
+				const pointer =
+					width < 600
+						? page.touchscreen.tap.bind(page.touchscreen)
+						: page.mouse.click.bind(page.mouse);
+				await pointer(
+					annualBounds.x + annualBounds.width / 2,
+					annualBounds.y + annualBounds.height / 2,
+				);
+				await page.waitForURL(url("/activities/e2e-run-3/"));
+			},
+			{ reduced: true, colorScheme },
+		));
+}
+
 test("Homepage article rows display decoded covers and the article metadata", () =>
 	withPage(
 		1440,
@@ -169,7 +261,7 @@ for (const colorScheme of ["light", "dark"] as const) {
 				async (page) => {
 					await open(page, "/");
 					const activity = page
-						.locator(".recent-activities .activity-card-row")
+						.locator(".recent-activities .recent-activity")
 						.first();
 					const post = page.locator(".home-posts .activity-card-row").first();
 					const activityThumb = await activity
