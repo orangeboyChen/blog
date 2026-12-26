@@ -126,7 +126,7 @@ test("iPhone WebKit opens a direct activity link without the desktop overview", 
 			await detail.waitFor({ state: "hidden" });
 			const rows = page.locator(".activity-items .activity-item");
 			await rows.first().waitFor();
-			assert.equal(await rows.count(), 4);
+			assert.equal(await rows.count(), 6);
 			assert.equal(overviewRequests, 0);
 		},
 		{ ...options, reduced: true },

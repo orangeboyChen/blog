@@ -507,7 +507,7 @@ test("The desktop detail keeps the same cards and rows from static HTML through 
 					},
 					await response.text(),
 				);
-				assert.equal(rendered.rows.length, 4);
+				assert.equal(rendered.rows.length, 6);
 				assert(rendered.rows.includes("e2e-run-4"));
 				assert(rendered.links.includes("/activities/e2e-run-4/"));
 				assert(rendered.heatmap && rendered.goals);
@@ -527,7 +527,7 @@ test("The desktop detail keeps the same cards and rows from static HTML through 
 				assert(card && list && goals && row);
 				assert.equal(
 					await page.locator(".activity-items [data-activity-id]").count(),
-					4,
+					6,
 				);
 				await page.locator(".selected-route-popup").waitFor();
 				assert.equal(
@@ -857,7 +857,7 @@ test(
 				await open(page, "/activities/");
 				await mapPainted(page);
 				await kind(page, "跑步").click();
-				const day = page.getByRole("button", { name: /，1 次活动$/ }).first();
+				const day = page.getByRole("button", { name: "2026-01-02，1 次活动" });
 				const label = await day.getAttribute("aria-label");
 				assert(label);
 				await day.click();
