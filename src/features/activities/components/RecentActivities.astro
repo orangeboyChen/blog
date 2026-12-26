@@ -8,6 +8,7 @@ import {
 	formatActivityMotion,
 } from "../data/activity-format";
 import { activityDetailPath } from "../data/activity-links";
+import ActivityBadges from "./ActivityBadges.svelte";
 import RouteThumbnail from "./RouteThumbnail.svelte";
 
 interface Props {
@@ -25,17 +26,20 @@ const { activities, names } = Astro.props;
 	<div class="activity-list">
 		{activities.length > 0
 			? activities.map((activity) => (
-				<a class="activity-card-row" href={url(activityDetailPath(activity.id))}>
-					<RouteThumbnail client:load id={activity.id} routeRevision={activity.routeRevision} kind={activity.kind} />
-					<span class="activity-card-copy">
-						<strong class="activity-card-title">{names[activity.id] ?? activity.title}</strong>
-						<span class="activity-card-meta">
-							<span class="activity-card-meta-piece"><Icon name="material-symbols:schedule-outline-rounded" width="15" height="15" aria-hidden="true" />{formatActivityDate(activity.date)}</span>
-							<span class="activity-card-meta-piece"><Icon name={activityTrackIcon(activity.kind)} width="15" height="15" aria-hidden="true" />{activity.distanceKm.toFixed(1)} 公里</span>
-							<span class="activity-card-meta-piece"><Icon name="material-symbols:speed-outline-rounded" width="15" height="15" aria-hidden="true" />{formatActivityMotion(activity)}</span>
+				<div class="recent-activity">
+					<a class="activity-card-row" href={url(activityDetailPath(activity.id))}>
+						<RouteThumbnail client:load id={activity.id} routeRevision={activity.routeRevision} kind={activity.kind} />
+						<span class="activity-card-copy">
+							<strong class="activity-card-title">{names[activity.id] ?? activity.title}</strong>
+							<span class="activity-card-meta">
+								<span class="activity-card-meta-piece"><Icon name="material-symbols:schedule-outline-rounded" width="15" height="15" aria-hidden="true" />{formatActivityDate(activity.date)}</span>
+								<span class="activity-card-meta-piece"><Icon name={activityTrackIcon(activity.kind)} width="15" height="15" aria-hidden="true" />{activity.distanceKm.toFixed(1)} 公里</span>
+								<span class="activity-card-meta-piece"><Icon name="material-symbols:speed-outline-rounded" width="15" height="15" aria-hidden="true" />{formatActivityMotion(activity)}</span>
+							</span>
 						</span>
-					</span>
-				</a>
+					</a>
+					<ActivityBadges {activity} />
+				</div>
 			))
 			: <p class="empty">还没有可展示的活动。</p>
 		}
@@ -51,6 +55,18 @@ const { activities, names } = Astro.props;
 	.section-top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 	h2 { @include sharedCard.heading; }
 	.activity-list { @include sharedCard.list; flex: 1; align-content: start; margin-top: 1.2rem; }
+	.recent-activity { position: relative; min-width: 0; border-radius: .8rem; }
+	.recent-activity > .activity-card-row::after { position: absolute; z-index: 1; inset: 0; content: ""; }
+	.recent-activity > .activity-card-row:hover { background-color: transparent; }
+	@media (hover: hover) {
+		.recent-activity:hover { @include sharedCard.row-hover; }
+	}
+	.recent-activity:has(> :global(.activity-badges)) > .activity-card-row { padding-block-end: 0; }
+	.recent-activity > :global(.activity-badges) {
+		margin-inline: calc(var(--thumbnail-size) + 1.05rem) .45rem;
+		padding-block: .15rem .35rem;
+	}
+	.recent-activity :global(a.race-badge) { position: relative; z-index: 2; }
 	.activity-card-meta { flex-wrap: wrap; }
 	.empty { margin: 0 .45rem; line-height: 1.7; }
 </style>
