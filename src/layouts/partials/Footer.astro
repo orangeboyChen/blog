@@ -22,8 +22,10 @@ const currentYear = formatDateToYYYYMMDD(new Date()).slice(0, 4);
     </a>
     <div class="legal">
         &copy; <span id="copyright-year">{currentYear}</span> {profileConfig.name}. All Rights Reserved.
+        <!--
         <span hidden data-busuanzi-counter="site_pv">本站访问 <span data-busuanzi-value></span> 次</span>
         <span hidden data-busuanzi-counter="site_uv">本站访客 <span data-busuanzi-value></span> 人</span>
+        -->
         <a href={url("rss.xml")}>RSS</a>
         <a href={url("sitemap-index.xml")}>Sitemap</a>
     </div>

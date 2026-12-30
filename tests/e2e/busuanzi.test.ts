@@ -22,7 +22,7 @@ async function navigate(page: Page, path: string) {
 	await page.waitForURL((target) => target.pathname === path);
 }
 
-test("Busuanzi counts each actual article navigation and updates all counters", () =>
+test("Busuanzi counts each actual article navigation without displaying footer statistics", () =>
 	withPage(390, async (page) => {
 		const visits: string[] = [];
 		await page.route(endpoint, async (route) => {
@@ -42,24 +42,16 @@ test("Busuanzi counts each actual article navigation and updates all counters", 
 			.locator(counter("page_pv"))
 			.filter({ hasText: "10 次浏览" })
 			.waitFor();
-		await page
-			.locator(counter("site_pv"))
-			.filter({ hasText: "本站访问 1,201 次" })
-			.waitFor();
-		await page
-			.locator(counter("site_uv"))
-			.filter({ hasText: "本站访客 456 人" })
-			.waitFor();
+		assert.equal(await page.locator(counter("site_pv")).count(), 0);
+		assert.equal(await page.locator(counter("site_uv")).count(), 0);
 
 		await navigate(page, second);
 		await page
 			.locator(counter("page_pv"))
 			.filter({ hasText: "20 次浏览" })
 			.waitFor();
-		await page
-			.locator(counter("site_pv"))
-			.filter({ hasText: "本站访问 1,202 次" })
-			.waitFor();
+		assert.equal(await page.locator(counter("site_pv")).count(), 0);
+		assert.equal(await page.locator(counter("site_uv")).count(), 0);
 		assert.deepEqual(visits, [first, second]);
 
 		await navigate(page, first);
@@ -127,5 +119,6 @@ test("Busuanzi does not render stale responses or fake zero on failure", () =>
 		await page.waitForTimeout(100);
 		assert.deepEqual(visits, [first, second]);
 		assert(await page.locator(counter("page_pv")).isHidden());
-		assert(await page.locator(counter("site_pv")).isHidden());
+		assert.equal(await page.locator(counter("site_pv")).count(), 0);
+		assert.equal(await page.locator(counter("site_uv")).count(), 0);
 	}));
