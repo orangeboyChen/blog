@@ -74,7 +74,7 @@ const coverUrl = cover && new URL(cover.src, Astro.url).href;
             {}
         ]}>
             <!-- word count and reading time -->
-            <div class="flex flex-row text-black/30 dark:text-white/30 gap-5 mb-3 transition">
+            <div class="flex flex-wrap text-black/30 dark:text-white/30 gap-x-5 gap-y-2 mb-3 transition">
                 <div class="flex flex-row items-center">
                     <div class="transition h-6 w-6 rounded-md bg-black/5 dark:bg-white/10 text-black/50 dark:text-white/50 flex items-center justify-center mr-2">
                         <Icon name="material-symbols:notes-rounded"></Icon>
@@ -87,6 +87,14 @@ const coverUrl = cover && new URL(cover.src, Astro.url).href;
                     </div>
                     <div class="text-sm">
                         {remarkPluginFrontmatter.minutes} {" " + i18n(remarkPluginFrontmatter.minutes === 1 ? I18nKey.minuteCount : I18nKey.minutesCount)}
+                    </div>
+                </div>
+                <div hidden data-busuanzi-counter="page_pv">
+                    <div class="flex flex-row items-center">
+                        <div class="transition h-6 w-6 rounded-md bg-black/5 dark:bg-white/10 text-black/50 dark:text-white/50 flex items-center justify-center mr-2">
+                            <Icon name="material-symbols:visibility-outline-rounded" aria-hidden="true" />
+                        </div>
+                        <div class="text-sm"><span data-busuanzi-value></span> 次浏览</div>
                     </div>
                 </div>
             </div>

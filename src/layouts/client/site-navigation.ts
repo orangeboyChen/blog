@@ -20,6 +20,7 @@ import {
 	activityTabs,
 	isActivityDetailPath,
 } from "@/features/activities/data/activity-links";
+import { refreshPageViews } from "./busuanzi";
 import "@/features/activities/map/map-preview-element";
 import {
 	initCustomScrollbar,
@@ -71,6 +72,7 @@ setTheme(getStoredTheme());
 setHue(getHue());
 initCustomScrollbar();
 initHomeNavbar();
+refreshPageViews();
 
 const setup = () => {
 	const swup = window.swup;
@@ -183,6 +185,7 @@ const setup = () => {
 		{ priority: -10 },
 	);
 	swup.hooks.on("content:replace", initCustomScrollbar);
+	swup.hooks.on("page:view", refreshPageViews);
 	swup.hooks.on("animation:out:end", (visit) => {
 		// The head plugin can remove the outgoing page's styles during content replacement.
 		if (crossfadeArticleWallpaper) {
