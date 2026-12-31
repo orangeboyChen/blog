@@ -13,6 +13,7 @@ import { formatDateToYYYYMMDD } from "@utils/date-utils";
 import { getPostUrlById, url } from "@utils/url-utils.ts";
 import { Icon } from "astro-icon/components";
 import Markdown from "@/components/markdown/Markdown.astro";
+import ImageWrapper from "@/components/media/ImageWrapper.astro";
 import { imagePlaceholder } from "@/components/media/image-placeholder";
 import { resolveImage } from "@/components/media/resolve-image";
 import { licenseConfig, profileConfig, siteConfig } from "@/config";
@@ -42,7 +43,6 @@ const jsonLd = {
 	inLanguage: entry.data.lang
 		? entry.data.lang.replace("_", "-")
 		: siteConfig.lang.replace("_", "-"),
-	// TODO include cover image here
 };
 
 const coverImage = await resolveImage(
@@ -64,15 +64,14 @@ if (coverImage) {
 const coverUrl = cover && new URL(cover.src, Astro.url).href;
 ---
 <MainGridLayout banner={cover} title={entry.data.title} description={entry.data.description} lang={entry.data.lang} setOGTypeArticle={true} headings={headings} image={coverUrl} allowFullWidthOnMobile>
-    <script is:inline slot="head" type="application/ld+json" set:html={JSON.stringify(jsonLd)}></script>
+    <script is:inline slot="head" type="application/ld+json" set:html={JSON.stringify({ ...jsonLd, image: coverUrl })}></script>
     <a class="article-back card-base" href={url("/articles/")}>
         <Icon name="material-symbols:arrow-back-rounded" class="text-lg" aria-hidden="true" />
         返回文章列表
     </a>
     <div class="-mx-3 md:mx-0 flex rounded-[var(--radius-large)] overflow-hidden relative mb-4">
-        <div id="post-container" class:list={["card-base z-10 px-6 md:px-9 pt-6 pb-4 relative w-full ",
-            {}
-        ]}>
+        <article id="post-container" aria-labelledby="post-title" class="card-base z-10 px-6 md:px-9 pt-6 pb-4 relative w-full">
+            <header>
             <!-- word count and reading time -->
             <div class="flex flex-wrap text-black/30 dark:text-white/30 gap-x-5 gap-y-2 mb-3 transition">
                 <div class="flex flex-row items-center">
@@ -101,7 +100,7 @@ const coverUrl = cover && new URL(cover.src, Astro.url).href;
 
             <!-- title -->
             <div class="relative">
-                <div
+                <h1 id="post-title"
                     data-pagefind-body data-pagefind-weight="10" data-pagefind-meta="title"
                     class="transition w-full block font-bold mb-3
                     text-3xl md:text-[2.25rem]/[2.75rem]
@@ -110,7 +109,7 @@ const coverUrl = cover && new URL(cover.src, Astro.url).href;
                     before:absolute before:top-[0.75rem] before:left-[-1.125rem]
                 ">
                     {entry.data.title}
-                </div>
+                </h1>
             </div>
 
             <!-- metadata -->
@@ -122,16 +121,19 @@ const coverUrl = cover && new URL(cover.src, Astro.url).href;
                         tags={entry.data.tags}
                         category={entry.data.category}
                 ></PostMetadata>
-                <div class="border-[var(--line-divider)] border-dashed border-b-[1px] mb-5"></div>
+                {!cover && <div class="border-[var(--line-divider)] border-dashed border-b-[1px] mb-5"></div>}
             </div>
+            </header>
+
+            {cover && <ImageWrapper id="post-cover" src={entry.data.image.trim()} basePath={postAssetDirectory(entry)} alt={entry.data.title} class="mb-8 rounded-xl" />}
 
             <Markdown class="mb-6 markdown-content">
                 <Content />
             </Markdown>
 
-            {licenseConfig.enable && <License title={entry.data.title} slug={entry.id} pubDate={entry.data.published} class="mb-6 rounded-xl license-container"></License>}
+            {licenseConfig.enable && <footer><License title={entry.data.title} slug={entry.id} pubDate={entry.data.published} class="mb-6 rounded-xl license-container"></License></footer>}
 
-        </div>
+        </article>
     </div>
 
     <div class="flex flex-col md:flex-row justify-between mb-4 gap-4 overflow-hidden w-full">

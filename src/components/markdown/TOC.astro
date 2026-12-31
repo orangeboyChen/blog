@@ -63,36 +63,30 @@ const maxLevel = siteConfig.toc.depth;
 class TableOfContents extends HTMLElement {
     tocEl: HTMLElement | null = null;
     visibleClass = "visible";
-    observer: IntersectionObserver;
+    viewportFrame = 0;
+    content: HTMLElement | null = null;
     anchorNavTarget: HTMLElement | null = null;
     headingIdxMap = new Map<string, number>();
     headings: HTMLElement[] = [];
-    sections: HTMLElement[] = [];
     tocEntries: HTMLAnchorElement[] = [];
     active: boolean[] = [];
     activeIndicator: HTMLElement | null = null;
 
-    constructor() {
-        super();
-        this.observer = new IntersectionObserver(
-            this.markVisibleSection, { threshold: 0 }
-        );
-    };
-
-    markVisibleSection = (entries: IntersectionObserverEntry[]) => {
-        entries.forEach((entry) => {
-            const id = entry.target.children[0]?.getAttribute("id");
-            const idx = id ? this.headingIdxMap.get(id) : undefined;
-            if (idx != undefined)
-                this.active[idx] = entry.isIntersecting;
-
-            if (entry.isIntersecting && this.anchorNavTarget == entry.target.firstChild)
-                this.anchorNavTarget = null;
+    refreshActiveHeadings = () => {
+        if (this.viewportFrame) return;
+        this.viewportFrame = requestAnimationFrame(() => {
+            this.viewportFrame = 0;
+            if (!this.content) return;
+            const contentBottom = this.content.getBoundingClientRect().bottom;
+            const positions = this.headings.map(heading => heading.getBoundingClientRect().top);
+            this.active = this.headings.map((heading, i) => {
+                const next = this.headings.findIndex((candidate, j) =>
+                    j > i && Number(candidate.tagName[1]) <= Number(heading.tagName[1]));
+                const end = next < 0 ? contentBottom : positions[next];
+                return positions[i] < window.innerHeight && end > 0;
+            });
+            this.toggleActiveHeading();
         });
-
-        if (!this.active.includes(true))
-            this.fallback();
-        this.update();
     };
 
     toggleActiveHeading = () => {
@@ -160,26 +154,6 @@ class TableOfContents extends HTMLElement {
         });
     };
 
-    fallback = () => {
-        if (!this.sections.length) return;
-
-        for (let i = 0; i < this.sections.length; i++) {
-            let offsetTop = this.sections[i].getBoundingClientRect().top;
-            let offsetBottom = this.sections[i].getBoundingClientRect().bottom;
-
-            if (this.isInRange(offsetTop, 0, window.innerHeight)
-                || this.isInRange(offsetBottom, 0, window.innerHeight)
-                || (offsetTop < 0 && offsetBottom > window.innerHeight)) {                    
-                this.markActiveHeading(i);
-            }
-            else if (offsetTop > window.innerHeight) break;
-        }
-    };
-
-    markActiveHeading = (idx: number)=> {
-        this.active[idx] = true;
-    };
-
     handleAnchorClick = (event: Event) => {
         const anchor = event
             .composedPath()
@@ -196,20 +170,9 @@ class TableOfContents extends HTMLElement {
         }
     };
 
-    isInRange(value: number, min: number, max: number) {
-        return min < value && value < max;
-    };
-
     connectedCallback() {
-        // wait for the onload animation to finish, which makes the `getBoundingClientRect` return correct values
-        const element = document.querySelector('.prose');
-        if (element) {
-            element.addEventListener('animationend', () => {
-                this.init();
-            }, { once: true });
-        } else {
-            console.debug('Animation element not found');
-        }
+        // Headings are direct children of one uninterrupted reading body.
+        this.init();
     };
 
     init() {
@@ -231,33 +194,26 @@ class TableOfContents extends HTMLElement {
 
         if (this.tocEntries.length === 0) return;
 
-        this.sections = new Array(this.tocEntries.length);
-        this.headings = new Array(this.tocEntries.length);
-        for (let i = 0; i < this.tocEntries.length; i++) {
-            const id = decodeURIComponent(this.tocEntries[i].hash?.substring(1));
+        this.content = document.querySelector<HTMLElement>(".markdown-content");
+        this.headings = this.tocEntries.flatMap((entry, i) => {
+            const id = decodeURIComponent(entry.hash.substring(1));
             const heading = document.getElementById(id);
-            const section = heading?.parentElement;
-            if (heading instanceof HTMLElement && section instanceof HTMLElement) {
-                this.headings[i] = heading;
-                this.sections[i] = section;
-                this.headingIdxMap.set(id, i);
-            }
-        }
-        this.active = new Array(this.tocEntries.length).fill(false);
-
-        this.sections.forEach((section) =>
-            this.observer.observe(section)
-        );
-
-        this.fallback();
-        this.update();
+            if (!heading) return [];
+            this.headingIdxMap.set(id, i);
+            return [heading];
+        });
+        if (this.headings.length !== this.tocEntries.length) return;
+        this.active = new Array(this.headings.length).fill(false);
+        window.addEventListener("scroll", this.refreshActiveHeadings, { passive: true });
+        window.addEventListener("resize", this.refreshActiveHeadings);
+        this.refreshActiveHeadings();
     };
 
     disconnectedCallback() {
-        this.sections.forEach((section) =>
-            this.observer.unobserve(section)
-        );
-        this.observer.disconnect();
+        window.removeEventListener("scroll", this.refreshActiveHeadings);
+        window.removeEventListener("resize", this.refreshActiveHeadings);
+        cancelAnimationFrame(this.viewportFrame);
+        this.viewportFrame = 0;
         this.tocEl?.removeEventListener("click", this.handleAnchorClick);
     };
 }

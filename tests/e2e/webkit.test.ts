@@ -278,3 +278,93 @@ test("iPhone WebKit scrolls the code block while the line-number column stays fi
 		},
 		{ ...options, reduced: true },
 	));
+
+test("iPhone WebKit has a semantic heading, published date, cover and readable article body", () =>
+	withPage(
+		width,
+		async (page) => {
+			await page.addInitScript(() => {
+				const supports = CSS.supports.bind(CSS);
+				CSS.supports = (property: string, value?: string) =>
+					(property === "-webkit-touch-callout" && value === "none") ||
+					(value === undefined
+						? supports(property)
+						: supports(property, value));
+			});
+			await open(page, "/");
+			await page.evaluate(() => {
+				document.documentElement.dataset.e2eHome = "";
+			});
+			const link = page.locator('main a[href^="/posts/"]').first();
+			await link.click();
+			await page.waitForURL((target) => target.pathname.startsWith("/posts/"));
+			assert.equal(
+				await page.locator("html").getAttribute("data-e2e-home"),
+				null,
+			);
+			await open(page, "/posts/android-boot-launcher-introduction/");
+			const container = page.locator(
+				"main > #content-wrapper article#post-container",
+			);
+			await container.waitFor();
+			const title = container.locator("header h1#post-title");
+			assert((await title.textContent())?.trim());
+			assert.equal(
+				await container.getAttribute("aria-labelledby"),
+				"post-title",
+			);
+			assert.equal(
+				(await container.locator("header time[datetime]").count()) >= 1,
+				true,
+			);
+			const cover = container.locator("#post-cover img");
+			await cover.evaluate((img: HTMLImageElement) => img.decode());
+			assert(await cover.isVisible());
+			assert((await container.locator(".markdown-content p").count()) > 0);
+			assert.equal(
+				await container.locator(".article-back, giscus-widget").count(),
+				0,
+			);
+			assert.equal(
+				await page.evaluate(() => document.documentElement.scrollWidth),
+				width,
+			);
+		},
+		{ ...options, reduced: true },
+	));
+
+test("The running article has all five consecutive reader headings and the full ending", () =>
+	withPage(
+		width,
+		async (page) => {
+			await open(page, "/posts/return-to-running/");
+			const content = page.locator("article#post-container .markdown-content");
+			assert.deepEqual(await content.locator(":scope > h2").allTextContents(), [
+				"1",
+				"2",
+				"3",
+				"4",
+				"5",
+			]);
+			assert.equal(await content.locator(":scope > section").count(), 0);
+			const paragraphs = await content.locator(":scope > p").allTextContents();
+			assert(
+				paragraphs.some((text) => text.includes("上一次是在 2023 年 4 月")),
+			);
+			assert(paragraphs.some((text) => text.includes("武汉“航城”健康跑")));
+			assert(
+				paragraphs.some((text) => text.includes("第一次跑过了半马的距离")),
+			);
+			assert(
+				paragraphs
+					.at(-1)
+					?.includes("这个距离，你难道不是应该在大一的时候就跑完了吗？"),
+			);
+			for (const id of ["1", "2", "3", "4", "5"]) {
+				const anchor = content.locator(`h2[id="${id}"] a.anchor`);
+				assert.equal(await anchor.getAttribute("href"), `#${id}`);
+				assert.equal(await anchor.textContent(), "");
+			}
+		},
+		{ ...options, reduced: true },
+	));

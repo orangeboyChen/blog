@@ -57,7 +57,7 @@ const icons = {
         >
             <Icon name={icons.published} class="text-xl"></Icon>
         </div>
-        <span class="text-50 text-sm font-medium">{publishedDate}</span>
+        <time datetime={publishedDate} class="text-50 text-sm font-medium">{publishedDate}</time>
     </div>
 
     <!-- update date -->
@@ -67,7 +67,7 @@ const icons = {
             >
                 <Icon name={icons.updated} class="text-xl"></Icon>
             </div>
-            <span class="text-50 text-sm font-medium">{updatedDate}</span>
+            <time datetime={updatedDate} class="text-50 text-sm font-medium">{updatedDate}</time>
         </div>
     )}
 

@@ -298,7 +298,7 @@ test(
 	18_000,
 );
 
-test("Article covers replace the banner while uncovered articles reuse the homepage wallpaper", () =>
+test("Article covers appear before the body and replace the banner while uncovered articles reuse the homepage wallpaper", () =>
 	withPage(
 		390,
 		async (page) => {
@@ -326,10 +326,13 @@ test("Article covers replace the banner while uncovered articles reuse the homep
 					),
 				) >= 0.3,
 			);
-			assert.equal(
-				await page.locator("#post-cover, #banner-credit").count(),
-				0,
-			);
+			const cover = page.locator("article#post-container #post-cover img");
+			await cover.waitFor();
+			const coverBounds = await cover.boundingBox();
+			const bodyBounds = await page.locator(".markdown-content").boundingBox();
+			assert(coverBounds && bodyBounds && coverBounds.height > 0);
+			assert(coverBounds.y + coverBounds.height <= bodyBounds.y);
+			assert.equal(await page.locator("#banner-credit").count(), 0);
 			await open(page, noCover);
 			assert.equal(await banner.locator("img").getAttribute("src"), homeSource);
 			assert.equal(await page.locator("#post-cover").count(), 0);
@@ -477,3 +480,22 @@ test(
 		),
 	12_000,
 );
+
+test("A flattened article body still tracks the active heading in its table of contents", () =>
+	withPage(
+		1440,
+		async (page) => {
+			await open(page, "/posts/return-to-running/");
+			await page.locator('h2[id="4"]').evaluate((heading) => {
+				window.scrollTo(0, heading.getBoundingClientRect().top + scrollY);
+			});
+			const entry = page.locator('#toc a[href="#4"]');
+			await page.waitForFunction(() =>
+				document
+					.querySelector('#toc a[href="#4"]')
+					?.classList.contains("visible"),
+			);
+			assert.equal(await entry.getAttribute("href"), "#4");
+		},
+		{ reduced: true },
+	));
