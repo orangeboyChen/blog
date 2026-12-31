@@ -20,7 +20,6 @@ import remarkGithubAdmonitionsToDirectives, {
 	DEFAULT_MAPPING,
 } from "remark-github-admonitions-to-directives";
 import remarkMath from "remark-math";
-import remarkSectionize from "remark-sectionize";
 import tailwindcss from "tailwindcss";
 import postcssNesting from "tailwindcss/nesting/index.js";
 import { expressiveCodeConfig } from "./src/config.ts";
@@ -78,12 +77,15 @@ export default defineConfig({
 				// A fresh Safari document restores painting behind the address bar.
 				if (
 					!CSS.supports("-webkit-touch-callout", "none") ||
-					!/\bVersion\/[\d.]+.*\bSafari\//.test(navigator.userAgent) ||
-					!document.getElementById("home-wallpaper")
+					!/\bVersion\/[\d.]+.*\bSafari\//.test(navigator.userAgent)
 				) {
 					return false;
 				}
 				const { pathname } = new URL(href, location.href);
+				// Safari Reader should see the destination article in a fresh document.
+				if (pathname !== location.pathname && /^\/posts\/[^/]+/.test(pathname))
+					return true;
+				if (!document.getElementById("home-wallpaper")) return false;
 				return (
 					/^\/(?:activities|articles)\/?$/.test(pathname) ||
 					isActivityDetailPath(pathname)
@@ -173,7 +175,6 @@ export default defineConfig({
 					},
 				],
 				remarkDirective,
-				remarkSectionize,
 				parseDirectiveNode,
 			],
 			rehypePlugins: [
@@ -208,6 +209,8 @@ export default defineConfig({
 						behavior: "append",
 						properties: {
 							className: ["anchor"],
+							"aria-label": "Link to this heading",
+							"data-pagefind-ignore": true,
 						},
 						content: {
 							type: "element",
@@ -216,12 +219,7 @@ export default defineConfig({
 								className: ["anchor-icon"],
 								"data-pagefind-ignore": true,
 							},
-							children: [
-								{
-									type: "text",
-									value: "#",
-								},
-							],
+							children: [],
 						},
 					},
 				],

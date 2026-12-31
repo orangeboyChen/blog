@@ -10,10 +10,12 @@
 
             .anchor-icon {
                 @apply mx-[0.45ch] !important;
+
+                &::before { content: "#"; }
             }
         }
 
-        &:hover {
+        &:hover, &:focus-within {
             .anchor {
                 @apply opacity-100 !important;
             }
