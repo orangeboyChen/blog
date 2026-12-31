@@ -1,5 +1,5 @@
 ---
-title: 2025总结
+title: 2025年度总结
 published: 2025-12-31 21:47:46 +08:00
 tags: [年度总结]
 id: 2025-year-in-review
