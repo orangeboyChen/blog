@@ -499,3 +499,30 @@ test("A flattened article body still tracks the active heading in its table of c
 		},
 		{ reduced: true },
 	));
+
+test("The constrained table of contents follows an off-screen active heading", () =>
+	withPage(
+		1440,
+		async (page) => {
+			await open(page, "/posts/return-to-running/");
+			const toc = page.locator("#toc-inner-wrapper");
+			await toc.evaluate((element) => {
+				element.style.height = "80px";
+			});
+			await page.locator('h2[id="5"]').evaluate((heading) => {
+				window.scrollTo(0, heading.getBoundingClientRect().top + scrollY);
+			});
+			await page.waitForFunction(() => {
+				const wrapper = document.getElementById("toc-inner-wrapper");
+				const active = document.querySelector('#toc a[href="#5"].visible');
+				return Boolean(
+					wrapper &&
+						active &&
+						wrapper.scrollTop > 0 &&
+						active.getBoundingClientRect().bottom <=
+							wrapper.getBoundingClientRect().bottom + 1,
+				);
+			});
+		},
+		{ reduced: true },
+	));
