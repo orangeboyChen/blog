@@ -4,7 +4,7 @@ published: 2026-12-31 22:10:23 +08:00
 tags: [年度总结]
 id: 2026-year-in-review
 category: 生活
-image: ./img/reunion.webp
+image: ./img/cover.webp
 ---
 
 今天是 2026 年 12 月 31 日。
